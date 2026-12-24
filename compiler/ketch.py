@@ -1,0 +1,974 @@
+#!/usr/bin/env python3
+"""ketch.py - the C64 Ketch compiler: a .prg of Summer '87 style source becomes a C64 program.
+
+    python3 compiler/ketch.py hello.prg             writes build/hello.c64.prg
+    python3 compiler/ketch.py hello.prg -o NAME     another name
+        -p    write only the p-code
+        -l    also list the p-code
+
+HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
+to bottom, and writes p-code at the same time (docs/PCODE.md); jumps forward are filled in later.
+It keeps no tree of the program, so that a compiler on the C64 itself could work the same way.
+docs/LANGUAGE.md tells what it understands.
+"""
+import os, re, sys
+
+VERSION = 3
+TEXT_END = 0xb800       # as in runtime/ketch.cpp
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.
+FUNCTIONS = {
+    'LEN': (1, 1), 'STR': (1, 3), 'SUBSTR': (2, 3), 'INT': (1, 1), 'UPPER': (1, 1), 'LOWER': (1, 1),
+    'TRIM': (1, 1), 'LTRIM': (1, 1), 'SPACE': (1, 1), 'CHR': (1, 1), 'ASC': (1, 1), 'SECONDS': (0, 0),
+    'PCOUNT': (0, 0), 'VAL': (1, 1), 'ABS': (1, 1), 'AT': (2, 2), 'REPLICATE': (2, 2),
+    'EOF': (0, 0), 'BOF': (0, 0), 'RECNO': (0, 0), 'LASTREC': (0, 0), 'DELETED': (0, 0), 'INKEY': (0, 1),
+    'LASTKEY': (0, 0), 'DTOC': (1, 1), 'CTOD': (1, 1), 'DTOS': (1, 1), 'EMPTY': (1, 1), 'ROW': (0, 0),
+    'COL': (0, 0), 'FOUND': (0, 0),
+}
+FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
+SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
+
+OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
+       'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
+       'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
+       'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SOFTSEEK').split()
+OP = {n: i for i, n in enumerate(OPS)}
+COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
+           '>=': 'GE', '$': 'IN'}
+
+# Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
+LATER = set('''ACCEPT AVERAGE BEGIN CALL CANCEL CONTINUE COPY COUNT CREATE DECLARE
+DIR DISPLAY EJECT ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST LOCATE PACK
+RELEASE RENAME REPORT RESTORE RUN SAVE SELECT SORT SUM TEXT TOTAL TYPE
+UNLOCK UPDATE ZAP'''.split())
+KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
+PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET'''.split() + sorted(LATER)
+
+
+class Error(Exception):
+    pass
+
+
+TOKEN = re.compile(r'''\s*(?:
+      (?P<num>\d+\.\d+|\.\d+|\d+)
+    | (?P<logic>\.(?:AND|OR|NOT|T|F|Y|N)\.)
+    | (?P<name>[A-Z_][A-Z0-9_]*)
+    | (?P<text>"[^"]*"|'[^']*')
+    | (?P<op><>|<=|>=|!=|==|\*\*|->|\?\?|[-+*/%=<>\#$!(),?@&\[\]^:.])
+    )''', re.I | re.X)
+
+
+def tokenize(line):
+    """[(kind, value)]: names in upper case and 10 characters, as in Clipper"""
+    out, i = [], 0
+    while line[i:].strip():
+        if line[i:].lstrip().startswith('&&'):
+            break
+        m = TOKEN.match(line, i)
+        if not m:
+            raise Error('what is this: ' + line[i:].strip()[:20])
+        kind, v = m.lastgroup, m[m.lastgroup]
+        i = m.end()
+        if kind == 'op' and v == '[' and (not out or out[-1][0] not in ('name', ')')):
+            end = line.find(']', i)
+            if end < 0:
+                raise Error('] is missing')
+            kind, v, i = 'text', line[i:end], end + 1
+        elif kind == 'text':
+            v = v[1:-1]
+        elif kind in ('name', 'logic'):
+            v = v.upper()
+        if kind == 'logic':
+            kind = 'op' if v in ('.AND.', '.OR.', '.NOT.') else 'logic'
+        if kind == 'op' and v == '!':
+            v = '.NOT.'
+        out.append((kind, v))
+    return out
+
+
+def read_source(text):
+    """(line number, text) of every statement; ; at the end continues on the next line"""
+    joined, start = '', 0
+    for n, line in enumerate(text.split('\n'), 1):
+        line = line.rstrip('\r\x1a ')
+        if not joined:
+            start = n
+            if line.lstrip().startswith('*') or re.match(r'\s*NOTE\b', line, re.I):
+                continue
+        # (a comment behind a ; is allowed)
+        bare = re.sub(r'''^((?:"[^"]*"|'[^']*'|(?!&&)[^"'])*)&&.*''', r'\1', line).rstrip()
+        if bare.endswith(';'):
+            joined += bare[:-1] + ' '
+            continue
+        yield start, joined + line
+        joined = ''
+    if joined:
+        yield start, joined
+
+
+class Compiler:
+    def __init__(self, text):
+        self.source = text
+        self.code = bytearray()
+        self.names = {}                 # variable -> number
+        self.lines = []                 # (offset in the code, line)
+        self.blocks = []                # open IF, DO ...
+        self.procs = {'': 0}            # name -> number; '' is the main program
+        self.starts = {0: 0}            # number -> offset
+        self.proc_line = {}             # where a procedure is used first, for the message
+        self.listing = []
+        self.in_function = False
+
+    # ---- Writing p-code ----
+
+    def emit(self, op, *args):
+        self.code.append(OP[op])
+        self.code += bytes(args)
+
+    def emit_jump(self, op, to=0):
+        """Returns the place of the address, for patch()"""
+        self.code.append(OP[op])
+        at = len(self.code)
+        self.code += to.to_bytes(2, 'little')
+        return at
+
+    def patch(self, at):
+        self.code[at:at + 2] = len(self.code).to_bytes(2, 'little')
+
+    def name_no(self, name):
+        name = name[:10]
+        if name not in self.names:
+            if len(self.names) == 254:
+                raise Error('more than 254 names of variables')
+            self.names[name] = len(self.names)
+        return self.names[name]
+
+    def proc_no(self, name):
+        name = name[:10]
+        if name not in self.procs:
+            if len(self.procs) == 255:
+                raise Error('more than 254 procedures')
+            self.procs[name] = len(self.procs)
+            self.proc_line[name] = self.line
+        return self.procs[name]
+
+    def number(self, text):
+        whole, _, frac = text.partition('.')
+        if len(frac) > 6:
+            raise Error('more than 6 decimals: ' + text)
+        v, dec = int((whole + frac) or '0'), len(frac)
+        if v > 0x7fffffff:
+            raise Error('number too big: ' + text)
+        if dec or v > 32767:
+            self.emit('NUM', dec << 4 | dec, *v.to_bytes(4, 'little'))
+        elif v > 255:
+            self.emit('INTW', *v.to_bytes(2, 'little'))
+        else:
+            self.emit('INT', v)
+
+    # ---- Reading a statement ----
+
+    def peek(self, k=0):
+        return self.toks[self.i + k] if self.i + k < len(self.toks) else ('end', '')
+
+    def take(self):
+        t = self.peek()
+        self.i += 1
+        return t
+
+    def is_op(self, *ops):
+        k, v = self.peek()
+        return k == 'op' and v in ops
+
+    def expect(self, op):
+        if not self.is_op(op):
+            raise Error('%s expected%s' % (op, ', not ' + self.peek()[1] if self.peek()[1] else ''))
+        self.i += 1
+
+    def take_name(self):
+        k, v = self.take()
+        if k != 'name':
+            raise Error('a name is expected')
+        return v
+
+    def word(self, w, k=0):
+        """Is the token this keyword? Four letters are enough, as in dBASE"""
+        t, v = self.peek(k)
+        return t == 'name' and (v == w or (len(v) >= 4 and w.startswith(v)))
+
+    # ---- Expressions: each leaves one value on the stack ----
+    # One function per level, each calling the next tighter one. .AND. and .OR. don't calculate
+    # their right side when the left one decides.
+
+    def expr(self):
+        self.depth += 1
+        if self.depth > 12:
+            raise Error('too many ( ) inside each other')
+        self.and_expr()
+        while self.is_op('.OR.'):
+            self.i += 1
+            at = self.emit_jump('OR')
+            self.and_expr()
+            self.patch(at)
+        self.depth -= 1
+
+    def and_expr(self):
+        self.not_expr()
+        while self.is_op('.AND.'):
+            self.i += 1
+            at = self.emit_jump('AND')
+            self.not_expr()
+            self.patch(at)
+
+    def not_expr(self):
+        if self.is_op('.NOT.'):
+            self.i += 1
+            self.not_expr()
+            self.emit('NOT')
+        else:
+            self.relation()
+
+    def relation(self):
+        self.sum()
+        while self.is_op(*COMPARE):
+            op = self.take()[1]
+            self.sum()
+            self.emit(COMPARE[op])
+
+    def sum(self):
+        self.term()
+        while self.is_op('+', '-'):
+            op = self.take()[1]
+            self.term()
+            self.emit('ADD' if op == '+' else 'SUB')
+
+    def term(self):
+        self.unary()
+        while self.is_op('*', '/', '%'):
+            op = self.take()[1]
+            self.unary()
+            self.emit({'*': 'MUL', '/': 'DIV', '%': 'MOD'}[op])
+        if self.is_op('**', '^'):
+            raise Error('** is not there yet')
+
+    def unary(self):
+        if self.is_op('-'):
+            self.i += 1
+            self.unary()
+            self.emit('NEG')
+        elif self.is_op('+'):
+            self.i += 1
+            self.unary()
+        else:
+            self.primary()
+
+    def primary(self):
+        kind, v = self.take()
+        if kind == 'num':
+            self.number(v)
+        elif kind == 'text':
+            data = v.encode('cp437', 'replace')
+            if len(data) > 255:
+                raise Error('text longer than 255')
+            self.emit('TEXT', len(data), *data)
+        elif kind == 'logic':
+            self.emit('TRUE' if v in ('.T.', '.Y.') else 'FALSE')
+        elif kind == 'op' and v == '(':
+            self.expr()
+            self.expect(')')
+        elif kind == 'name' and self.is_op('('):
+            self.i += 1
+            self.call(v)
+        elif kind == 'name':
+            if self.is_op('['):
+                raise Error('arrays are not there yet')
+            if self.is_op('->'):
+                raise Error('-> is not there yet')
+            self.emit('VAR', self.name_no(v))
+        elif kind == 'op' and v == '&':
+            raise Error('macros (&) are not supported')
+        else:
+            raise Error('a value is expected%s' % (', not ' + v if v else ' here'))
+
+    def arguments(self, end):
+        """Values up to ')' or the end of the line; returns how many. end: is it that far?
+        In DO ... WITH a variable alone is passed by reference, in a function with @ before it."""
+        n = 0
+        if end():
+            return 0
+        while True:
+            name, after = self.peek(), self.peek(1)
+            if self.is_op('@'):
+                self.i += 1
+                self.emit('REF', self.name_no(self.take_name()))
+            elif end.__name__ == 'line_end' and name[0] == 'name' and after in (('end', ''), ('op', ',')):
+                self.i += 1
+                self.emit('REF', self.name_no(name[1]))
+            else:
+                self.expr()
+            n += 1
+            if not self.is_op(','):
+                return n
+            self.i += 1
+
+    def call(self, name):
+        def paren_end():
+            return self.is_op(')')
+        if name in ('IF', 'IIF'):                       # only one of the two values is calculated
+            self.expr()
+            self.expect(',')
+            no = self.emit_jump('JF')
+            self.expr()
+            self.expect(',')
+            out = self.emit_jump('JMP')
+            self.patch(no)
+            self.expr()
+            self.patch(out)
+            self.expect(')')
+            return
+        name = SAME_FUNCTION.get(name, name)
+        if name in FUNCTIONS and name not in self.own:
+            start = len(self.code)
+            if self.is_op('@'):
+                raise Error('@ is only for your own functions')
+            n = self.arguments(paren_end)
+            self.expect(')')
+            lo, hi = FUNCTIONS[name]
+            if not lo <= n <= hi:
+                raise Error('%s() has %s argument%s' % (name, lo if lo == hi else '%d to %d' % (lo, hi), '' if hi == 1 else 's'))
+            self.emit('FUNC', FUNCTION_NO[name], n)
+            return
+        if name[:10] not in self.own:
+            raise Error('no function ' + name + '()')
+        n = self.arguments(paren_end)
+        self.expect(')')
+        self.emit('CALL', self.proc_no(name), n)
+
+    # ---- Statements ----
+
+    def end_of_line(self):
+        if self.peek()[0] != 'end':
+            raise Error('not expected here: ' + self.peek()[1])
+
+    def compile(self):
+        # Which functions the source has itself: so NAME(...) can be checked at once
+        self.own = set()
+        for _, line in read_source(self.source):
+            m = re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:&&.*)?$', line, re.I)
+            if m:
+                self.own.add(m[1].upper()[:10])
+        self.line = 0
+        done = False
+        for self.line, line in read_source(self.source):
+            try:
+                self.toks, self.i, self.depth = tokenize(line), 0, 0
+                if not self.toks:
+                    continue
+                before = len(self.code)
+                self.statement()
+                if len(self.code) > before:
+                    self.lines.append((before, self.line))
+            except Error as e:
+                raise Error('line %d: %s' % (self.line, e))
+        if self.blocks:
+            raise Error('line %d: %s is never closed' % (self.blocks[-1]['line'], self.blocks[-1]['kind']))
+        self.end_proc()
+        for name, n in self.procs.items():
+            if n not in self.starts:
+                raise Error('line %d: no procedure %s' % (self.proc_line[name], name))
+        return self.link()
+
+    def end_proc(self):
+        self.lines.append((len(self.code), self.line))
+        self.emit('RETN')
+
+    def statement(self):
+        kind, v = self.peek()
+        if (kind, v) in (('op', '?'), ('op', '??')):
+            self.i += 1
+            if v == '?':
+                self.emit('NL')
+            if self.peek()[0] != 'end':
+                self.expr()
+                self.emit('PRINT')
+                while self.is_op(','):
+                    self.i += 1
+                    self.emit('SPC')
+                    self.expr()
+                    self.emit('PRINT')
+            return self.end_of_line()
+        if (kind, v) == ('op', '@'):
+            self.i += 1
+            self.do_at()
+            return self.end_of_line()
+        if kind != 'name':
+            raise Error('a statement cannot start with ' + v)
+        if self.peek(1) == ('op', '='):
+            self.i += 2
+            self.assign(v)
+            return self.end_of_line()
+        # NAME(...) alone calls a function; but IF (a = b) and USE (name) are statements
+        if self.peek(1) == ('op', '(') and (v[:10] in self.own or not any(self.word(k) for k in KEYWORDS)):
+            self.i += 2
+            self.call(v)
+            self.emit('POP')
+            return self.end_of_line()
+        k = v if v in KEYWORDS else next((k for k in KEYWORDS if self.word(k)), None)
+        if not k:
+            raise Error('unknown statement ' + v)
+        self.i += 1
+        if k in LATER:
+            raise Error(k + ' is not there yet')
+        getattr(self, 'do_' + k.lower())()
+        self.end_of_line()
+
+    def assign(self, name):
+        """X = X + number is so common that it has an instruction"""
+        t = self.toks[self.i:]
+        if (len(t) == 3 and t[0] == ('name', name) and t[1] == ('op', '+') and t[2][0] == 'num'
+                and '.' not in t[2][1] and int(t[2][1]) < 256):
+            self.emit('ADDI', self.name_no(name), int(t[2][1]))
+            self.i += 3
+            return
+        self.expr()
+        self.emit('STORE', self.name_no(name))
+
+    def do_store(self):
+        self.expr()
+        if not self.word('TO'):
+            raise Error('TO expected')
+        self.i += 1
+        names = [self.take_name()]
+        while self.is_op(','):
+            self.i += 1
+            names.append(self.take_name())
+        for n in names[:-1]:
+            self.emit('DUP')
+            self.emit('STORE', self.name_no(n))
+        self.emit('STORE', self.name_no(names[-1]))
+
+    def name_list(self):
+        names = [self.take_name()]
+        while self.is_op(','):
+            self.i += 1
+            names.append(self.take_name())
+        if self.is_op('[', '('):
+            raise Error('arrays are not there yet')
+        return [self.name_no(n) for n in names]
+
+    def do_private(self):
+        for n in self.name_list():
+            self.emit('PRIVATE', n)
+
+    def do_public(self):
+        for n in self.name_list():
+            self.emit('PUBLIC', n)
+
+    def do_parameters(self):
+        names = self.name_list()
+        self.emit('PARAMS', len(names), *names)
+
+    # Blocks. 'next': the jump to the next ELSE or CASE; 'out': jumps behind the end
+
+    def open(self, kind, **more):
+        self.blocks.append(dict(kind=kind, line=self.line, out=[], next=None, **more))
+
+    def block(self, kind, word):
+        if not self.blocks or self.blocks[-1]['kind'] != kind:
+            raise Error('%s without %s' % (word, kind) if not self.blocks else
+                        '%s, but the %s of line %d is still open' % (word, self.blocks[-1]['kind'], self.blocks[-1]['line']))
+        return self.blocks[-1]
+
+    def close(self, b):
+        if b['next']:
+            self.patch(b['next'])
+        for at in b['out']:
+            self.patch(at)
+        self.blocks.pop()
+
+    def do_if(self):
+        self.expr()
+        self.open('IF', last=False)
+        self.blocks[-1]['next'] = self.emit_jump('JF')
+
+    def branch(self, b, word):
+        if b['last']:
+            raise Error(word + ' after ' + ('ELSE' if b['kind'] == 'IF' else 'OTHERWISE'))
+        b['out'].append(self.emit_jump('JMP'))
+        self.patch(b['next'])
+        b['next'] = None
+
+    def do_elseif(self):
+        b = self.block('IF', 'ELSEIF')
+        self.branch(b, 'ELSEIF')
+        self.expr()
+        b['next'] = self.emit_jump('JF')
+
+    def do_else(self):
+        b = self.block('IF', 'ELSE')
+        self.branch(b, 'ELSE')
+        b['last'] = True
+
+    def do_endif(self):
+        self.close(self.block('IF', 'ENDIF'))
+
+    def do_do(self):
+        if self.word('CASE') and self.peek(1)[0] == 'end':
+            self.i += 1
+            self.open('DO CASE', last=False)
+        elif self.word('WHILE'):
+            self.i += 1
+            top = len(self.code)
+            self.expr()
+            self.open('DO WHILE', top=top)
+            self.blocks[-1]['out'].append(self.emit_jump('JF'))
+        else:
+            name, n = self.take_name(), 0
+            if self.peek()[0] != 'end':
+                if not self.word('WITH'):
+                    raise Error('WITH expected')
+                self.i += 1
+
+                def line_end():
+                    return self.peek()[0] == 'end'
+                n = self.arguments(line_end)
+                if not n:
+                    raise Error('a value is expected after WITH')
+            self.emit('DO', self.proc_no(name), n)
+
+    def do_case(self):
+        b = self.block('DO CASE', 'CASE')
+        if b['next']:
+            self.branch(b, 'CASE')
+        elif b['last']:
+            raise Error('CASE after OTHERWISE')
+        self.expr()
+        b['next'] = self.emit_jump('JF')
+
+    def do_otherwise(self):
+        b = self.block('DO CASE', 'OTHERWISE')
+        if b['next']:
+            self.branch(b, 'OTHERWISE')
+        b['last'] = True
+
+    def do_endcase(self):
+        self.close(self.block('DO CASE', 'ENDCASE'))
+
+    def do_enddo(self):
+        b = self.block('DO WHILE', 'ENDDO')
+        self.emit_jump('JMP', b['top'])
+        self.close(b)
+
+    def do_for(self):
+        name = self.take_name()
+        self.expect('=')
+        self.expr()
+        no = self.name_no(name)
+        self.emit('STORE', no)
+        if not self.word('TO'):
+            raise Error('TO expected')
+        self.i += 1
+        # The limit and the step are calculated again every time, as in Clipper. The step is
+        # needed at the top and at NEXT: remember where it is in the line.
+        top = len(self.code)
+        self.emit('VAR', no)
+        self.expr()
+        step = None
+        if self.word('STEP'):
+            self.i += 1
+            step = self.toks[self.i:]
+            self.expr()
+        sign = 1 if not step else -1 if step[0] == ('op', '-') else 1
+        if not step:
+            self.emit('LE')
+            self.open('FOR', top=top, name=no, step=None, again=[])
+            self.blocks[-1]['out'].append(self.emit_jump('JF'))
+        else:
+            self.open('FOR', top=top, name=no, step=step, again=[])
+            self.blocks[-1]['out'].append(self.emit_jump('FORTEST'))
+
+    def do_next(self):
+        b = self.block('FOR', 'NEXT')
+        if self.peek()[0] == 'name':
+            if self.name_no(self.take_name()) != b['name']:
+                raise Error('NEXT for another FOR')
+        for at in b['again']:
+            self.patch(at)
+        if not b['step']:
+            self.emit('ADDI', b['name'], 1)
+        else:
+            rest = self.toks, self.i
+            self.toks, self.i = b['step'], 0
+            self.emit('VAR', b['name'])
+            self.expr()
+            self.emit('ADD')
+            self.emit('STORE', b['name'])
+            self.toks, self.i = rest
+        self.emit_jump('JMP', b['top'])
+        self.close(b)
+
+    def loop_block(self, word):
+        for b in reversed(self.blocks):
+            if b['kind'] in ('DO WHILE', 'FOR'):
+                return b
+        raise Error(word + ' outside a loop')
+
+    def do_loop(self):
+        b = self.loop_block('LOOP')
+        if b['kind'] == 'FOR':
+            b['again'].append(self.emit_jump('JMP'))
+        else:
+            self.emit_jump('JMP', b['top'])
+
+    def do_exit(self):
+        self.loop_block('EXIT')['out'].append(self.emit_jump('JMP'))
+
+    def do_procedure(self, function=False):
+        if self.blocks:
+            raise Error('the %s of line %d is still open' % (self.blocks[-1]['kind'], self.blocks[-1]['line']))
+        self.end_proc()
+        name = self.take_name()
+        n = self.proc_no(name)
+        if n in self.starts:
+            raise Error('there is a %s already' % name)
+        self.starts[n] = len(self.code)
+        self.in_function = function
+
+    def do_function(self):
+        self.do_procedure(True)
+
+    def do_return(self):
+        if self.peek()[0] == 'end':
+            self.emit('RETN')
+        else:
+            self.expr()
+            self.emit('RET')
+
+    def do_quit(self):
+        self.emit('QUIT')
+
+    # ---- The screen ----
+
+    def words(self, *ws):
+        """Is this keyword next? Then go on behind it"""
+        if any(self.word(w) for w in ws):
+            self.i += 1
+            return True
+        return False
+
+    def do_at(self):
+        def corner():
+            self.expr()
+            self.expect(',')
+            self.expr()
+        corner()
+        if self.words('TO'):
+            corner()
+            self.emit('BOX', self.words('DOUBLE'))
+            return
+        if self.words('CLEAR'):
+            if self.words('TO'):
+                corner()
+            else:                                       # to the bottom right corner
+                self.number('24')
+                self.number('79')
+            self.emit('CLEARBOX')
+            return
+        self.emit('AT')
+        if self.words('PROMPT'):
+            self.expr()
+            if self.word('MESSAGE'):
+                raise Error('MESSAGE is not there yet')
+            self.emit('PROMPT')
+            return
+        said = self.words('SAY')
+        if said:
+            self.expr()
+            self.no_picture()
+            self.emit('PRINT')
+        if self.words('GET'):
+            if said:
+                self.emit('SPC')
+            name = self.name_no(self.take_name())
+            self.no_picture()
+            if self.words('VALID'):
+                # The condition stands here, but only READ calculates it: jump over it
+                over = self.emit_jump('JMP')
+                start = len(self.code)
+                self.expr()
+                self.emit('RET')
+                self.patch(over)
+                self.emit('GET', name, *start.to_bytes(2, 'little'))
+            else:
+                self.emit('GET', name, 0, 0)
+        elif not said:
+            raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
+
+    def no_picture(self):
+        for w in ('PICTURE', 'RANGE'):
+            if self.word(w):
+                raise Error(w + ' is not there yet')
+
+    def do_read(self):
+        self.emit('READ')
+
+    def do_clear(self):
+        self.words('SCREEN')
+        self.emit('CLS')
+
+    def do_menu(self):
+        if not self.words('TO'):
+            raise Error('TO expected')
+        self.emit('MENU', self.name_no(self.take_name()))
+
+    def do_wait(self):
+        if self.peek()[0] != 'end':
+            self.expr()
+        else:
+            data = b'Press any key to continue...'
+            self.emit('TEXT', len(data), *data)
+        self.emit('PRINT')
+        self.emit('WAIT')
+
+    # ---- Tables ----
+
+    def file(self, *ends):
+        """A file name: without quotes, up to the end of the line or one of these words, or an
+        expression in ( )"""
+        if self.is_op('('):
+            self.expr()
+            return
+        name = ''
+        while self.peek()[0] != 'end' and not (name and any(self.peek()[1] == w for w in ends)):
+            name += self.take()[1]
+        if not name:
+            raise Error('a file name is expected')
+        data = name.encode('cp437', 'replace')
+        self.emit('TEXT', len(data), *data)
+
+    def do_use(self):
+        if self.peek()[0] == 'end':
+            return self.emit('CLOSE')
+        self.file('INDEX', 'ALIAS', 'EXCLUSIVE')
+        self.emit('USE')
+        if self.words('INDEX'):
+            self.file(',')
+            self.one_index()
+            self.emit('SETINDEX')
+
+    def one_index(self):
+        if self.is_op(','):
+            raise Error('only one index at a time works so far')
+
+    def do_index(self):
+        if not self.words('ON'):
+            raise Error('ON expected')
+        how = 0
+        name = self.take_name()
+        if name in ('UPPER', 'DTOS') and self.is_op('('):
+            how = 1 if name == 'UPPER' else 2
+            self.i += 1
+            name = self.take_name()
+            self.expect(')')
+        if not self.words('TO'):
+            raise Error('only INDEX ON a field, UPPER(field) or DTOS(field) works so far')
+        self.file()
+        self.emit('INDEX', self.name_no(name), how)
+
+    def do_seek(self):
+        self.expr()
+        self.emit('SEEK')
+
+    def do_reindex(self):
+        self.emit('REINDEX')
+
+    def do_set(self):
+        if self.words('INDEX'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            if self.peek()[0] == 'end':
+                return self.emit('NOINDEX')
+            self.file(',')
+            self.one_index()
+            self.emit('SETINDEX')
+        elif self.words('ORDER'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            self.expr()
+            self.emit('ORDER')
+        elif self.words('SOFTSEEK'):
+            on = self.word('ON')
+            if not self.words('ON', 'OFF'):
+                raise Error('ON or OFF expected')
+            self.emit('SOFTSEEK', on)
+        else:
+            raise Error('SET %s is not there yet' % self.peek()[1])
+
+    def do_close(self):
+        if self.words('INDEX'):
+            return self.emit('NOINDEX')
+        self.words('ALL', 'DATABASES')
+        self.emit('CLOSE')
+
+    def do_go(self):
+        if self.words('TOP'):
+            self.emit('TOP')
+        elif self.words('BOTTOM'):
+            self.emit('BOTTOM')
+        else:
+            self.expr()
+            self.emit('GO')
+
+    do_goto = do_go
+
+    def do_skip(self):
+        if self.peek()[0] == 'end':
+            self.number('1')
+        else:
+            self.expr()
+        self.emit('SKIP')
+
+    def do_append(self):
+        if not self.words('BLANK'):
+            raise Error('only APPEND BLANK works so far')
+        self.emit('APPEND')
+
+    def do_replace(self):
+        while True:
+            name = self.name_no(self.take_name())
+            if not self.words('WITH'):
+                raise Error('WITH expected')
+            self.expr()
+            self.emit('REPLACE', name)
+            if not self.is_op(','):
+                break
+            self.i += 1
+        self.one_record()
+
+    def one_record(self):
+        if self.word('FOR') or self.word('ALL') or self.word('WHILE') or self.word('NEXT'):
+            raise Error('FOR, WHILE, ALL and NEXT are not there yet')
+
+    def do_delete(self):
+        self.one_record()
+        self.emit('DELETE')
+
+    def do_recall(self):
+        self.one_record()
+        self.emit('RECALL')
+
+    def do_commit(self):
+        self.emit('COMMIT')
+
+    # ---- Putting it together ----
+
+    def link(self):
+        """Header, code and line table. Addresses were counted from the start of the code."""
+        n = len(self.procs)
+        head = 10 + 2 * n
+        code = bytearray(self.code)
+        i = 0
+        while i < len(code):
+            op, start = OPS[code[i]], i
+            size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
+                    'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
+                    'TESTCALL': 2, 'GET': 3, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SOFTSEEK': 1}.get(op, 0)
+            if op in ('TEXT', 'PARAMS'):
+                size = 1 + code[i + 1]
+            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST'):
+                to = int.from_bytes(code[i + 1:i + 3], 'little') + head
+                code[i + 1:i + 3] = to.to_bytes(2, 'little')
+            if op == 'GET' and code[i + 2:i + 4] != b'\0\0':
+                to = int.from_bytes(code[i + 2:i + 4], 'little') + head
+                code[i + 2:i + 4] = to.to_bytes(2, 'little')
+            i += 1 + size
+            self.listing.append((start + head, op, bytes(code[start + 1:i])))
+        table, pc, line = bytearray(), 0, 0
+        for at, ln in self.lines:
+            a, b = at + head - pc, ln - line
+            if b < 0 or (not a and not b):
+                continue
+            pc, line = at + head, ln
+            while a > 254 or b > 254:
+                table += bytes((min(a, 255), min(b, 255)))
+                a, b = a - min(a, 255), b - min(b, 255)
+            if a or b:
+                table += bytes((a, b))
+        table += b'\0\0'
+        names = bytes((len(self.names),)) + b''.join(bytes((len(x),)) + x.encode() for x in self.names)
+        lines = head + len(code)
+        out = b'KP' + bytes((VERSION, n))
+        for w in (lines + len(table) + len(names), lines, lines + len(table)):
+            out += w.to_bytes(2, 'little')
+        for i in range(n):
+            out += (self.starts[i] + head).to_bytes(2, 'little')
+        if len(table) + len(names) > 0xc00:
+            raise Error('too many statements or names')          # (the memory from $D000 to $DBFF)
+        self.moved = len(table) + len(names)
+        return bytes(out + code + table + names)
+
+    def list(self):
+        names = {n: s for s, n in self.names.items()}
+        procs = {n: s or 'main' for s, n in self.procs.items()}
+        head = 10 + 2 * len(self.procs)
+        at_line = {a + head: l for a, l in self.lines}
+        for at, op, args in self.listing:
+            if op in ('VAR', 'STORE', 'PRIVATE', 'PUBLIC', 'REF', 'ADDI', 'GET', 'MENU', 'REPLACE', 'INDEX'):
+                s = ' '.join([names[args[0]]] + [str(x) for x in args[1:]])
+            elif op == 'TEXT':
+                s = repr(args[1:].decode('cp437'))
+            elif op in ('CALL', 'DO'):
+                s = '%s %d' % (procs[args[0]], args[1])
+            elif op == 'FUNC':
+                s = '%s %d' % (list(FUNCTIONS)[args[0]], args[1])
+            elif len(args) == 2:
+                s = str(int.from_bytes(args, 'little'))
+            else:
+                s = ' '.join(map(str, args))
+            print('%5s %5d  %-8s %s' % (at_line.get(at, ''), at, op, s))
+
+
+def join_runtime(pcode, runtime):
+    """The runtime, the p-code and the font behind it: one file to load and RUN. (The runtime moves
+    the font to its own place at the start; then texts may be written there.)"""
+    font = open(os.path.join(os.path.dirname(runtime), 'ketch-font.bin'), 'rb').read()
+    prg = bytearray(open(runtime, 'rb').read())
+    at = prg.find(b'KETCHRT')
+    if at < 0 or prg[at + 7] != VERSION:
+        raise Error('this runtime does not belong to this compiler: build it again')
+    where = int.from_bytes(prg[:2], 'little') + len(prg) - 2
+    prg[at + 8:at + 10] = where.to_bytes(2, 'little')
+    left = TEXT_END - where - len(pcode)
+    if left < len(font):
+        raise Error('the program is %d bytes too big' % (len(font) - left))
+    return bytes(prg + pcode + font), len(prg), left
+
+
+def main():
+    args = sys.argv[1:]
+    out = args.pop(args.index('-o') + 1) if '-o' in args[:-1] else None
+    files = [a for a in args if not a.startswith('-')]
+    if len(files) != 1:
+        sys.exit(__doc__)
+    name = os.path.splitext(os.path.basename(files[0]))[0]
+    try:
+        c = Compiler(open(files[0], encoding='utf-8').read())
+        pcode = c.compile()
+        if '-l' in args:
+            c.list()
+        only = '-p' in args
+        out = out or os.path.join(ROOT, 'build', name + ('.pco' if only else '.c64.prg'))
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        if only:
+            data = pcode
+        else:
+            data, size, left = join_runtime(pcode, os.path.join(ROOT, 'build', 'ketch-rt.prg'))
+        open(out, 'wb').write(data)
+        print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + c.moved)))
+    except (Error, OSError) as e:
+        sys.exit('%s: %s' % (files[0], e))
+
+
+if __name__ == '__main__':
+    main()

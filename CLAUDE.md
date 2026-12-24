@@ -1,0 +1,73 @@
+# C64 Ketch - notes for AI assistants
+
+A Clipper Summer '87 style language for the C64. Separate from C64 BASE (`../c64base`): read that for
+examples, copy from it, but don't change it. `docs/LANGUAGE.md`, `docs/PCODE.md` and `README.md` tell what
+there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
+
+## Decisions (December 2026)
+
+- Compiler on the PC/Mac in Python, one pass, no syntax tree: one for the C64 itself may come later.
+- Exact decimals, no floating point. Business programs first, games later. Stock C64; REU as an extra.
+- Copy Summer '87, not Clipper 5. Check commands in its documentation, not from memory
+  (https://www.itlnet.net/programming/program/Reference/cs87/menu.html).
+
+## Plan
+
+Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK.
+Next: PICTURE (and RANGE), SET DELETED/EXACT/DATE, LOCATE; then more work areas. Memory is short: see below.
+On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
+sector of its blocks once, and read them with U1.
+
+## Memory
+
+    $0400-$07FF  save_name ..., FAST_OPS, line[]
+    $0880-$797F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $7980-$929F  the slot: KETCH.OPEN or KETCH.SAVE     (tools/pack.py tells what is free)
+    $92A0-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
+    $B800-$BEFF  cells, bind[]        $BF00-$CBFF  table object, variables, stack
+    $CC00  colours   $D000-$DBFF  line table and names   $DC00  font   $E000  picture
+
+THE SLOT. `use_part()` loads a part if the other one is there. KETCH.OPEN is in the program file already.
+Code in the slot must never call commit(), use_part() or anything that can: it would be written over while it
+runs. `tools/checkcalls.py` (in build.sh) looks for that. To move the slot: the two regions, `region(main ...)`
+and SLOT_START/SLOT_END in ketch.cpp. KETCH.SAVE is loaded at the first change, not at COMMIT, so that a missing file
+costs no work. In lib/dbf, `dbf_scode` is all that opens and indexes, `dbf_fcode` all that saves.
+
+The font, line table and names come behind the p-code in the file and are moved at the start; `font_there` stays set, because at a
+second RUN texts have been written over it. Only the section `bss` is cleared at the start: `cells` and `low` hold rubbish. (tests/c64 fills the memory with rubbish to find this.)
+
+## Before you finish a change
+
+`./build.sh test`: must say `all passed` twice, `0 wrong` and `all right`. It runs the real program file in
+`tests/c64/c64.cpp`, a small simulator with interrupts, but no VIC and no ROMs. So the author must still try things in VICE. New instructions and functions get a program in
+`tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
+A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp).
+A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed.py` measures.
+
+## Rules
+
+- Nothing may switch the ROMs off before `Console::init()` has run: it installs the interrupt trampoline.
+- `new_text()` can also save the table and load a part (`give_back()`), so never call it from code in the slot.
+- Keep `noinline` around `run()`: it calls itself, and inlined functions make its stack frame 8 times as big.
+- Any `new_text()` can move all other texts: call `text_of()` again after it. A text in use must be in a
+  live cell (below `sp`, or a variable).
+- Never change a text in place: cells share texts, and a cell can use only the beginning of one.
+- Bindings of names: use `bind_of(s)`, not `bind[s]`, outside the fast path. A field hides its variable.
+- `lib/` is a copy. Changed for Ketch: DBF_MAX_RECORD 512; `fresh` in `Console::input()`; the sections of dbf.cpp,
+  ERR_REOPEN from save(), and lower_bound(), which loads the windows while going forward.
+- `run()` must be able to call itself (`vm_call()`): no variables of its own that must survive.
+- Machine code (`op_...`) changes nothing before it is sure it can finish, else `jmp op_slow`.
+
+## Oscar64 pitfalls found here (commit 4a19987; more in c64base/CLAUDE.md)
+
+- `byte lo = rx, hi = ry; if (...) { lo = ry; hi = rx; }`: the second assignment was forgotten. Pass
+  them to a function instead (`align_cells()`).
+- `(bool)__asm {...}` tests four bytes of accu: write `(byte)__asm`, which only takes the first.
+- An array of pointers to `__asm` functions stays empty: use `byt <name, >name` in an `__asm` block.
+- `#pragma align(x, n)` must come after the declaration of x.
+- `return a = f(x);` isn't understood: two statements. `gets` is taken by stdio.h.
+
+## Working with the author
+
+Plain, short text. He tests in VICE on a Mac and commits himself. Ask before downloading anything. Don't
+delete his files.

@@ -1,0 +1,76 @@
+# What works in C64 Ketch
+
+Anything not listed here doesn't work yet. The compiler says so, with the line.
+
+**Statements:** `? ??`, `x = value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `PARAMETERS`,
+`IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
+`EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`. Comments: `*`, `NOTE`, `&&`. `;` continues
+a line. Four letters of a statement are enough; names count to 10 characters.
+
+**Screen (80 columns):** `CLEAR`, `@ r, c SAY`, `@ r, c [SAY ...] GET name [VALID condition]`, `READ`,
+`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT`.
+
+**Tables (one at a time):** `USE name`, `USE (expression)`, `USE`, `CLOSE`, `GO n`, `GO TOP`, `GO BOTTOM`,
+`SKIP`, `APPEND BLANK`, `REPLACE field WITH value, ...`, `DELETE`, `RECALL`, `COMMIT`. The last four and
+`APPEND` only work on one record: no `FOR` or `ALL` yet.
+
+**Indexes (one at a time):** `INDEX ON UPPER(textfield) TO name`, `INDEX ON numberfield TO name`,
+`INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
+`SET ORDER TO 0` or `1`, `SEEK value`, `SET SOFTSEEK ON` or `OFF`, `REINDEX`.
+
+**Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
+
+**Functions:** `ABS ASC AT BOF CHR COL CTOD DELETED DTOC DTOS EMPTY EOF FOUND IF IIF INKEY INT LASTKEY LASTREC LEN
+LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRIM UPPER VAL`.
+
+## Like Summer '87
+
+- `=` follows SET EXACT OFF: `"Smith" = "Sm"` is .T., `"Sm" = "Smith"` is .F. Upper and lower case differ.
+- A variable that isn't declared is private to the procedure that makes it; procedures it calls see it.
+- `DO x WITH y` passes the variable itself, `DO x WITH (y)` and `f(y)` a copy, `f(@y)` the variable.
+- `?` shows numbers 10 wide, and the decimals behind that.
+
+- A field of the open table comes before a variable with the same name, but `name = value` always
+  changes the variable. `REPLACE` changes the field.
+- `VALID` can call a function of the program. .F. keeps the cursor in the field.
+
+- `SEEK "SM"` finds the first that begins with SM; `SEEK "sm"` finds nothing in an index on `UPPER()`. When
+  nothing is found the table is at EOF, or with SOFTSEEK at the next one.
+- A loop over all records of a big table is fastest in the order of the file: `SET ORDER TO 0` before it, `SET ORDER TO 1`
+  after it. In the order of an index the drive must jump back and forth.
+- An index must be open while its field changes. If it wasn't, make it again with `INDEX ON`.
+
+## Keys
+
+RETURN and cursor down go to the next field, cursor up to the one before, SHIFT + RETURN ends `READ`.
+RUN/STOP is Esc: it leaves `READ` without the change in that field, and a menu with 0. `LASTKEY()` and `INKEY()`
+give Clipper's numbers (RUN/STOP 27, RETURN 13).
+
+## Different
+
+- **Saving:** changes reach the disk at `COMMIT`, `CLOSE`, another `USE`, the end of the program (also
+  after an error in it), and when 2 KB of changes are waiting. Switching off before that loses them.
+- **Indexes** are `.64X` files, those of C64 BASE, not `.NTX`. The key is one field, and its first 10 characters
+  decide the order; `SEEK` checks longer texts in the records themselves. A plain `INDEX ON textfield` is refused,
+  because the order is always that of the capitals.
+- **A small table is kept in memory** as a whole, if at least 1 KB stays free for texts. Then the order doesn't
+  matter for the speed. If the texts need the room later, the changes are saved, and the table is read from the
+  disk from then on.
+- Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
+  next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 `SEEK` in a big table takes minutes:
+  that drive can only read a file from its beginning.
+- **KETCH.OPEN and KETCH.SAVE** must be on the disk the program came from. Parts of the runtime are loaded
+  from there: KETCH.SAVE at the first change to a table. The border is light blue meanwhile.
+- **Dates** are DD/MM/YYYY. They can be compared, but there is no `date + 1` yet.
+- **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly. Typing
+  replaces a number or date, but goes behind a text.
+- **Tables:** at most 32 fields and 512 bytes a record; numbers up to 9 or 10 digits; memo fields can't be read.
+
+- **Numbers are exact decimals**, not floating point: 0.1 + 0.2 is 0.3. At most 6 decimals; without
+  decimals up to 2,147,483,647, with two up to 21,474,836.47. A result with too many digits loses
+  decimals (rounded); if it is still too big, the program stops.
+- **Division** keeps up to 6 decimals and shows 2, or more if one of the numbers has more. So
+  `1 / 3 * 3` is 0.999999, shown as 1.00, but `1 / 3 * 3 = 1` is .F.
+- **Texts** have at most 255 characters.
+- **Limits:** 207 variables at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
+- `-` between texts, `**` and `&` macros don't exist.

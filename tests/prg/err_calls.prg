@@ -1,0 +1,4 @@
+DO a
+PROCEDURE a
+DO a
+RETURN

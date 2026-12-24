@@ -1,0 +1,105 @@
+# The p-code of C64 Ketch
+
+What the compiler (`compiler/ketch.py`) writes and the runtime (`runtime/ketch.cpp`) runs. Kept
+simple on purpose, so that a compiler on the C64 could make it too. Not final: `VERSION` goes up
+when it changes, and the runtime refuses another version.
+
+## The file
+
+All words are little endian. Offsets count from the first byte of the p-code.
+
+| Offset | | |
+|---|---|---|
+| 0 | 2 bytes | `KP` |
+| 2 | byte | version |
+| 3 | byte | number of procedures |
+| 4 | word | length of all of it |
+| 6 | word | offset of the line table |
+| 8 | word | offset of the names |
+| 10 | words | where each procedure starts; number 0 is the main program |
+| | | code |
+| | | line table: for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
+| | | names: how many, then each with its length in front. `USE` looks here which names are fields |
+
+Behind it `ketch.py` puts the font (1 KB). At the start the runtime moves the font, the line table and the
+names to the RAM under the I/O chips; the line table and the names can have 3 KB together. From there on
+texts are written.
+
+The line table is only read to tell the line of an error, so it takes memory but no time.
+
+## Values
+
+256 cells of 6 bytes, in 6 arrays (fast on a 6502): type, D, and 4 bytes. Cells 0-47 are the value
+stack, 48-254 variables. A name is a number (0-254); `bind[]` tells which cell it has now.
+
+| Type | D | 4 bytes |
+|---|---|---|
+| `N` number | decimals to show * 16 + decimals it has | long |
+| `C` text | length | address; third byte used by the memory manager |
+| `D` date | | YYYYMMDD as a long, 0: empty |
+| `L` logical | | first byte 0 or 1 |
+| `U` nothing | | |
+| `R` reference (only as an argument) | | first byte: the cell |
+
+## Instructions
+
+s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
+
+| | | |
+|---|---|---|
+| 0 | QUIT | end the program |
+| 1 | INT b | push 0 to 255 |
+| 2 | INTW w | push a signed 16 bit number |
+| 3 | NUM D, 4 bytes | push a number |
+| 4 | TEXT b, bytes | push a text (it stays here, it isn't copied) |
+| 5, 6 | TRUE, FALSE | |
+| 7 | VAR s | push a variable |
+| 8 | STORE s | pop into a variable; makes a private one if there is none |
+| 9 | PRIVATE s | |
+| 10 | PUBLIC s | |
+| 11 | PARAMS b, s ... | give the arguments names |
+| 12 | REF s | push a reference, for `DO x WITH y` and `f(@y)` |
+| 13 | JMP w | go to offset w |
+| 14 | JF w | pop, go if it is .F. |
+| 15 | AND w | if the top is .F. go and keep it, else pop it |
+| 16 | OR w | the same for .T. |
+| 17-21 | ADD SUB MUL DIV MOD | |
+| 22, 23 | NEG NOT | |
+| 24-29 | EQ NE LT LE GT GE | = follows SET EXACT OFF: "Smith" = "Sm" is .T. |
+| 30, 31 | SAME IN | == and $ |
+| 32 | CALL b, b | procedure, number of arguments; leaves a result |
+| 33 | DO b, b | the same without a result |
+| 34 | RET | return the top value |
+| 35 | RETN | return without a value |
+| 36 | FUNC b, b | built-in function, number of arguments |
+| 37 | PRINT | pop and show |
+| 38 | NL | new line |
+| 39 | SPC | one space |
+| 40 | POP | |
+| 41 | ADDI s, b | variable = variable + b |
+| 42 | DUP | |
+| 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
+| 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
+| 45 | AT | pop column and row: the cursor goes there |
+| 46 | GET s, w | a field to type in, at the cursor; w: where its VALID begins (it ends with RET), or 0 |
+| 47 | READ | |
+| 48 | BOX b | pop two corners; b = 1: double lines |
+| 49 | CLEARBOX | pop two corners |
+| 50 | CLS | |
+| 51 | PROMPT | pop a text: a choice of the menu, at the cursor |
+| 52 | MENU s | |
+| 53 | WAIT | for a key |
+| 54, 55 | USE, CLOSE | pop the name of a table |
+| 56-59 | GO TOP BOTTOM SKIP | GO and SKIP pop a number |
+| 60 | APPEND | |
+| 61 | REPLACE s | pop into a field |
+| 62-64 | DELETE RECALL COMMIT | |
+| 65 | INDEX s, b | pop the file name; b: 0 the field, 1 UPPER(field), 2 DTOS(field) |
+| 66, 67 | SETINDEX, NOINDEX | open (pop the name), close |
+| 68 | SEEK | pop the value |
+| 69 | REINDEX | |
+| 70 | ORDER | pop 0 or 1 |
+| 71 | SOFTSEEK b | |
+
+`VAR` gives the field if the open table has one with that name, else the variable. `STORE` always
+goes to the variable.

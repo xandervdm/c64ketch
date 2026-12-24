@@ -1,0 +1,1802 @@
+// ketch.cpp - the runtime of C64 Ketch: runs the p-code that compiler/ketch.py makes.
+// docs/PCODE.md describes the p-code.
+//
+// HOW IT WORKS. run() takes one instruction after another. All values are in "cells": 256 of them,
+// each spread over six arrays (type, D, and four bytes), because the 6502 reaches array[x] at a
+// fixed address much faster than a structure through a pointer. Cells 0 to 47 are the value stack,
+// the others variables.
+//
+// run() has no variables of its own: everything is global. That way it can call itself, which
+// VALID and SET KEY will need (vm_call()).
+//
+// MEMORY:  this program | the p-code | texts, up to TEXT_END | cells, table, stack | colours
+//
+// Numbers are exact decimals: a long and the number of decimals. No floating point.
+#include <c64/types.h>
+#define SOFT80_CUSTOM_BUILD
+#define SOFT80_FONT_ADDR 0xDC00
+#include <soft80/soft80.h>
+#pragma compile("soft80_build.cpp")
+#include <dbf/dbf.h>
+#include <c64/memmap.h>
+#include <c64/kernalio.h>
+#include <c64/vic.h>
+using namespace Soft80;
+
+#define VERSION   3
+#define TEXT_END  0xb800        // texts end here, the areas below begin
+
+// The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
+// Ketch program, such as creating tables, is left out by the linker.)
+#pragma region(main, 0x0880, 0x7980, , , {code, data})
+// THE SLOT. Two parts of the runtime take turns here: KETCH.OPEN opens tables and makes indexes,
+// KETCH.SAVE saves them. The first is in the program file already; else use_part() loads them.
+// Each begins with a stamp, the time of the build, which must be the same everywhere.
+#define SLOT_START 0x7980
+#define SLOT_END   0x92a0
+#pragma overlay(ketchopen, 1)
+#pragma section(p1stamp, 0)
+#pragma section(p1code, 0)
+#pragma section(p1data, 0)
+#pragma region(part1, 0x7980, 0x92a0, , 1, {p1stamp, p1code, p1data, dbf_scode, dbf_sdata})
+#pragma overlay(ketchsave, 2)
+#pragma section(p2stamp, 0)
+#pragma section(p2code, 0)
+#pragma section(p2data, 0)
+#pragma region(part2, 0x7980, 0x92a0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+// $0400-$07FF: the C64's text screen, which nobody sees
+#pragma section(low, 0, , , bss)
+#pragma region(low, 0x0400, 0x0800, , , {low})
+#pragma section(cells, 0, , , bss)
+#pragma region(cells, 0xb800, 0xbf00, , , {cells})
+#pragma region(vars, 0xbf00, 0xcc00, , , {bss, heap, stack})
+// $CC00 colours, $D000-$DBFF line table and names (under the I/O chips, see far()), $DC00 font, $E000 picture
+#pragma heapsize(0)
+#pragma stacksize(640)
+
+// ---- The cells ---------------------------------------------------------------------
+#pragma bss(cells)
+byte vT[256], vD[256], v0[256], v1[256], v2[256], v3[256];
+byte bind[256];                 // name -> cell, 0: there is no such variable
+#pragma bss(bss)
+
+static const byte STACK_CELLS = 48;
+static const byte NONE = 255;           // no cell
+
+// zero page: what every instruction uses
+__zeropage const byte* ip;              // next instruction
+__zeropage byte sp;                     // first free cell of the stack
+__zeropage byte rx, ry;                 // the cells an operation works on
+__zeropage byte op;                     // the instruction that runs now
+__zeropage word vec;                    // where its machine code is
+
+const byte* base;                       // the p-code
+byte vtop, ptop;                        // private cells go up from vtop, public ones down from ptop
+byte device;                            // the drive the program came from
+bool stopped;                           // QUIT, or an error
+
+// Names that a procedure has hidden, to be put back when it returns
+byte saves;
+#pragma bss(low)
+byte save_name[256], save_cell[256];
+#pragma bss(bss)
+// Calls that are still going on
+static const byte MAX_CALLS = 32;
+byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS], f_vtop[MAX_CALLS], f_args[MAX_CALLS];
+byte f_nargs[MAX_CALLS], f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
+byte calls;
+
+// Texts, one after another: a length, a byte for collect(), the characters
+char* text_start;
+char* text_top;
+char* text_end;                         // TEXT_END, or lower while there is an index
+
+#ifdef COUNT
+unsigned long executed;
+#endif
+
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART };
+static const char* const messages[] = {
+    "", "wrong type", "no such variable", "number too big", "division by zero", "text longer than 255",
+    "out of memory", "too many variables", "too many calls inside each other", "wrong arguments", "bad p-code",
+    "", "bad file name", "no table is open", "not on the screen", "too many GETs or PROMPTs", "no such field", "not a key for an index", "no index is open",
+    "KETCH.OPEN or KETCH.SAVE is not on this disk, or of another version"
+};
+
+// ---- Output ------------------------------------------------------------------------
+
+// ASCII to PETSCII: upper and lower case change places
+// (TEXT_ONLY: for the tests, what the program prints goes to the KERNAL)
+#ifdef TEXT_ONLY
+void put(char c) {
+    if (c >= 'a' && c <= 'z') c -= 32;
+    else if (c >= 'A' && c <= 'Z') c += 128;
+    __asm {
+        lda c
+        jsr 0xffd2
+    }
+}
+#else
+void put(char c) { Console::putc(c); }
+#endif
+void print(const char* s) { while (char c = *s) { put(c); s++; } }
+
+void print_word(word n) {
+    char t[6];
+    byte i = 5;
+    t[5] = 0;
+    do { t[--i] = '0' + n % 10; n /= 10; } while (n);
+    print(t + i);
+}
+
+// The line table and the names of the p-code are moved to the RAM under the I/O chips at the start:
+// they are seldom needed, and leave more room for texts. at: an offset in the p-code
+word far_from, names_at;
+__noinline byte far(word at) {
+    char m = mmap_set(MMAP_RAM);
+    byte b = *(const byte*)(0xd000 - far_from + at);
+    mmap_set(m);
+    return b;
+}
+
+// An error stops the program, and tells the line: found with the line table
+static const byte halt[12] = {0};        // QUIT: where ip goes after an error
+const char* disk_message();
+__noinline void error(byte e) {
+    if (stopped) return;
+    stopped = true;
+    word at = ip - base - 1, pc = 0, line = 0;
+    word p = far_from;
+    for (;;) {
+        byte a = far(p), b = far(p + 1);
+        if (!a && !b) break;
+        if (pc + a > at) break;
+        pc += a;
+        line += b;
+        p += 2;
+    }
+    ip = halt;
+    put(13);
+    print("Error in line ");
+    print_word(line);
+    print(": ");
+    print(e == ERR_DISK ? disk_message() : messages[e]);
+    put(13);
+}
+
+// ---- Texts -------------------------------------------------------------------------
+
+inline char* text_of(byte x) { return (char*)(v0[x] | (v1[x] << 8)); }
+inline void  set_text(byte x, const char* s) { v0[x] = (word)s & 255; v1[x] = (word)s >> 8; }
+
+// The cells of one text form a list: it starts in the second byte of the text and goes on in v2[]
+void link_cells(byte from, byte to) {
+    for (byte x = from; x < to; x++)
+        if (vT[x] == 'C') {
+            char* s = text_of(x);
+            if (s >= text_start) {              // (others are in the p-code)
+                v2[x] = s[-1];
+                s[-1] = x;
+            }
+        }
+}
+
+// Throw away the texts no cell has any more and close the gaps. One walk over the cells and one
+// over the texts, however many there are: BASIC V2 needs a walk for each text.
+void collect() {
+    link_cells(0, sp);
+    link_cells(STACK_CELLS, vtop);
+    link_cells(ptop, NONE);
+    char* from = text_start;
+    char* to = text_start;
+    while (from < text_top) {
+        byte len = from[0], x = from[1];
+        word size = len + 2;
+        if (x != NONE) {
+            char* s = to + 2;
+            do {
+                set_text(x, s);
+                x = v2[x];
+            } while (x != NONE);
+            if (from != to) {
+                to[0] = len;
+                const char* a = from + 2;
+                for (byte i = 0; i < len; i++) s[i] = a[i];
+            }
+            to[1] = NONE;
+            to += size;
+        }
+        from += size;
+    }
+    text_top = to;
+}
+
+bool give_back();
+// Room for a text of len characters. Every other text may move: look up addresses afterwards.
+char* new_text(byte len) {
+    word need = len + 2;
+    if ((word)text_end - (word)text_top < need) {
+        collect();
+        if ((word)text_end - (word)text_top < need) {
+            if (give_back()) collect();
+            if ((word)text_end - (word)text_top < need) { error(ERR_MEMORY); return text_start; }
+        }
+    }
+    char* s = text_top;
+    s[0] = len;
+    s[1] = NONE;
+    text_top += need;
+    return s + 2;
+}
+
+// Push room for a text
+char* push_text(byte len) {
+    char* s = new_text(len);
+    byte x = sp++;
+    vT[x] = 'C';
+    vD[x] = len;
+    set_text(x, s);
+    return s;
+}
+
+// ---- Numbers -----------------------------------------------------------------------
+
+inline long get(byte x) { return ((unsigned long)(word)(v2[x] | (v3[x] << 8)) << 16) | (word)(v0[x] | (v1[x] << 8)); }
+inline void set(byte x, long v) {
+    v0[x] = v; v1[x] = (word)v >> 8;
+    word h = (unsigned long)v >> 16;
+    v2[x] = h; v3[x] = h >> 8;
+}
+inline byte dec_of(byte x)  { return vD[x] & 15; }
+inline byte show_of(byte x) { return vD[x] >> 4; }
+inline byte max8(byte a, byte b) { return a > b ? a : b; }
+
+static const long BIG10 = 214748364;            // more than this can't be multiplied by 10
+
+// v without its last n digits, rounded once: one digit after another would make 0.12 of 0.1149
+static long drop_digits(long v, byte n) {
+    if (!n) return v;
+    bool neg = v < 0;
+    unsigned long u = neg ? -v : v;
+    while (n > 1) { u /= 10; n--; }
+    u = (u + 5) / 10;
+    return neg ? -(long)u : (long)u;
+}
+
+// Give two cells the same number of decimals; lo has fewer of them than hi
+__noinline void align_cells(byte lo, byte hi) {
+    byte dl = dec_of(lo), dh = dec_of(hi);
+    long v = get(lo);
+    while (dl < dh && v <= BIG10 && v >= -BIG10) { v = (v << 3) + (v << 1); dl++; }
+    set(lo, v);
+    if (dl < dh) {                              // no room: round the other one
+        set(hi, drop_digits(get(hi), dh - dl));
+        vD[hi] = (vD[hi] & 0xf0) | dl;
+    }
+    vD[lo] = (vD[lo] & 0xf0) | dl;
+}
+// The same for rx and ry. (Not with "lo = ry; hi = rx;" in an if: Oscar64 forgot the second one.)
+void align() {
+    if (dec_of(rx) > dec_of(ry)) align_cells(ry, rx); else align_cells(rx, ry);
+}
+
+// rx = rx + ry, and rx = rx - ry, with the same decimals: four bytes, that is all. True: too big
+byte add4() {
+    return (byte)__asm volatile {
+        ldx rx
+        ldy ry
+        clc
+        lda v0, x
+        adc v0, y
+        sta v0, x
+        lda v1, x
+        adc v1, y
+        sta v1, x
+        lda v2, x
+        adc v2, y
+        sta v2, x
+        lda v3, x
+        adc v3, y
+        sta v3, x
+        lda #0
+        bvc w1
+        lda #1
+    w1: sta accu
+        lda #0
+        sta accu + 1
+    };
+}
+byte sub4() {
+    return (byte)__asm volatile {
+        ldx rx
+        ldy ry
+        sec
+        lda v0, x
+        sbc v0, y
+        sta v0, x
+        lda v1, x
+        sbc v1, y
+        sta v1, x
+        lda v2, x
+        sbc v2, y
+        sta v2, x
+        lda v3, x
+        sbc v3, y
+        sta v3, x
+        lda #0
+        bvc w1
+        lda #1
+    w1: sta accu
+        lda #0
+        sta accu + 1
+    };
+}
+
+// rx < ry? The same decimals. (The sign of the difference, turned round if it was too big.)
+byte less4() {
+    return (byte)__asm volatile {
+        ldx rx
+        ldy ry
+        lda v0, x
+        cmp v0, y
+        lda v1, x
+        sbc v1, y
+        lda v2, x
+        sbc v2, y
+        lda v3, x
+        sbc v3, y
+        bvc w1
+        eor #0x80
+    w1: asl
+        lda #0
+        rol
+        sta accu
+        lda #0
+        sta accu + 1
+    };
+}
+
+static void add_sub(bool minus) {
+    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
+    if (vD[rx] != vD[ry]) {
+        byte show = max8(show_of(rx), show_of(ry));
+        align();
+        vD[rx] = (show << 4) | dec_of(rx);
+    }
+    if (minus ? sub4() : add4()) error(ERR_BIG);
+}
+
+// (Slow anyway: small rather than fast, up to the comparisons)
+#pragma optimize(push)
+#pragma optimize(size, outline)
+// rx = rx * ry. The product can have 64 bits; decimals are left out (rounded) until it fits.
+byte pr[8];
+static const byte MAX_DEC = 6;
+void multiply() {
+    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
+    byte dec = dec_of(rx) + dec_of(ry), show = show_of(rx) + show_of(ry);
+    long a = get(rx), b = get(ry);
+    bool neg = false;
+    if (a < 0) { a = -a; neg = !neg; }
+    if (b < 0) { b = -b; neg = !neg; }
+    unsigned long v;
+    bool done = false;
+    if (!((unsigned long)a >> 16) && !((unsigned long)b >> 16)) {   // most numbers are small
+        v = (unsigned long)(word)a * (word)b;
+        done = (long)v >= 0;
+    }
+    if (!done) {
+        for (byte i = 0; i < 8; i++) pr[i] = 0;
+        unsigned long y = b;
+        for (byte i = 0; i < 4; i++) {              // one byte of b at a time, as on paper
+            byte m = (byte)y;
+            y >>= 8;
+            unsigned long x = a;
+            word carry = 0;
+            for (byte j = 0; j < 4; j++) {
+                carry += (word)((byte)x * (word)m);     // at most 255 * 255 + 255 + 255
+                word t = pr[i + j];
+                carry += t;
+                pr[i + j] = (byte)carry;
+                carry >>= 8;
+                x >>= 8;
+            }
+            pr[i + 4] = (byte)carry;
+        }
+        byte last = 0;                              // the last digit left out
+        while (dec > MAX_DEC || (pr[4] | pr[5] | pr[6] | pr[7] | (pr[3] & 0x80))) {
+            if (!dec) { error(ERR_BIG); return; }
+            word r = 0;                             // divide all of it by 10
+            for (byte i = 8; i-- > 0;) {
+                r = (r << 8) | pr[i];
+                pr[i] = (byte)(r / 10);
+                r %= 10;
+            }
+            dec--;
+            last = (byte)r;
+        }
+        if (last >= 5) { byte i = 0; while (++pr[i] == 0) i++; }
+        if (pr[3] & 0x80) { error(ERR_BIG); return; }       // (2147483647.5 and a little more)
+        v = ((unsigned long)(word)(pr[2] | (pr[3] << 8)) << 16) | (word)(pr[0] | (pr[1] << 8));
+    }
+    if (dec > MAX_DEC) { v = drop_digits(v, dec - MAX_DEC); dec = MAX_DEC; }
+    if (show > dec) show = dec;
+    set(rx, neg ? -(long)v : (long)v);
+    vD[rx] = (show << 4) | dec;
+}
+
+// rx = rx / ry, to 6 decimals if they fit. Two are shown, as with Clipper's SET DECIMALS TO 2.
+void divide() {
+    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
+    long a = get(rx), b = get(ry);
+    if (!b) { error(ERR_ZERO); return; }
+    bool neg = false;
+    if (a < 0) { a = -a; neg = !neg; }
+    if (b < 0) { b = -b; neg = !neg; }
+    unsigned long d = b, q = (unsigned long)a / d, r = (unsigned long)a % d;
+    sbyte dec = dec_of(rx);
+    dec -= dec_of(ry);
+    while (dec < (sbyte)MAX_DEC && (r || dec < 2)) {
+        if (q >= (unsigned long)BIG10) {
+            if (dec >= 0) break;
+            error(ERR_BIG);
+            return;
+        }
+        unsigned long s = 0;                        // the next digit of r * 10 / d
+        byte n = 0;
+        for (byte i = 0; i < 10; i++) {
+            s += r;
+            if (s >= d) { s -= d; n++; }
+        }
+        r = s;
+        q = (q << 3) + (q << 1) + n;
+        dec++;
+    }
+    if (r >= d - r) q++;
+    byte show = max8(show_of(rx), show_of(ry));
+    if (show < 2) show = 2;
+    set(rx, neg ? -(long)q : (long)q);
+    vD[rx] = (show << 4) | (byte)dec;
+}
+
+// rx = rx % ry
+static void modulo() {
+    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
+    if (vD[rx] != vD[ry]) {
+        byte show = max8(show_of(rx), show_of(ry));
+        align();
+        vD[rx] = (show << 4) | dec_of(rx);
+    }
+    long b = get(ry);
+    if (!b) { error(ERR_ZERO); return; }
+    set(rx, get(rx) % b);
+}
+
+// The number in cell x as a text with dec decimals, in num[]; returns its length
+char num[20];
+byte format(byte x, byte dec) {
+    long v = get(x);
+    byte have = dec_of(x);
+    if (have > dec) { v = drop_digits(v, have - dec); have = dec; }
+    bool neg = v < 0;
+    unsigned long u = neg ? -v : v;
+    char t[20];
+    byte n = 0;
+    for (byte i = have; i < dec; i++) t[n++] = '0';
+    byte point = dec;
+    while (u || n <= dec) {
+        if (n == point && dec) t[n++] = '.';
+        // (n counts the point, so from there on n > dec)
+        if (!(u >> 16)) {
+            word w = (word)u;
+            t[n++] = '0' + w % 10;
+            u = w / 10;
+        } else {
+            t[n++] = '0' + (byte)(u % 10);
+            u /= 10;
+        }
+        if (!u && n > dec) break;
+        if (!dec && !u) break;
+    }
+    if (dec && t[n - 1] == '.') t[n++] = '0';
+    if (neg) t[n++] = '-';
+    for (byte i = 0; i < n; i++) num[i] = t[n - 1 - i];
+    num[n] = 0;
+    return n;
+}
+// The width ? and STR() use: 10, and the decimals
+inline byte width_of(byte dec) { return dec ? 11 + dec : 10; }
+
+#pragma optimize(pop)
+
+// ---- Comparing ---------------------------------------------------------------------
+
+// -1, 0 or 1 for the texts in rx and ry; exact: false: "Smith" = "Sm", as with SET EXACT OFF
+static sbyte compare_text(bool exact) {
+    byte la = vD[rx], lb = vD[ry];
+    const char* a = text_of(rx);
+    const char* b = text_of(ry);
+    byte n = la < lb ? la : lb;
+    for (byte i = 0; i < n; i++) {
+        byte p = a[i], q = b[i];
+        if (p != q) return p < q ? -1 : 1;
+    }
+    if (la == lb || (!exact && la > lb)) return 0;
+    return la < lb ? -1 : 1;
+}
+
+inline void set_logical(byte x, bool v) { vT[x] = 'L'; v0[x] = v; }
+
+// The six comparisons and ==: op is the instruction
+enum { OP_EQ = 24, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE, OP_SAME, OP_IN };
+static void compare(byte op) {
+    byte t = vT[rx];
+    if (t != vT[ry]) { error(ERR_TYPE); return; }
+    bool less = false, same = false;
+    if (t == 'N' || t == 'D') {
+        if (dec_of(rx) != dec_of(ry)) align();
+        byte x = rx, y = ry;
+        same = v0[x] == v0[y] && v1[x] == v1[y] && v2[x] == v2[y] && v3[x] == v3[y];
+        if (!same && op != OP_EQ && op != OP_NE) less = less4() != 0;
+    } else if (t == 'C') {
+        sbyte c = compare_text(op == OP_SAME);
+        same = c == 0;
+        less = c < 0;
+    } else if (t == 'L') {
+        same = v0[rx] == v0[ry];
+        less = v0[rx] < v0[ry];
+    } else {
+        error(ERR_TYPE);
+        return;
+    }
+    bool r = same;
+    switch (op) {
+        case OP_NE: r = !same; break;
+        case OP_LT: r = less; break;
+        case OP_LE: r = less || same; break;
+        case OP_GT: r = !less && !same; break;
+        case OP_GE: r = !less; break;
+    }
+    set_logical(rx, r);
+}
+
+// Is the text in x somewhere in the text in y? Its place from 1, or 0
+static byte find_text(byte x, byte y) {
+    byte lx = vD[x], ly = vD[y];
+    const char* a = text_of(x);
+    const char* b = text_of(y);
+    if (!lx || lx > ly) return 0;
+    byte last = ly - lx;
+    byte i = 0;
+    for (;;) {
+        byte j = 0;
+        while (j < lx && a[j] == b[j]) j++;
+        if (j == lx) return i + 1;
+        if (i == last) return 0;
+        i++;
+        b++;
+    }
+}
+
+// rx = rx + ry for texts
+static void join() {
+    byte la = vD[rx], lb = vD[ry];
+    if (!lb) return;
+    if ((word)la + lb > 255) { error(ERR_LONG); return; }
+    // Is the left one the last text in memory? Then the right one can go behind it, without a copy
+    // of the left one. A variable with the short text doesn't mind: it has its own length. So
+    // building up a text in a loop is fast.
+    char* t = text_of(rx);
+    if (t >= text_start && t + la == text_top && t[-2] == la && (word)text_end - (word)text_top >= lb) {
+        const char* b = text_of(ry);
+        char* to = text_top;
+        for (byte i = 0; i < lb; i++) to[i] = b[i];
+        t[-2] = la + lb;
+        text_top += lb;
+        vD[rx] = la + lb;
+        return;
+    }
+    char* s = new_text(la + lb);
+    if (stopped) return;
+    const char* a = text_of(rx);            // (only now: new_text() can move them)
+    for (byte i = 0; i < la; i++) s[i] = a[i];
+    char* s2 = s + la;
+    const char* b = text_of(ry);
+    for (byte i = 0; i < lb; i++) s2[i] = b[i];
+    set_text(rx, s);
+    vD[rx] = la + lb;
+}
+
+// ---- Variables and procedures ------------------------------------------------------
+
+// A new variable s for the running procedure; the one it hides comes back at RETURN
+byte* bind_of(byte s);
+static byte make_private(byte s) {
+    byte* b = bind_of(s);
+    byte c = *b;
+    if (calls && c >= f_vtop[calls - 1] && c < vtop) return c;     // it made this one itself
+    if (!calls && c >= STACK_CELLS && c < vtop) return c;
+    if (vtop == ptop || saves == 255) { error(ERR_CELLS); return STACK_CELLS; }
+    save_name[saves] = s;
+    save_cell[saves] = c;
+    saves++;
+    c = vtop++;
+    vT[c] = 'U';
+    *b = c;
+    return c;
+}
+
+__noinline void copy_cell(byte to, byte from) {
+    vT[to] = vT[from]; vD[to] = vD[from];
+    v0[to] = v0[from]; v1[to] = v1[from]; v2[to] = v2[from]; v3[to] = v3[from];
+}
+
+static void enter(word offset, byte args, byte kind) {
+    if (calls == MAX_CALLS || sp > STACK_CELLS - 16) { error(ERR_CALLS); return; }
+    byte c = calls++;
+    f_lo[c] = (word)ip & 255;
+    f_hi[c] = (word)ip >> 8;
+    f_saves[c] = saves;
+    f_vtop[c] = vtop;
+    f_args[c] = sp - args;
+    f_kind[c] = kind;
+    f_nargs[c] = args;
+    ip = base + offset;
+}
+
+// PARAMETERS: the arguments are still on the stack, from f_args on
+static void parameters() {
+    byte n = *ip++;
+    byte from = calls ? f_args[calls - 1] : 0, nargs = calls ? f_nargs[calls - 1] : 0;
+    for (byte i = 0; i < n; i++) {
+        byte s = *ip++;
+        if (i < nargs && vT[from + i] == 'R') {
+            // the same cell as the caller's variable: changing it changes that
+            if (saves == 255) { error(ERR_CELLS); return; }
+            save_name[saves] = s;
+            byte* b = bind_of(s);
+            save_cell[saves] = *b;
+            saves++;
+            *b = v0[from + i];
+        } else {
+            byte c = make_private(s);
+            if (i < nargs) copy_cell(c, from + i);
+        }
+    }
+}
+
+// The end of a procedure. has: its result is on top of the stack. True: run() must return too
+static bool leave(bool has) {
+    byte c = --calls;
+    byte a = f_args[c];
+    if (has) copy_cell(a, sp - 1); else vT[a] = 'U';
+    byte kind = f_kind[c];
+    sp = kind ? a + 1 : a;
+    byte to = f_saves[c];
+    while (saves != to) {
+        saves--;
+        *bind_of(save_name[saves]) = save_cell[saves];
+    }
+    vtop = f_vtop[c];
+    ip = (const byte*)(f_lo[c] | (f_hi[c] << 8));
+    return kind == 2;
+}
+
+inline void vm_enter(byte proc, byte args, byte kind) { enter(*(const word*)(base + 10 + 2 * (word)proc), args, kind); }
+
+void run();
+// Call a p-code function from the runtime (a VALID, a key): its arguments are on the stack, where
+// it leaves its result.
+// Each takes some of the small stack, so there is a limit.
+byte nested;
+static const byte MAX_NESTED = 8;
+__noinline void run_nested() {
+    if (stopped) return;
+    if (nested == MAX_NESTED) { error(ERR_CALLS); return; }
+    nested++;
+    run();
+    nested--;
+}
+void vm_call(byte proc, byte args) {
+    vm_enter(proc, args, 2);
+    run_nested();
+}
+
+// The same for an expression of the program (VALID): it ends with RET
+void vm_call_at(word offset) {
+    enter(offset, 0, 2);
+    run_nested();
+}
+
+// ---- The two parts on disk ----------------------------------------------------------
+
+#define STAMP __DATE__ " " __TIME__
+static const char stamp[] = STAMP;
+#pragma data(p1stamp)
+__export const char stamp1[] = STAMP;
+#pragma data(p2stamp)
+__export const char stamp2[] = STAMP;
+#pragma data(data)
+
+enum { PART_NONE, PART_OPEN, PART_SAVE };
+__export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
+static const byte LFN_PART = 5;
+void release_index();
+
+// Load a part, if it isn't in memory. The border is light meanwhile.
+__noinline bool use_part(byte p) {
+    if (part_now == p) return true;
+    release_index();                                // (a 1541 can have three files open)
+    part_now = PART_NONE;
+    byte border = vic.color_border;
+    vic.color_border = LIGHT_BLUE;
+    bool ok = false;
+    krnio_setnam(p == PART_OPEN ? "KETCH.OPEN" : "KETCH.SAVE");
+    if (krnio_open(LFN_PART, device, 0)) {
+        word at;
+        if (Dbf::serial_read(LFN_PART, (char*)&at, 2) == 2 && at == SLOT_START) {
+            Dbf::serial_read(LFN_PART, (char*)SLOT_START, SLOT_END - SLOT_START);
+            ok = krnio_pstatus[LFN_PART] == KRNIO_EOF;
+            for (byte i = 0; i < sizeof(stamp); i++)
+                if (((const char*)SLOT_START)[i] != stamp[i]) ok = false;
+        }
+        krnio_close(LFN_PART);
+    }
+    vic.color_border = border;
+    if (!ok) { error(ERR_PART); return false; }
+    part_now = p;
+    return true;
+}
+
+#pragma optimize(push)
+#pragma optimize(size, outline)
+#include "tables.h"
+const char* disk_message() { return tab.last_status(); }
+void release_index() { index.release(); }
+
+// ---- Built-in functions ------------------------------------------------------------
+// Their numbers are the places in FUNCTIONS of compiler/ketch.py, which also checks how many
+// arguments they get. The first is in cell x; the result goes there.
+
+enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
+       F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
+       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND };
+static byte inkey(bool waits, word jiffies);
+extern byte last_key;
+
+// The number in cell x without its decimals, as an int
+static int int_of(byte x) {
+    if (vT[x] != 'N') { error(ERR_TYPE); return 0; }
+    if (!vD[x]) return v0[x] | (v1[x] << 8);
+    long v = get(x);
+    for (byte d = dec_of(x); d; d--) v /= 10;
+    return (int)v;
+}
+static void set_int(byte x, int v) { vT[x] = 'N'; vD[x] = 0; set(x, v); }
+
+// Make cell x the text s, len characters
+static void result_text(byte x, const char* s, byte len) {
+    char* to = new_text(len);
+    if (stopped) return;
+    for (byte i = 0; i < len; i++) to[i] = s[i];
+    vT[x] = 'C';
+    vD[x] = len;
+    set_text(x, to);
+}
+
+// Cell x becomes a text of n times the character c (REPLICATE: the text in it)
+static void repeat(byte x, int n, char c) {
+    if (n < 0) n = 0;
+    if (n > 255) { error(ERR_LONG); return; }
+    char* to = new_text(n);
+    if (stopped) return;
+    for (byte i = 0; i < (byte)n; i++) to[i] = c;
+    vT[x] = 'C';
+    vD[x] = n;
+    set_text(x, to);
+}
+
+static void function(byte f, byte n) {
+    byte x = sp - n;
+    // what the first argument must be
+    if (f == F_LEN || f == F_SUBSTR || (f >= F_UPPER && f <= F_LTRIM) || f == F_ASC || f == F_VAL || f == F_AT || f == F_REPLICATE || f == F_CTOD) {
+        if (vT[x] != 'C') { error(ERR_TYPE); return; }
+    }
+    byte len = vD[x];
+    switch (f) {
+    case F_LEN:
+        set_int(x, len);
+        break;
+    case F_STR: {
+        if (vT[x] != 'N') { error(ERR_TYPE); return; }
+        byte dec = n > 2 ? int_of(x + 2) : n > 1 ? 0 : show_of(x);
+        if (dec > 9) dec = 9;
+        byte width = n > 1 ? int_of(x + 1) : width_of(dec);
+        if (stopped) return;
+        byte m = format(x, dec);
+        repeat(x, width, m > width ? '*' : ' ');            // too long: stars, as in Clipper
+        if (stopped) return;
+        if (m > width) break;
+        char* to = text_of(x) + (width - m);
+        for (byte i = 0; i < m; i++) to[i] = num[i];
+        break;
+    }
+    case F_SUBSTR: {
+        int from = int_of(x + 1), cnt = n > 2 ? int_of(x + 2) : 255;
+        if (stopped) return;
+        if (from < 0) from += len + 1;                      // from the right
+        if (from < 1) from = 1;
+        if (from > len || cnt <= 0) { vD[x] = 0; break; }
+        if (cnt > len - from + 1) cnt = len - from + 1;
+        byte at = from - 1;
+        if (!at) {
+            // the beginning: nobody can see the rest, so it needs no copy
+            vD[x] = cnt;
+            break;
+        }
+        char* to = new_text(cnt);
+        if (stopped) return;
+        const char* s = text_of(x) + at;
+        for (byte i = 0; i < (byte)cnt; i++) to[i] = s[i];
+        set_text(x, to);
+        vD[x] = cnt;
+        break;
+    }
+    case F_INT: {
+        if (vT[x] != 'N') { error(ERR_TYPE); return; }
+        if (vD[x]) {
+            long v = get(x);
+            for (byte d = dec_of(x); d; d--) v /= 10;
+            set(x, v);
+            vD[x] = 0;
+        }
+        break;
+    }
+    case F_UPPER:
+    case F_LOWER: {
+        char* to = new_text(len);
+        if (stopped) return;
+        const char* s = text_of(x);
+        char first = f == F_UPPER ? 'a' : 'A';
+        for (byte i = 0; i < len; i++) {
+            char c = s[i];
+            if (c >= first && c < first + 26) c ^= 32;
+            to[i] = c;
+        }
+        set_text(x, to);
+        break;
+    }
+    case F_TRIM: {
+        const char* s = text_of(x);
+        while (len && s[len - 1] == ' ') len--;
+        vD[x] = len;
+        break;
+    }
+    case F_LTRIM: {
+        const char* s = text_of(x);
+        byte i = 0;
+        while (i < len && s[i] == ' ') i++;
+        if (!i) break;
+        char* to = new_text(len - i);
+        if (stopped) return;
+        s = text_of(x) + i;
+        len -= i;
+        for (byte j = 0; j < len; j++) to[j] = s[j];
+        set_text(x, to);
+        vD[x] = len;
+        break;
+    }
+    case F_SPACE: {
+        int m = int_of(x);
+        if (!stopped) repeat(x, m, ' ');
+        break;
+    }
+    case F_CHR: {
+        int m = int_of(x);
+        if (!stopped) repeat(x, 1, m);
+        break;
+    }
+    case F_ASC: {
+        byte c = len ? text_of(x)[0] : 0;
+        set_int(x, c);
+        break;
+    }
+    case F_SECONDS: {
+        // the KERNAL's clock, 60 a second
+        byte a, b, c;
+        do {
+            c = *(volatile byte*)0xa0;
+            b = *(volatile byte*)0xa1;
+            a = *(volatile byte*)0xa2;
+        } while (b != *(volatile byte*)0xa1);
+        unsigned long t = ((unsigned long)c << 16) | (word)(a | (b << 8));
+        vT[x] = 'N';
+        set(x, t * 5 / 3);
+        vD[x] = 0x22;
+        break;
+    }
+    case F_PCOUNT:
+        set_int(x, calls ? f_nargs[calls - 1] : 0);
+        break;
+    case F_VAL: {
+        const char* s = text_of(x);
+        byte i = 0, dec = 0;
+        while (i < len && s[i] == ' ') i++;
+        bool neg = false, point = false;
+        if (i < len && (s[i] == '-' || s[i] == '+')) { neg = s[i] == '-'; i++; }
+        long v = 0;
+        for (; i < len; i++) {
+            char c = s[i];
+            if (c == '.' && !point) { point = true; continue; }
+            if (c < '0' || c > '9') break;
+            if (point && dec == MAX_DEC) continue;
+            if (v >= BIG10) { if (point) continue; error(ERR_BIG); return; }
+            v = (v << 3) + (v << 1) + (c - '0');
+            if (point) dec++;
+        }
+        vT[x] = 'N';
+        set(x, neg ? -v : v);
+        vD[x] = (dec << 4) | dec;
+        break;
+    }
+    case F_ABS: {
+        if (vT[x] != 'N') { error(ERR_TYPE); return; }
+        long v = get(x);
+        if (v < 0) set(x, -v);
+        break;
+    }
+    case F_AT:
+        if (vT[x + 1] != 'C') { error(ERR_TYPE); return; }
+        set_int(x, find_text(x, x + 1));
+        break;
+    case F_REPLICATE: {
+        int m = int_of(x + 1);
+        if (stopped) return;
+        if (len == 1) { repeat(x, m, text_of(x)[0]); break; }
+        if (m <= 0 || !len) { vD[x] = 0; break; }
+        if (m > 255 / len) { error(ERR_LONG); return; }
+        byte all = len * (byte)m;
+        char* to = new_text(all);
+        if (stopped) return;
+        const char* s = text_of(x);
+        byte j = 0;
+        for (byte i = 0; i < all; i++) {
+            to[i] = s[j];
+            if (++j == len) j = 0;
+        }
+        set_text(x, to);
+        vD[x] = all;
+        break;
+    }
+    case F_EOF:
+        if (need_table()) set_logical(x, rec > tab.record_count());
+        break;
+    case F_BOF:
+        if (need_table()) set_logical(x, at_bof);
+        break;
+    case F_RECNO:
+        if (need_table()) set_int(x, rec);
+        break;
+    case F_LASTREC:
+        if (need_table()) set_int(x, tab.record_count());
+        break;
+    case F_DELETED:
+        if (need_table()) set_logical(x, tab.is_deleted());
+        break;
+    case F_INKEY: {
+        int m = n ? int_of(x) : 0;
+        if (stopped) return;
+        byte k = inkey(n != 0, (word)m * 60);
+        set_int(x, k);
+        break;
+    }
+    case F_ROW: set_int(x, Console::wherey()); break;
+    case F_FOUND: set_logical(x, is_found); break;
+    case F_COL: set_int(x, Console::wherex()); break;
+    case F_LASTKEY:
+        set_int(x, last_key);
+        break;
+    case F_DTOC:
+    case F_DTOS: {
+        if (vT[x] != 'D') { error(ERR_TYPE); return; }
+        char ymd[9], t[11];
+        ymd_text(x, ymd);
+        if (f == F_DTOS) { result_text(x, ymd, 8); break; }
+        Dbf::format_date(ymd, t);
+        if (t[0] == ' ') for (byte i = 0; i < 10; i++) t[i] = ' ';
+        result_text(x, t, 10);
+        break;
+    }
+    case F_CTOD: {
+        char ymd[9];
+        if (Dbf::parse_date(text_of(x), len, ymd)) parse_ymd(ymd, x);
+        else { vT[x] = 'D'; vD[x] = 0; set(x, 0); }
+        break;
+    }
+    case F_EMPTY: {
+        bool e = true;
+        if (vT[x] == 'C') {
+            const char* s = text_of(x);
+            for (byte i = 0; i < len; i++) if (s[i] != ' ') { e = false; break; }
+        } else if (vT[x] != 'U') {
+            e = !v0[x];
+            if (vT[x] != 'L' && (v1[x] | v2[x] | v3[x])) e = false;
+        }
+        set_logical(x, e);
+        break;
+    }
+    default:
+        error(ERR_CODE);
+        return;
+    }
+    if (stopped) return;
+    sp = x + 1;
+}
+
+#include "forms.h"
+
+
+// ---- The interpreter ---------------------------------------------------------------
+
+
+// ---- The fast part of the interpreter ----------------------------------------------
+// The most used instructions in machine code, for what they nearly always get: numbers with the
+// same decimals, variables that exist. Anything else goes to op_slow with nothing changed yet, and
+// run() does it in C++. Leave out a line in FAST_OPS and that instruction still works, only slower.
+//
+// op_next fetches an instruction and jumps to its code; every op_... ends by jumping back there.
+
+// (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
+#pragma bss(low)
+byte FAST_OPS[128 * 2];                 // (more than there are)
+#pragma bss(bss)
+
+__asm op_slow {
+        rts                         // to run(), with the number in op
+}
+__asm op_next {
+        ldy #0
+        lda (ip), y
+        sta op
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: asl
+        tax
+        lda FAST_OPS, x
+        sta vec
+        lda FAST_OPS + 1, x
+        sta vec + 1
+        jmp (vec)
+}
+__asm op_int {
+        ldx sp
+        lda (ip), y                 // (y is 0 when an instruction starts)
+        sta v0, x
+        tya
+        sta vD, x
+        sta v1, x
+        sta v2, x
+        sta v3, x
+        lda #78                     // 'N'
+        sta vT, x
+        inc sp
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: jmp op_next
+}
+__asm op_var {
+        lda (ip), y
+        tax
+        ldy bind, x
+        beq w9
+        ldx sp
+        lda vT, y
+        sta vT, x
+        lda vD, y
+        sta vD, x
+        lda v0, y
+        sta v0, x
+        lda v1, y
+        sta v1, x
+        lda v2, y
+        sta v2, x
+        lda v3, y
+        sta v3, x
+        inc sp
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: jmp op_next
+    w9: jmp op_slow
+}
+__asm op_store {
+        lda (ip), y
+        tax
+        ldy bind, x
+        beq w9
+        dec sp
+        ldx sp
+        lda vT, x
+        sta vT, y
+        lda vD, x
+        sta vD, y
+        lda v0, x
+        sta v0, y
+        lda v1, x
+        sta v1, y
+        lda v2, x
+        sta v2, y
+        lda v3, x
+        sta v3, y
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: jmp op_next
+    w9: jmp op_slow
+}
+__asm op_jmp {                      // ip = base + the word there
+        clc
+        lda (ip), y
+        adc base
+        tax
+        iny
+        lda (ip), y
+        adc base + 1
+        sta ip + 1
+        stx ip
+        jmp op_next
+}
+__asm op_skip {                     // no jump: go on behind the address
+        clc
+        lda ip
+        adc #2
+        sta ip
+        bcc w1
+        inc ip + 1
+    w1: jmp op_next
+}
+__asm op_intw {
+        ldx sp
+        lda #78
+        sta vT, x
+        tya
+        sta vD, x
+        lda (ip), y
+        sta v0, x
+        iny
+        lda (ip), y
+        sta v1, x
+        asl                         // the sign goes into the upper bytes
+        lda #0
+        adc #0xff
+        eor #0xff
+        sta v2, x
+        sta v3, x
+        inc sp
+        jmp op_skip
+}
+__asm op_jf {
+        ldx sp
+        dex
+        lda vT, x
+        cmp #76                     // 'L'
+        bne w9
+        stx sp
+        lda v0, x
+        bne w2
+        jmp op_jmp
+    w2: jmp op_skip
+    w9: jmp op_slow
+}
+// The result of a comparison is in accu. If a JF comes next, as it nearly always does, do it here
+// too: then .T. or .F. never has to be put on the stack.
+__asm op_result {
+        dec sp
+        ldy #0
+        lda (ip), y
+        cmp #14
+        bne w2
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: dec sp
+        lda accu
+        bne w3
+        jmp op_jmp
+    w3: jmp op_skip
+    w2: ldx sp
+        dex
+        lda accu
+        sta v0, x
+        lda #76
+        sta vT, x
+        jmp op_next
+}
+// Compare two numbers: carry set: not numbers with the same decimals. Else accu = 1 for less,
+// accu + 1 = 1 for equal
+__asm cmp_numbers {
+        ldy sp
+        dey
+        ldx sp
+        dex
+        dex
+        lda vT, x
+        cmp #78
+        bne w9
+        cmp vT, y
+        bne w9
+        lda vD, x
+        cmp vD, y
+        bne w9
+        lda #0
+        sta accu
+        sta accu + 1
+        lda v0, x
+        cmp v0, y
+        bne w1
+        lda v1, x
+        cmp v1, y
+        bne w1
+        lda v2, x
+        cmp v2, y
+        bne w1
+        lda v3, x
+        cmp v3, y
+        bne w1
+        inc accu + 1
+        clc
+        rts
+    w1: lda v0, x
+        cmp v0, y
+        lda v1, x
+        sbc v1, y
+        lda v2, x
+        sbc v2, y
+        lda v3, x
+        sbc v3, y
+        bvc w2
+        eor #0x80
+    w2: bpl w3
+        inc accu
+    w3: clc
+        rts
+    w9: sec
+        rts
+}
+__asm op_lt {
+        jsr cmp_numbers
+        bcs w9
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_eq {
+        jsr cmp_numbers
+        bcs w9
+        lda accu + 1
+        sta accu
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_ne {
+        jsr cmp_numbers
+        bcs w9
+        lda accu + 1
+        eor #1
+        sta accu
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_le {
+        jsr cmp_numbers
+        bcs w9
+        lda accu
+        ora accu + 1
+        sta accu
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_gt {
+        jsr cmp_numbers
+        bcs w9
+        lda accu
+        ora accu + 1
+        eor #1
+        sta accu
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_ge {
+        jsr cmp_numbers
+        bcs w9
+        lda accu
+        eor #1
+        sta accu
+        jmp op_result
+    w9: jmp op_slow
+}
+__asm op_add {                 // numbers with the same decimals; the rest is for C++
+        ldy sp
+        dey
+        ldx sp
+        dex
+        dex
+        lda vT, x
+        cmp #78
+        bne w9
+        cmp vT, y
+        bne w9
+        lda vD, x
+        cmp vD, y
+        bne w9
+        clc
+        lda v0, x
+        adc v0, y
+        sta accu
+        lda v1, x
+        adc v1, y
+        sta accu + 1
+        lda v2, x
+        adc v2, y
+        sta accu + 2
+        lda v3, x
+        adc v3, y
+        bvs w9
+        sta v3, x
+        lda accu
+        sta v0, x
+        lda accu + 1
+        sta v1, x
+        lda accu + 2
+        sta v2, x
+        sty sp
+        jmp op_next
+    w9: jmp op_slow
+}
+__asm op_sub {                 // numbers with the same decimals; the rest is for C++
+        ldy sp
+        dey
+        ldx sp
+        dex
+        dex
+        lda vT, x
+        cmp #78
+        bne w9
+        cmp vT, y
+        bne w9
+        lda vD, x
+        cmp vD, y
+        bne w9
+        sec
+        lda v0, x
+        sbc v0, y
+        sta accu
+        lda v1, x
+        sbc v1, y
+        sta accu + 1
+        lda v2, x
+        sbc v2, y
+        sta accu + 2
+        lda v3, x
+        sbc v3, y
+        bvs w9
+        sta v3, x
+        lda accu
+        sta v0, x
+        lda accu + 1
+        sta v1, x
+        lda accu + 2
+        sta v2, x
+        sty sp
+        jmp op_next
+    w9: jmp op_slow
+}
+__asm op_addi {                     // variable + 0 to 255, for whole numbers from 0 on
+        lda (ip), y
+        tax
+        ldy bind, x
+        beq w9
+        lda vT, y
+        cmp #78
+        bne w9
+        lda vD, y
+        bne w9
+        lda v3, y
+        cmp #0x7f                   // (nearly too big, or negative)
+        bcs w9
+        tya
+        tax
+        ldy #1
+        lda (ip), y
+        clc
+        adc v0, x
+        sta v0, x
+        bcc w1
+        inc v1, x
+        bne w1
+        inc v2, x
+        bne w1
+        inc v3, x
+    w1: jmp op_skip
+    w9: jmp op_slow
+}
+
+__asm FAST_CODE {                   // the instructions from 0 on, 4 on a line
+        byt <op_slow, >op_slow, <op_int, >op_int, <op_intw, >op_intw, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_var, >op_var
+        byt <op_store, >op_store, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_jmp, >op_jmp, <op_jf, >op_jf, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_add, >op_add, <op_sub, >op_sub, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_eq, >op_eq, <op_ne, >op_ne, <op_lt, >op_lt, <op_le, >op_le
+        byt <op_gt, >op_gt, <op_ge, >op_ge, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_slow, >op_slow, <op_addi, >op_addi, <op_slow, >op_slow, <op_slow, >op_slow
+        byt <op_slow, >op_slow      // 44: only in tests
+}
+
+// (noinline: what would be put into run() would take stack each time run() calls itself)
+#pragma optimize(push)
+#pragma optimize(noinline)
+inline void jump() { ip = base + *(const word*)ip; }
+
+void run() {
+    for (;;) {
+#ifdef COUNT
+        executed++;
+        op = *ip++;                                     // (counting: without the fast part)
+#else
+        __asm volatile { jsr op_next }
+#endif
+        switch (op) {
+        case 0:                                         // QUIT
+            stopped = true;
+            ip = halt;
+            return;
+        case 1:                                         // INT
+            vT[sp] = 'N';
+            vD[sp] = 0;
+            v0[sp] = *ip++;
+            v1[sp] = 0; v2[sp] = 0; v3[sp] = 0;
+            sp++;
+            break;
+        case 2:                                         // INTW
+            set_int(sp, *(const int*)ip);
+            ip += 2;
+            sp++;
+            break;
+        case 3:                                         // NUM
+            vT[sp] = 'N';
+            vD[sp] = ip[0];
+            v0[sp] = ip[1]; v1[sp] = ip[2]; v2[sp] = ip[3]; v3[sp] = ip[4];
+            ip += 5;
+            sp++;
+            break;
+        case 4:                                         // TEXT
+            vT[sp] = 'C';
+            vD[sp] = *ip++;
+            set_text(sp, (const char*)ip);
+            ip += vD[sp];
+            sp++;
+            break;
+        case 5: set_logical(sp, true); sp++; break;
+        case 6: set_logical(sp, false); sp++; break;
+        case 7:                                         // VAR
+            push_value(*ip++);
+            break;
+        case 8: {                                       // STORE
+            byte s = *ip++;
+            rx = *bind_of(s);               // (a variable, even if a field has this name)
+            if (!rx) {
+                rx = make_private(s);
+                if (stopped) break;
+            }
+            sp--;
+            copy_cell(rx, sp);
+            break;
+        }
+        case 9: {                                       // PRIVATE
+            byte c = make_private(*ip++);
+            if (!stopped) vT[c] = 'U';
+            break;
+        }
+        case 10: {                                      // PUBLIC
+            byte s = *ip++;
+            byte* b = bind_of(s);
+            if (*b) break;
+            if (vtop == ptop) { error(ERR_CELLS); break; }
+            ptop--;
+            set_logical(ptop, false);
+            *b = ptop;
+            break;
+        }
+        case 11: parameters(); break;
+        case 12: {                                      // REF
+            byte s = *ip++;
+            byte c = bind[s];
+            if (!c) { push_value(s); break; }           // a field: its value
+            vT[sp] = 'R';
+            v0[sp] = c;
+            sp++;
+            break;
+        }
+        case 13: jump(); break;
+        case 14:                                        // JF
+            sp--;
+            if (vT[sp] != 'L') { error(ERR_TYPE); break; }
+            if (v0[sp]) ip += 2; else jump();
+            break;
+        case 15:                                        // AND
+            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
+            if (v0[sp - 1]) { sp--; ip += 2; } else jump();
+            break;
+        case 16:                                        // OR
+            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
+            if (v0[sp - 1]) jump(); else { sp--; ip += 2; }
+            break;
+        case 17:                                        // ADD
+            ry = sp - 1; rx = sp - 2;
+            if (vT[rx] == 'C' && vT[ry] == 'C') join(); else add_sub(false);
+            sp--;
+            break;
+        case 18: ry = sp - 1; rx = sp - 2; add_sub(true); sp--; break;
+        case 19: ry = sp - 1; rx = sp - 2; multiply(); sp--; break;
+        case 20: ry = sp - 1; rx = sp - 2; divide(); sp--; break;
+        case 21: ry = sp - 1; rx = sp - 2; modulo(); sp--; break;
+        case 22:                                        // NEG
+            if (vT[sp - 1] != 'N') { error(ERR_TYPE); break; }
+            set(sp - 1, -get(sp - 1));
+            break;
+        case 23:                                        // NOT
+            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
+            v0[sp - 1] ^= 1;
+            break;
+        case 24: case 25: case 26: case 27: case 28: case 29: case 30:
+            ry = sp - 1; rx = sp - 2;
+            compare(ip[-1]);
+            sp--;
+            break;
+        case 31: {                                      // IN
+            ry = sp - 1; rx = sp - 2;
+            if (vT[rx] != 'C' || vT[ry] != 'C') { error(ERR_TYPE); break; }
+            byte at = find_text(rx, ry);
+            set_logical(rx, at != 0);
+            sp--;
+            break;
+        }
+        case 32: ip += 2; vm_enter(ip[-2], ip[-1], 1); break;
+        case 33: ip += 2; vm_enter(ip[-2], ip[-1], 0); break;
+        case 34:
+        case 35: {                                      // RET, RETN
+            bool has = ip[-1] == 34;
+            if (!calls) { stopped = true; ip = halt; return; }
+            if (leave(has)) return;
+            break;
+        }
+        case 36: ip += 2; function(ip[-2], ip[-1]); break;
+        case 37: sp--; show(sp); break;
+        case 38: put(13); break;
+        case 39: put(' '); break;
+        case 40: sp--; break;
+        case 41: {                                      // ADDI
+            byte s = *ip++, n = *ip++;
+            push_value(s);
+            if (stopped) break;
+            set_int(sp, n);
+            sp++;
+            ry = sp - 1; rx = sp - 2;
+            add_sub(false);
+            sp -= 2;
+            if (stopped) break;
+            rx = *bind_of(s);
+            if (!rx) { rx = make_private(s); if (stopped) break; }
+            copy_cell(rx, sp);
+            break;
+        }
+        case 42: copy_cell(sp, sp - 1); sp++; break;
+        case 43: {                                      // FORTEST: value, limit, step
+            sp -= 3;
+            byte x = sp;
+            if (vT[x + 2] != 'N') { error(ERR_TYPE); break; }
+            bool down = (v3[x + 2] & 0x80) != 0;
+            rx = x; ry = x + 1;
+            compare(down ? OP_LT : OP_GT);
+            if (stopped) break;
+            if (v0[x]) jump(); else ip += 2;
+            break;
+        }
+        case 44: {                                      // tests: CALL from C++
+            byte p = *ip++, a = *ip++;
+            vm_call(p, a);
+            break;
+        }
+        // The screen
+        case 45: {                                      // AT: row, column
+            sp -= 2;
+            byte r = place(sp, 25), c = place(sp + 1, 80);
+            if (!stopped) Console::gotoxy(c, r);
+            break;
+        }
+        case 46: {                                      // GET
+            byte s = *ip++;
+            word valid = *(const word*)ip;
+            ip += 2;
+            add_get(s, valid);
+            break;
+        }
+        case 47: read_gets(); break;
+        case 48: {                                      // BOX
+            byte d = *ip++;
+            if (corners()) Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
+            break;
+        }
+        case 49:                                        // CLEARBOX
+            if (corners()) {
+                Console::clear_rect(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1);
+                Console::fill_attr(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, WHITE, BLUE);
+            }
+            break;
+        case 50: Console::clear(WHITE, BLUE); get_n = 0; prompts = 0; break;
+        case 51: sp--; add_prompt(sp); break;
+        case 52: menu(*ip++); break;
+        case 53: inkey(true, 0); break;                 // WAIT
+        // Tables
+        case 54: sp--; do_use(sp); break;
+        case 55: close_table(); break;
+        case 56: {                                      // GO
+            sp--;
+            int n = int_of(sp);
+            if (!stopped && need_table()) { at_bof = false; go_record(n); }
+            break;
+        }
+        case 57: go_end(false); break;
+        case 58: go_end(true); break;
+        case 59: {                                      // SKIP
+            sp--;
+            int n = int_of(sp);
+            if (!stopped) skip_records(n);
+            break;
+        }
+        case 60: append_blank(); break;
+        case 61: {                                      // REPLACE
+            byte f = field_of(*ip++);
+            sp--;
+            if (f == 255) { error(fields_n ? ERR_NOFIELD : ERR_NO_TABLE); break; }
+            replace(f, sp);
+            break;
+        }
+        case 62: delete_record(true); break;
+        case 63: delete_record(false); break;
+        case 64: if (need_table()) commit(); break;
+        // Indexes
+        case 65: ip += 2; sp--; do_index(ip[-2], ip[-1], sp); break;
+        case 66: sp--; do_index(0, 255, sp); break;
+        case 67: close_index(); break;
+        case 68: sp--; seek(sp); break;
+        case 69: reindex(); break;
+        case 70: {                                      // SET ORDER TO 0 or 1
+            sp--;
+            int n = int_of(sp);
+            if (stopped) break;
+            if (n && !idx_open) { error(ERR_NO_INDEX); break; }
+            idx_on = n != 0;
+            ipos_ok = false;
+            break;
+        }
+        case 71: soft_seek = *ip++ != 0; break;
+        default:
+            error(ERR_CODE);
+        }
+    }
+}
+
+#pragma optimize(pop)
+
+// ketch.py finds the text and writes the address of the p-code behind it
+__export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
+__export byte font_there = 0;           // (not cleared by RUN: the font is still there then)
+
+int main() {
+    device = *(volatile byte*)0xba;
+    if (device < 8) device = 8;
+    *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
+    base = (const byte*)*(volatile word*)(header + 8);
+    far_from = *(const word*)(base + 6);
+    names_at = *(const word*)(base + 8);
+    text_start = (char*)base + far_from;                // what is behind is moved away
+    text_top = text_start;
+    text_end = (char*)TEXT_END;
+    mmap_trampoline();                                  // interrupts are safe from here on
+#ifdef TEXT_ONLY
+    put(14);
+#else
+    // init() first: it makes interrupts safe while the ROMs are switched off, as they are when
+    // the font is moved to its place. The other way round the C64 crashed.
+    Console::init(WHITE, BLUE, BLUE);
+#endif
+    if (!font_there) {                                  // (texts will be written over all this)
+        const char* end = (const char*)base + *(const word*)(base + 4);
+        char m = mmap_set(MMAP_RAM);
+        char* to = (char*)0xd000;
+        for (const char* p = text_start; p != end; p++) *to++ = *p;
+        mmap_set(m);
+        Console::load_font(end);
+        font_there = 1;
+    }
+    for (byte i = 0; i < 128; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    __asm volatile {
+        ldx #89
+    w1: lda FAST_CODE, x
+        sta FAST_OPS, x
+        dex
+        bpl w1
+    }
+    byte i = 0;
+    do { bind[i] = 0; i++; } while (i);                 // (only the section "bss" is clear by itself)
+    sp = 0;
+    vtop = STACK_CELLS;
+    ptop = NONE;
+    if (base[0] != 'K' || base[1] != 'P' || base[2] != VERSION) {
+        print("Wrong p-code version\r");
+    } else {
+        ip = base + *(const word*)(base + 10);
+#ifdef COUNT
+        executed = 0;
+#endif
+        run();
+#ifdef COUNT
+        print("\rCOUNT ");
+        print_word(executed / 1000);
+#endif
+        // QUIT, the end or an error: changes are saved in every case
+        stopped = false;
+        close_table();
+    }
+    // Capitals and graphics again, as BASIC has them, would make the text on the screen unreadable:
+    // so first let the user read it.
+    print("\rPress a key");
+    *(volatile byte*)0xc6 = 0;                          // forget keys typed before
+    __asm volatile {
+    w1: jsr 0xffe4
+        beq w1
+    }
+#ifndef TEXT_ONLY
+    Console::shutdown();
+#endif
+    __asm volatile {
+        lda #142
+        jsr 0xffd2
+        lda #147
+        jsr 0xffd2
+    }
+    // Back to BASIC. It must start again, because its memory was used. The program is still there:
+    // tell BASIC where it ends, so that RUN works again (not if it goes up to BASIC's own end).
+    word end = (word)text_start;
+    bool keep = text_start && end < 0x9e00;
+    *(volatile byte*)0xfb = (byte)end;
+    *(volatile byte*)0xfc = end >> 8;
+    *(volatile byte*)0xfd = keep;
+    __asm volatile {
+        sei
+        lda #0x37
+        sta 1
+        cli
+        jsr 0xe453                  // vectors
+        jsr 0xe3bf                  // variables
+        ldx #0xfb
+        txs
+        lda 0xfd
+        beq w1
+        lda 0xfb
+        sta 0x2d
+        lda 0xfc
+        sta 0x2e
+        jsr 0xa659                  // CLR
+        jmp 0xe386                  // READY.
+    w1: jsr 0xa644                  // NEW
+        jmp 0xe386
+    }
+    return 0;
+}
