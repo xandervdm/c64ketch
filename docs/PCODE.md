@@ -22,12 +22,11 @@ All words are little endian. Offsets count from the first byte of the p-code.
 | | word | a check number, for the files on the disk |
 | | 4 bytes each | the source files: word where its code starts, word offset of its line table. One more at the end, for where the last one ends |
 | | | code of the files that stay in memory |
-| | | the texts of the errors, each with its length in front |
 | | | line tables, one for each source file, which begins with its name (length in front; empty for the main program): for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
 | | | names: how many, then each with its length in front. `USE` looks here which names are fields |
 
-Behind it `ketch.py` puts the font (1 KB). At the start the runtime moves the font, the line table and the
-names to the RAM under the I/O chips; the error texts, line tables and names can have 3 KB together. From there on
+Behind it `ketch.py` puts the font (1 KB) and the part of the runtime that works under the I/O chips ($D000). At the start the runtime
+moves these to their places, and the line tables and names behind the code there if they fit; else they stay. From there on
 texts are written.
 
 The line table is only read to tell the line of an error, so it takes memory but no time.
@@ -39,7 +38,7 @@ addresses, only offsets: it runs at any place. Its texts have none either; `evic
 ## Values
 
 256 cells of 6 bytes, in 6 arrays (fast on a 6502): type, D, and 4 bytes. Cells 0-47 are the value
-stack, 48-254 variables. A name is a number (0-254); `bind[]` tells which cell it has now.
+stack, 48-254 variables. A name is a number (0-247); `bind[]` tells which cell it has now.
 
 | Type | D | 4 bytes |
 |---|---|---|
@@ -119,7 +118,12 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 79 | LADDI n, b | add b to LOCAL n |
 | 80 | LREF n | push a reference to LOCAL n |
 | 81 | ONCE s, w | for STATIC: if variable s exists go to w, else make it (a PUBLIC one) |
-| 82 | OPT s | push a variable, or nothing (type U) if it doesn't exist |
+| 82 | OPT s | push a variable, never a field (`M->x`), or nothing (type U) if it doesn't exist |
+| 83 | FIELD a, s | push field s of the table with alias a. An alias is the number of a name, or 254 to 249: areas 1 to 6 |
+| 84 | AREA a | push the number of the area with this alias |
+| 85 | SELECT | pop the number of an area; 0: the first without a table |
+| 86 | ALIAS a | the table of this area has alias a |
+| 87 | CLOSEALL | |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes
 the loop. It keeps numbers in LOCALs without a name.

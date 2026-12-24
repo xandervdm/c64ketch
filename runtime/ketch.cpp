@@ -12,6 +12,7 @@
 // MEMORY:  this program | the p-code | texts, up to TEXT_END | cells, table, stack | colours
 //
 // Numbers are exact decimals: a long and the number of decimals. No floating point.
+#include <string.h>
 #include <c64/types.h>
 #define SOFT80_CUSTOM_BUILD
 #define SOFT80_FONT_ADDR 0xDC00
@@ -25,42 +26,55 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   7
-#define TEXT_END  0xb800        // texts end here, the areas below begin
+#define VERSION   8
+#define TEXT_END  0xba00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8c80, , , {code, data})
+#pragma region(main, 0x0880, 0x8cc0, , , {code, data})
 // THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
 // indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
 // in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8c80
-#define SLOT_END   0x9e80
+#define SLOT_START 0x8cc0
+#define SLOT_END   0x9f60
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8c80, 0x9e80, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8cc0, 0x9f60, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8c80, 0x9e80, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8cc0, 0x9f60, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8c80, 0x9e80, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8cc0, 0x9f60, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
 #pragma section(tape, 0, , , bss)
 #pragma region(tape, 0x0334, 0x0400, , , {tape})
 #pragma section(cells, 0, , , bss)
-#pragma region(cells, 0xb800, 0xbf00, , , {cells})
-#pragma region(vars, 0xbf00, 0xcc00, , , {bss, heap, stack})
-// $CC00 colours, $D000-$DBFF line table and names (under the I/O chips, see far()), $DC00 font, $E000 picture
+#pragma region(cells, 0xba00, 0xc100, , , {cells})
+#pragma region(vars, 0xc100, 0xcc00, , , {bss, heap, stack})
+// $CC00 colours, $D000-$DBFF code under the I/O chips (see IN_RAM), and the line table and names if there is room;
+// $DC00 font, $E000 picture
+#pragma overlay(ketchram, 4)
+#pragma section(ram_code, 0)
+#pragma section(ram_data, 0)
+extern void RamDataEnd;
+#pragma section(ram_end, 0, RamDataEnd)
+#pragma region(ram, 0xd000, 0xdc00, , 4, {ram_code, ram_data, dbf_rcode, ram_end})
+
+// CODE UNDER THE I/O CHIPS. There is RAM at $D000 too. Code there can only run while the chips and the ROMs are switched
+// off, so it can't use the KERNAL, the disk or the screen, and must not call anything that does: no error(), no
+// new_text(). (tools/checkcalls.py looks for that.) Everything there has a name with a _ at the end, and a function
+// of the same name without it to call it.
+#define IN_RAM(call) { char old = mmap_set(MMAP_RAM); call; mmap_set(old); }
 #pragma heapsize(0)
 #pragma stacksize(768)
 
@@ -79,6 +93,8 @@ __zeropage byte sp;                     // first free cell of the stack
 __zeropage byte rx, ry;                 // the cells an operation works on
 __zeropage byte op;                     // the instruction that runs now
 __zeropage word vec;                    // where its machine code is
+
+#include "area.h"
 
 const byte* pcode;                      // the p-code in the program: header, and what stays in memory
 const byte* base;                       // where offset 0 would be of the p-code that runs now: see go_far()
@@ -129,8 +145,34 @@ const SourceFile* source_files;         // (one more than there are: where the l
 unsigned long executed;
 #endif
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE };
-// (their texts are MESSAGES in compiler/ketch.py, in the same order: the first thing in far())
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS };
+#pragma data(ram_data)
+static const char messages[] =              // in the order of ERR_...
+    "\0"
+    "wrong type\0"
+    "no such variable\0"
+    "number too big\0"
+    "division by zero\0"
+    "text longer than 255\0"
+    "out of memory\0"
+    "too many variables\0"
+    "too many calls inside each other\0"
+    "wrong arguments\0"
+    "bad p-code\0"
+    "\0"
+    "bad file name\0"
+    "no table is open\0"
+    "not on the screen\0"
+    "too many GETs or PROMPTs\0"
+    "no such field\0"
+    "not a key for an index\0"
+    "no index is open\0"
+    "A file of the program (KETCH.... or .KP) is not on this disk, or of another version\0"
+    "CONTINUE without LOCATE\0"
+    "SELECT: 0 to 6 tables, and only as many as fit in memory\0"
+    "no table with this alias is open\0"
+    ;
+#pragma data(data)
 
 // ---- Output ------------------------------------------------------------------------
 
@@ -158,17 +200,16 @@ void print_word(word n) {
     print(t + i);
 }
 
-// The line table and the names of the p-code are moved to the RAM under the I/O chips at the start:
-// they are seldom needed, and leave more room for texts. at: an offset in the p-code
-word far_from, names_at;
-__noinline byte far(word at) {
-    char m = mmap_set(MMAP_RAM);
-    byte b = *(const byte*)(0xd000 - far_from + at);
-    mmap_set(m);
+// The line table and the names stand behind the p-code. They are seldom needed, so they are moved to the RAM under
+// the I/O chips at the start, if there is room. at: an offset in the p-code
+word far_at, names_at;                  // (far_at: where offset 0 would be)
+__noinline byte ram_byte(word at) {
+    byte b;
+    IN_RAM(b = *(const byte*)at);
     return b;
 }
+inline byte far(word at) { return ram_byte(far_at + at); }
 
-// An error stops the program, and tells the line: found with the line table
 static void print_far(word p) { for (byte n = far(p); n; n--) put(far(++p)); }
 
 // The source file of an offset in the p-code
@@ -206,9 +247,9 @@ __noinline void error(byte e) {
     print(": ");
     if (e == ERR_DISK) print(disk_message());
     else {
-        p = far_from;
-        while (e--) p += far(p) + 1;
-        print_far(p);
+        p = (word)messages;
+        while (e) if (!ram_byte(p++)) e--;
+        while (byte c = ram_byte(p++)) put(c);
     }
     put(13);
 }
@@ -218,6 +259,7 @@ __noinline void error(byte e) {
 inline char* text_of(byte x) { return (char*)(v0[x] | (v1[x] << 8)); }
 inline void  set_text(byte x, const char* s) { v0[x] = (word)s & 255; v1[x] = (word)s >> 8; }
 
+#pragma code(ram_code)
 // The cells of one text form a list: it starts in the second byte of the text and goes on in v2[]
 void link_cells(byte from, byte to) {
     for (byte x = from; x < to; x++)
@@ -232,7 +274,7 @@ void link_cells(byte from, byte to) {
 
 // Throw away the texts no cell has any more and close the gaps. One walk over the cells and one
 // over the texts, however many there are: BASIC V2 needs a walk for each text.
-void collect() {
+__noinline static void collect_() {
     link_cells(0, sp);
     link_cells(STACK_CELLS, vtop);
     link_cells(ptop, NONE);
@@ -260,6 +302,9 @@ void collect() {
     text_top = to;
 }
 
+#pragma code(code)
+__noinline void collect() { IN_RAM(collect_()); }
+
 #pragma optimize(push)
 #pragma optimize(size, outline)
 // ---- Loaded p-code ------------------------------------------------------------------
@@ -270,8 +315,20 @@ static bool cell_lives(byte x) { return x < sp || (x >= STACK_CELLS && x < vtop)
 static char* loaded_at(byte k) { return (char*)(p_lo[k] | (p_hi[k] << 8)); }
 static void set_address(byte k, char* a) { p_lo[k] = (byte)(word)a; p_hi[k] = (word)a >> 8; }
 
+#pragma code(ram_code)
+// Turn the bytes from a up to b round
+__noinline static void reverse(char* a, char* b) {
+    while (a < b) {
+        b--;
+        char c = *a;
+        *a = *b;
+        *b = c;
+        a++;
+    }
+}
+
 // Move all from this address up to text_top, loaded code and texts, by d bytes (down: d is negative)
-static void shift(char* from, word d) {
+__noinline static void shift_(char* from, word d) {
     char* a = from;
     char* b = text_top;
     if (d & 0x8000) {
@@ -297,7 +354,7 @@ static void shift(char* from, word d) {
 }
 
 // Take file k out of memory. Variables can have texts that stand in its code: copy those first. False: no room
-static bool evict(byte k) {
+__noinline static bool evict_(byte k) {
     word size = f_start[k + 1] - f_start[k];
     char* a = loaded_at(k);
     for (byte x = 0; x < NONE; x++)
@@ -316,12 +373,12 @@ static bool evict(byte k) {
             }
         }
     p_hi[k] = 0;
-    shift(a + size, -size);
+    shift_(a + size, -size);
     return true;
 }
 
 // Take a file out of memory that isn't running, the one loaded first. idle: nor will be returned to
-static bool evict_one(bool idle) {
+__noinline static bool evict_one_(bool idle) {
     byte best = 0;
     for (byte k = files_stay; k < files_n; k++) {
         if (p_hi[k] == 0 || k == part) continue;
@@ -332,8 +389,11 @@ static bool evict_one(bool idle) {
         }
         if (best == 0 || loaded_at(k) < loaded_at(best)) best = k;
     }
-    return best && evict(best);
+    return best && evict_(best);
 }
+#pragma code(code)
+__noinline static void shift(char* from, word d) { IN_RAM(shift_(from, d)); }
+__noinline static bool evict_one(bool idle) { bool done; IN_RAM(done = evict_one_(idle)); return done; }
 
 // Make this much room behind the texts. what_for: a text, a file that is loaded for the first time, or one that was
 // here before. Then rather put the table on the disk than throw code away that is needed again and again.
@@ -349,7 +409,7 @@ __noinline bool make_room(word need, byte what_for) {
         if (way == 1) done = evict_one(true);
         else if (way == 3) done = evict_one(false);
         else if (way == 4) {                            // the caller: it is loaded again afterwards
-            if (what_for != FOR_TEXT && part && p_hi[part]) evict(part);
+            if (what_for != FOR_TEXT && part && p_hi[part]) IN_RAM(evict_(part));
         } else if (way == 5) { error(ERR_MEMORY); return false; }
         else give_back();
         if (!done) way++;
@@ -824,8 +884,7 @@ static void parameters() {
 }
 
 // The end of a procedure. has: its result is on top of the stack. True: run() must return too
-extern word locate_at;
-extern byte locate_depth, get_depth;
+extern byte get_depth;
 static void end_gets();
 static bool leave(bool has) {
     byte c = --calls;
@@ -1001,7 +1060,7 @@ void release_index() { index.release(); }
 
 enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
-       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE };
+       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -1238,6 +1297,9 @@ static void function(byte f, byte n) {
     case F_RANGE: range(x); break;
     case F_FOUND: set_logical(x, is_found); break;
     case F_COL: set_int(x, Console::wherex()); break;
+    case F_SELECT:
+        set_int(x, area + 1);
+        break;
     case F_LASTKEY:
         set_int(x, last_key);
         break;
@@ -1297,7 +1359,7 @@ char line[84];                          // what is printed or edited
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[84 * 2];                  // (more than there are)
+byte FAST_OPS[88 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -1995,7 +2057,7 @@ void run() {
         }
         case 62: delete_record(true); break;
         case 63: delete_record(false); break;
-        case 64: if (need_table()) commit(); break;
+        case 64: all_areas(DO_COMMIT); break;
         // Indexes
         case 65: ip += 2; sp--; do_index(ip[-2], ip[-1], sp); break;
         case 66: sp--; do_index(0, 255, sp); break;
@@ -2072,6 +2134,22 @@ void run() {
             bind[s] = ptop;
             break;
         }
+        case 83: ip += 2; alias_value(ip[-2], ip[-1]); break;           // FIELD
+        case 84: {                                      // AREA: its number
+            byte k = find_area(*ip++);
+            if (k == 255) { error(ERR_ALIAS); break; }
+            set_int(sp, k + 1);
+            sp++;
+            break;
+        }
+        case 85: {                                      // SELECT
+            int n = int_of(sp - 1);
+            sp--;
+            if (!stopped) do_select(n);
+            break;
+        }
+        case 86: a_alias[area] = *ip++; break;          // ALIAS
+        case 87: all_areas(DO_CLOSE); break;                    // CLOSEALL
         case 82: {                                      // OPT: a variable, or nothing if it isn't there
             byte c = *bind_of(*ip++);
             if (c) copy_cell(sp, c); else vT[sp] = 'U';
@@ -2091,10 +2169,11 @@ __export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
 __export byte font_there = 0;           // (not cleared by RUN: the font is still there then)
 
 // What is only needed at the start: in KETCH.OPEN, which is in memory then
+word restart;                           // what is below this is needed for a second RUN
 #pragma code(p1code)
 __noinline void start_up() {
     base = pcode;
-    far_from = *(const word*)(base + 6);
+    word far_from = *(const word*)(base + 6), far_end = *(const word*)(base + 4);
     names_at = *(const word*)(base + 8);
     const byte* h = base + 10 + 4 * (word)base[3];
     files_n = h[0];
@@ -2110,9 +2189,17 @@ __noinline void start_up() {
         word size = f_start[k + 1] - f_start[k] + 512;
         if (size > text_room) text_room = size;
     }
-    text_start = (char*)base + far_from;                // what is behind is moved away
+    // What is behind the code: line tables and names, the font, and the code for $D000
+    const char* font = (const char*)base + far_end;
+    char* ram_free = (char*)&RamDataEnd;
+    bool room = far_end - far_from <= (char*)0xdc00 - ram_free;     // for the tables, there too
+    far_at = room ? (word)ram_free - far_from : (word)base;
+    text_start = (char*)base + (room ? far_from : far_end);
+    restart = (word)text_start;
     text_top = text_start;
     text_end = (char*)TEXT_END;
+    clear_area();
+    for (byte k = 0; k < MAX_AREAS; k++) a_alias[k] = NO_ALIAS;
 #ifdef TEXT_ONLY
     put(14);
 #else
@@ -2121,15 +2208,15 @@ __noinline void start_up() {
     Console::init(WHITE, BLUE, BLUE);
 #endif
     if (!font_there) {                                  // (texts will be written over all this)
-        const char* end = (const char*)base + *(const word*)(base + 4);
         char m = mmap_set(MMAP_RAM);
-        char* to = (char*)0xd000;
-        for (const char* p = text_start; p != end; p++) *to++ = *p;
+        // (memcpy: Oscar64 made a loop of this that forgot to go on to the next 256 bytes)
+        memcpy((char*)0xd000, font + 1024, ram_free - (char*)0xd000);
+        if (room) memcpy(ram_free, text_start, font - text_start);
         mmap_set(m);
-        Console::load_font(end);
+        Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 84; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 88; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;
@@ -2172,7 +2259,8 @@ int main() {
 #endif
         // QUIT, the end or an error: changes are saved in every case
         stopped = false;
-        close_table();
+        all_areas(DO_CLOSE);
+        Dbf::close_command();
     }
     print("\rPress a key");
 back:
@@ -2194,8 +2282,9 @@ back:
     }
     // Back to BASIC. It must start again, because its memory was used. The program is still there:
     // tell BASIC where it ends, so that RUN works again (not if it goes up to BASIC's own end).
-    word end = (word)pcode + far_from;
-    bool keep = far_from && end < 0x9e00;
+    // (If it goes too far for that, tell less: BASIC only writes there if somebody uses its variables)
+    word end = restart > 0x9f00 ? 0x9f00 : restart;
+    bool keep = restart != 0;
     *(volatile byte*)0xfb = (byte)end;
     *(volatile byte*)0xfc = end >> 8;
     *(volatile byte*)0xfd = keep;

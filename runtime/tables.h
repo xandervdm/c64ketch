@@ -1,4 +1,4 @@
-// tables.h - USE, SKIP, REPLACE ...: one open table, with lib/dbf. Part of ketch.cpp.
+// tables.h - USE, SKIP, REPLACE ...: the open tables, with lib/dbf. Part of ketch.cpp.
 //
 // WHERE CHANGES ARE. REPLACE changes the record in memory (tab.rec_buf). Leaving the record keeps
 // it in the work buffer. The disk is written by COMMIT, CLOSE, USE and QUIT, when the work buffer is
@@ -9,26 +9,33 @@
 // 0, "no variable": the fast instructions then give up and the slow ones look here. The variable
 // that is hidden this way is in fld_hide[]; bind_of() finds the right place.
 
-Dbf::Table tab;
+// WORK AREAS. Nearly all of this file knows one table: that of the selected area. Its state is in the variables of
+// area.h: now, index and tab. SELECT copies them to a place below the records of the table (state_size), and brings
+// in those of the other area: see select_area(). `customer->name` reads from there, without SELECT.
+static const byte MAX_AREAS = 6;
+static const byte NO_ALIAS = 255;
+byte area;                              // the selected one, from 0
+byte a_alias[MAX_AREAS];                // number of the name, or NO_ALIAS
+word a_state[MAX_AREAS], a_record[MAX_AREAS];   // how long that is: tab with its fields, the record
+word a_size[MAX_AREAS];                 // bytes for state, records and index (not right for the selected one). 0: no table
+char* a_end[MAX_AREAS];                 // and where they end (also)
 
-// MEMORY. The end of the text memory is lent to the table and its index while they are open:
+// MEMORY. The end of the text memory is lent to the tables and their indexes while they are open:
 //
-//     text_start ... texts ... text_top   free   text_end | table | index | TEXT_END
+//     text_start ... texts ... text_top   free   text_end | (state) | table | index | TEXT_END
+//
+// More areas come below that. Only the lowest one can become bigger or smaller: to_bottom() makes the selected one that.
 //
 // A table that fits is there as a whole (tab.cached()). Else, or when the texts need the room later
 // (give_back()), it gets WORK_SIZE bytes for changed records and for records read ahead.
-static const word WORK_SIZE = 2048;     // bytes for a table on the disk
+static const word WORK_SIZE = 2048, WORK_LEAST = 1024;     // bytes for a table on the disk; the second if there is little room
+static const byte NEW_ROOM = 8;         // room for so many new records in a table in memory
 word text_room;                         // free for texts and loaded code at least, after a table went into memory
-static const byte NEW_ROOM = 8;         // and room for so many new records in it
-word tab_size, idx_size;                // bytes lent
-bool on_disk_only;                      // the texts needed the memory back
 
 #pragma bss(low)
-byte fld_name[DBF_MAX_FIELDS], fld_hide[DBF_MAX_FIELDS];
+byte fld_name[DBF_MAX_FIELDS];
+byte fld_hide[DBF_MAX_FIELDS];
 #pragma bss(bss)
-byte fields_n;                  // 0: no table
-word rec;                       // from 1; one more than there are: EOF
-bool at_bof, rec_dirty;
 
 // THE INDEX. Up to IDX_RAM records all of it is in memory; a bigger one stays in its file, of which
 // a window of 64 entries is here. Its memory is taken from the end of the texts while it is open:
@@ -36,14 +43,7 @@ bool at_bof, rec_dirty;
 // ipos is the place of the record in the order of the index, if ipos_ok; else it is looked up
 // when it is needed.
 static const word IDX_RAM = 200, IDX_SPARE = 24, IDX_NOTES = 64;
-Dbf::Index index(nullptr, 0);
-char idx_name[17];
-bool idx_open, idx_on;          // there is one; it gives the order (SET ORDER)
-bool ipos_ok, key_changed, is_found;
 bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
-word filter_at, locate_at;       // offsets in the p-code: the conditions of SET FILTER and LOCATE, or 0
-byte locate_base, locate_depth;         // the LOCALs it uses, and the number of calls while they are there
-word ipos;
 
 // Where the cell of name s is noted
 __noinline byte* bind_of(byte s) {
@@ -73,11 +73,33 @@ static void grow_index();
 static void commit();
 static void attach_table();
 
+#pragma code(ram_code)
+// Make the memory of this area the lowest one
+__noinline static void to_bottom_() {
+    word size = state_size + tab_size + idx_size;
+    if (!size) { area_end = text_end; return; }
+    char* from = area_end - size;
+    word d = from - text_end;
+    if (!d) return;
+    // The two pieces change places: turn each round, then all of it
+    reverse(text_end, from);
+    reverse(from, area_end);
+    reverse(text_end, area_end);
+    for (byte k = 0; k < MAX_AREAS; k++)
+        if (k != area && a_end[k] <= from) a_end[k] += size;
+    area_end -= d;
+    tab.buffer_moved(-d);
+    index.storage_moved(-d);
+}
+#pragma code(code)
+__noinline static void to_bottom() { IN_RAM(to_bottom_()); }
+
 // The index needs so many bytes: move the table below them
 __noinline static void lend(word for_index) {
+    to_bottom();
     idx_size = for_index;
-    text_end = (char*)TEXT_END - for_index - tab_size;
-    tab.move_work_buffer(text_end);
+    text_end = area_end - state_size - for_index - tab_size;
+    tab.move_work_buffer(text_end + state_size);
 }
 
 // The record in memory goes to the work buffer, and to its new place in the index
@@ -139,18 +161,126 @@ static void close_index() {
     lend(0);
 }
 
+// The fields of this area hide variables, or no longer
+static void hide_fields(bool hide) {
+    for (byte i = 0; i < fields_n; i++) {
+        byte s = tab.fields[i].name_no;
+        fld_name[i] = s;
+        if (s == 255) continue;
+        if (hide) { fld_hide[i] = bind[s]; bind[s] = 0; } else bind[s] = fld_hide[i];
+    }
+}
+
+// Make it an area without a table
+static void clear_area() {
+    memset(&now, 0, sizeof(now));
+    area_end = text_end;
+    tab.forget();
+}
+
 static void close_table() {
     if (!fields_n) return;
     commit();
     close_index();
-    for (byte i = 0; i < fields_n; i++)
-        if (fld_name[i] != 255) bind[fld_name[i]] = fld_hide[i];
-    fields_n = 0;
+    hide_fields(false);
+    to_bottom();
+    text_end = area_end;
+    a_alias[area] = NO_ALIAS;
+    a_size[area] = 0;
     tab.close();
-    tab_size = idx_size = 0;
-    text_end = (char*)TEXT_END;
-    on_disk_only = false;
-    filter_at = locate_at = 0;
+    clear_area();
+}
+
+// Copy the state of this area to its place, or back: four pieces, one behind the other
+#pragma code(ram_code)
+static char* state_at;
+static bool state_back;
+__noinline static void copy_piece(char* here, word n) {
+    char* there = state_at;
+    state_at = there + n;
+    if (state_back) memcpy(here, there, n); else memcpy(there, here, n);
+}
+__noinline static void copy_state_(byte k, bool back) {
+    state_back = back;
+    state_at = a_end[k] - a_size[k];
+    copy_piece(tab.rec_buf, a_record[k]);
+    copy_piece((char*)&now, sizeof(now));
+    copy_piece((char*)&index, sizeof(index));
+    copy_piece((char*)&tab, a_state[k]);        // (up to the last field; the record is behind that)
+}
+#pragma code(code)
+__noinline static void copy_state(byte k, bool back) { IN_RAM(copy_state_(k, back)); }
+
+// Room for the state of this area below its table. (Not before there is a second table)
+static bool state_room() {
+    if (!fields_n || state_size) return true;
+    a_state[area] = (word)(tab.fields + fields_n) - (word)&tab;
+    a_record[area] = tab.hdr.record_bytes;
+    word n = a_state[area] + a_record[area] + sizeof(now) + sizeof(index);
+    if (!make_room(n, FOR_FILE)) return false;
+    to_bottom();
+    state_size = n;
+    text_end -= n;
+    return true;
+}
+
+// SELECT: put the state of this area away, and get that of area k
+__noinline static void select_area(byte k) {
+    if (k == area) return;
+    keep_record();
+    if (stopped || !state_room()) return;
+    if (fields_n) {
+        hide_fields(false);
+        tab.park();                             // (a 1541 can have three files open)
+        index.release();
+        if (locate_depth) locate_at = locate_depth = 0;         // (its LOCALs can be gone when we come back)
+        a_size[area] = state_size + tab_size + idx_size;
+        a_end[area] = area_end;
+        copy_state(area, false);
+    }
+    area = k;
+    if (!a_size[k]) { clear_area(); return; }
+    char* end = a_end[k];
+    copy_state(k, true);
+    word d = end - area_end;                    // its memory has moved?
+    area_end = end;
+    tab.buffer_moved(d);
+    index.storage_moved(d);
+    hide_fields(true);
+}
+
+// The area with this alias (from 250 on: the letters F to A), or 255
+static byte find_area(byte alias) {
+    byte k = 254 - alias;
+    if (k < MAX_AREAS) return a_size[k] ? k : 255;
+    k = MAX_AREAS;
+    while (k--) if (a_alias[k] == alias) return k;
+    return 255;
+}
+
+// SELECT n: from 1; 0: the first that is free
+static void do_select(int n) {
+    byte k = n - 1;
+    if (!n) { k = 0; while (k < MAX_AREAS && a_size[k]) k++; }
+    if (n < 0 || n > MAX_AREAS || k == MAX_AREAS) { error(ERR_AREAS); return; }
+    select_area(k);
+}
+
+// Do something in every area that has a table. For DO_LESS: until one could give memory back, which it returns
+enum { DO_COMMIT, DO_CLOSE, DO_LESS };
+static bool less_memory();
+__noinline static bool all_areas(byte what) {
+    byte home = area;
+    bool done = false;
+    for (byte k = 0; k < MAX_AREAS && !done; k++)
+        if (a_size[k]) {
+            select_area(k);
+            if (what == DO_COMMIT) commit();
+            else if (what == DO_CLOSE) { close_table(); stopped = false; }
+            else done = less_memory();
+        }
+    select_area(home);
+    return done;
 }
 
 static bool need_table() {
@@ -276,10 +406,8 @@ static void ymd_text(byte x, char* to) {
     while (i) { to[--i] = '0' + (byte)(v % 10); v /= 10; }
 }
 
-// The value of field f goes to cell x. x must be sp or higher, or hold no text that is needed.
-static void field_value(byte f, byte x) {
-    const Dbf::FieldDesc& d = tab.fields[f];
-    const char* s = tab.rec_buf + tab.field_offset[f];
+// The value of field d, which is at s, goes to cell x. x must be sp or higher, or hold no text that is needed.
+static void value_of(const Dbf::FieldDesc& d, const char* s, byte x) {
     byte len = d.length;
     switch (d.type) {
     case 'C': {
@@ -310,6 +438,34 @@ static void field_value(byte f, byte x) {
         error(ERR_TYPE);
     }
 }
+static void field_value(byte f, byte x) { value_of(tab.fields[f], tab.rec_buf + tab.fields[f].offset, x); }
+
+// alias->name, on top of the stack
+static void alias_value(byte alias, byte s) {
+    byte k = find_area(alias);
+    if (k == 255) { error(ERR_ALIAS); return; }
+    // Make room for a long text now: later that could move the state of the other table
+    if ((word)text_end - (word)text_top < 257 && !make_room(257, FOR_TEXT)) return;
+    // Where its fields and its record are: here, or where they were copied to
+    const Dbf::FieldDesc* f = tab.fields;
+    const char* r = tab.rec_buf;
+    byte n = fields_n;
+    if (k != area) {
+        r = a_end[k] - a_size[k];
+        const char* t = r + a_record[k] + sizeof(now) + sizeof(index);         // (tab)
+        n = ((const Dbf::Table*)t)->num_fields;
+        f = ((const Dbf::Table*)t)->fields;
+    }
+    while (n--) {
+        if (f->name_no == s) {
+            value_of(*f, r + f->offset, sp);
+            if (!stopped) sp++;
+            return;
+        }
+        f++;
+    }
+    error(ERR_NOFIELD);
+}
 
 // Before the record is changed: is there room for one more?
 static bool may_change() {
@@ -323,7 +479,7 @@ static bool may_change() {
 // The value in cell x into field f of the record in memory
 static void put_field(byte f, byte x) {
     const Dbf::FieldDesc& d = tab.fields[f];
-    char* to = tab.rec_buf + tab.field_offset[f];
+    char* to = tab.rec_buf + tab.fields[f].offset;
     byte len = d.length;
     if (vT[x] != d.type) { error(ERR_TYPE); return; }
     switch (d.type) {
@@ -426,14 +582,15 @@ static bool file_name(byte x, const char* ext, char* name) {
 // Give the table its memory: for all of it, if that fits. It must have no unsaved changes
 static void attach_table() {
     collect();
-    word room = (word)TEXT_END - idx_size - (word)text_top;
-    word size = WORK_SIZE;
+    to_bottom();
+    word room = (word)area_end - state_size - idx_size - (word)text_top;
     unsigned long all = (unsigned long)(word)(tab.record_count() + NEW_ROOM) * tab.hdr.record_bytes;
-    if (!on_disk_only && all > WORK_SIZE && all + text_room <= room) size = (word)all;
+    word size = all < 512 ? 512 : (word)all;
+    if (all > WORK_LEAST && (on_disk_only || all + text_room > room)) size = room > WORK_SIZE + 1024 ? WORK_SIZE : WORK_LEAST;
     if (room < size + 256) { error(ERR_MEMORY); return; }
     tab_size = size;
-    text_end = (char*)TEXT_END - idx_size - size;
-    if (tab.attach_work_buffer(text_end, size) != Dbf::OK) disk_error();
+    text_end = area_end - state_size - idx_size - size;
+    if (tab.attach_work_buffer(text_end + state_size, size) != Dbf::OK) disk_error();
 }
 
 // The table with this name
@@ -449,7 +606,8 @@ static void use_table(byte x) {
     if (stopped) return;
     // Which names of the program are fields?
     fields_n = tab.field_count();
-    for (byte i = 0; i < fields_n; i++) fld_name[i] = 255;
+    for (byte i = 0; i < fields_n; i++) tab.fields[i].name_no = 255;
+    a_size[area] = 1;
     word p = names_at;
     byte names = far(p++);
     for (byte k = 0; k < names; k++) {
@@ -461,33 +619,22 @@ static void use_table(byte x) {
             byte j = 0;
             while (j < len && f[j] == nm[j]) j++;
             if (j == len && !f[j]) {
-                fld_name[i] = k;
-                fld_hide[i] = bind[k];
-                bind[k] = 0;
+                tab.fields[i].name_no = k;
                 break;
             }
         }
     }
-    rec_dirty = false;
-    at_bof = false;
+    hide_fields(true);
 }
 
-// Take memory for the index of this table from the texts
+// Take memory for the index of this table from the texts. (index_room() has seen to it that there is enough)
 static bool index_memory() {
     word n = tab.record_count();
     bool paged = n > IDX_RAM;
     word cap = paged ? DBF_INDEX_WINDOW + IDX_NOTES : n + IDX_SPARE;
     word size = cap * sizeof(Dbf::IndexEntry);
-    collect();
-    if ((word)TEXT_END - (word)text_top < size + tab_size + 512) {
-        // Not with all of the table in memory
-        on_disk_only = true;
-        idx_size = size;
-        attach_table();
-        if (stopped) return false;
-    }
     lend(size);
-    index.set_storage((Dbf::IndexEntry*)(TEXT_END - size), cap, paged);
+    index.set_storage((Dbf::IndexEntry*)(area_end - size), cap, paged);
     return true;
 }
 
@@ -556,7 +703,7 @@ static bool go_on(byte pass, word done, word total) { return false; }
 // of a table that is on the disk: nothing is changed now.
 static void build_big(byte f) {
     collect();
-    word room = (tab.cached() ? text_end : (char*)TEXT_END) - text_top;
+    word room = (tab.cached() ? text_end : area_end) - text_top;     // (this area is the lowest: see build_index())
     if (index.build_big(tab, f, idx_name, text_top, room, go_on) != Dbf::OK) disk_error();
 }
 
@@ -574,6 +721,7 @@ static void save_big() {
 
 // Make the index again
 static void build_index(byte f) {
+    to_bottom();
     if (index.paged()) { if (use_part(PART_BIG)) build_big(f); }
     else if (use_part(PART_OPEN)) build_small(f);
 }
@@ -584,6 +732,7 @@ static void reopen() {
     byte i = 0;
     do { name[i] = tab.name()[i]; } while (name[i++]);
     if (use_part(PART_OPEN)) open_table(name);
+    for (i = 0; i < fields_n; i++) tab.fields[i].name_no = fld_name[i];     // (the fields were read again)
 }
 
 // COMMIT: everything to the disk, the index too
@@ -613,13 +762,20 @@ static void commit() {
     go_record(n);
 }
 
+// See to it that there is room for an index, and load the part that makes it
+static bool index_room() {
+    word n = tab.record_count();
+    return make_room((n > IDX_RAM ? DBF_INDEX_WINDOW + IDX_NOTES : n + IDX_SPARE) * sizeof(Dbf::IndexEntry) + 256, FOR_FILE)
+        && use_part(PART_OPEN);
+}
+
 // A table that has grown needs a bigger index
 static void grow_index() {
     byte f = index.field();
     bool on = idx_on;
     idx_open = idx_on = false;                  // (so that commit() leaves it alone)
     commit();
-    if (stopped || !use_part(PART_OPEN) || !index_memory()) return;
+    if (stopped || !index_room() || !index_memory()) return;
     build_index(f);
     idx_open = true;
     idx_on = on;
@@ -634,23 +790,28 @@ static void pack() {
     if (!save_table(true)) return;
     reopen();
     if (stopped) return;
-    if (idx_open && use_part(PART_OPEN) && index_memory()) build_index(index.field());
+    if (idx_open && index_room() && index_memory()) build_index(index.field());
     if (!stopped) go_end(false);
 }
 
-// The texts are out of memory: can the table do with less? (From new_text(), at any moment.)
-__noinline bool give_back() {
-    if (!fields_n || tab_size <= WORK_SIZE) return false;
+// Can this table do with less memory?
+__noinline static bool less_memory() {
+    word old = tab_size;
+    if (!fields_n || old <= WORK_LEAST) return false;
     on_disk_only = true;
     commit();
     if (stopped || !use_part(PART_OPEN)) return false;
     attach_table();
-    return !stopped;
+    return tab_size < old;
 }
+
+// The texts are out of memory: can a table do with less? (From new_text(), at any moment.)
+// (Only if this one can be put away for a moment)
+__noinline bool give_back() { return less_memory() || ((state_size || !fields_n) && all_areas(DO_LESS)); }
 
 static void do_use(byte x) {
     close_table();
-    if (stopped || !use_part(PART_OPEN)) return;
+    if (stopped || !make_room(WORK_LEAST + 256, FOR_FILE) || !use_part(PART_OPEN)) return;
     use_table(x);
     if (!stopped) go_record(1);
 }
@@ -660,7 +821,7 @@ static void do_index(byte s, byte how, byte x) {
     if (!need_table()) return;
     close_index();
     commit();                                   // (the table can have to give its memory to the index)
-    if (stopped || !use_part(PART_OPEN)) return;
+    if (stopped || !index_room()) return;
     byte f = how == 255 ? open_index(x) : index_on(s, how, x);
     if (f != 255) build_index(f);
     if (stopped) return;
@@ -708,7 +869,7 @@ static void seek(byte x) {
         put_field(f, x);
         if (stopped) return;
         n = len;
-        for (byte i = 0; i < n; i++) key[i] = (tab.rec_buf + tab.field_offset[f])[i];
+        for (byte i = 0; i < n; i++) key[i] = (tab.rec_buf + tab.fields[f].offset)[i];
         p = index.find_value(tab, exact);
         tab.invalidate();
     }
@@ -719,7 +880,7 @@ static void seek(byte x) {
             go_place(p);
             if (stopped) return;
             if (rec > count) { exact = false; break; }
-            const char* r = tab.rec_buf + tab.field_offset[f];
+            const char* r = tab.rec_buf + tab.fields[f].offset;
             const char* s = t == 'C' ? text_of(x) : key;
             byte i = 0;
             while (i < n) {

@@ -43,6 +43,7 @@
 #include "dbf.h"
 #include <c64/kernalio.h>
 #include <string.h>
+#include <c64/memmap.h>
 #include <stdlib.h>
 
 namespace Dbf {
@@ -93,7 +94,8 @@ static byte put2(char* d, const char* s, byte len) {
 // Splits the text at the separators into up to three parts, remembering where each
 // begins (part[]) and how many digits it has (len[]). Then finds out which part is the
 // year, the month and the day, and checks them.
-bool parse_date(const char* s, byte n, char* ymd) {
+#pragma code(dbf_rcode)
+__noinline static bool parse_date_(const char* s, byte n, char* ymd) {
     while (n && *s == ' ') { s++; n--; }
     while (n && s[n - 1] == ' ') n--;
     // part/len as above; p: the part we are in
@@ -152,6 +154,13 @@ bool parse_date(const char* s, byte n, char* ymd) {
     byte most = m == 2 ? (leap ? 29 : 28) : (m == 4 || m == 6 || m == 9 || m == 11) ? 30 : 31;
     return m >= 1 && m <= 12 && d >= 1 && d <= most;
 }
+#pragma code(code)
+bool parse_date(const char* s, byte n, char* ymd) {
+    char old = mmap_set(MMAP_RAM);
+    bool good = parse_date_(s, n, ymd);
+    mmap_set(old);
+    return good;
+}
 
 // The stored order is always year, month, day; this only moves the pieces.
 void format_date(const char* ymd, char* o) {
@@ -167,6 +176,14 @@ void format_date(const char* ymd, char* o) {
         o[0] = a[0]; o[1] = a[1]; o[2] = '/'; o[3] = b[0]; o[4] = b[1]; o[5] = '/'; memcpy(o + 6, y, 4);
     }
     o[10] = 0;
+}
+
+// ---- The command channel ----------------------------------------------------
+// (Ketch) Closing it makes a drive close all its other files too, so it stays open once there was a table.
+static bool command_open;
+void close_command() {
+    if (command_open) krnio_close(DBF_LFN_CMD);
+    command_open = false;
 }
 
 // ---- Table: basics ----------------------------------------------------------
@@ -370,15 +387,18 @@ Error Table::open(const char* filename, byte device) {
     // Command channel stays open while the table is open
     strcpy(status, "DEVICE NOT PRESENT");
     krnio_setnam("");
-    if (!krnio_open(DBF_LFN_CMD, dev, 15))
-        return ERR_FILE;
-    if (krnio_status() & KRNIO_NODEVICE) {
-        krnio_close(DBF_LFN_CMD);
-        return ERR_FILE;
+    if (!command_open) {
+        if (!krnio_open(DBF_LFN_CMD, dev, 15))
+            return ERR_FILE;
+        command_open = true;
+        if (krnio_status() & KRNIO_NODEVICE) {
+            close_command();
+            return ERR_FILE;
+        }
     }
     status[0] = 0;
     if (!open_on(data)) {
-        krnio_close(DBF_LFN_CMD);
+        close_command();
         return ERR_FILE;
     }
     opened = true;
@@ -414,8 +434,9 @@ Error Table::open(const char* filename, byte device) {
         FieldDesc& f = fields[num_fields];
         f.name[0] = first;
         read_bytes((char*)&f + 1, sizeof(FieldDesc) - 1);
+        read_bytes(nullptr, 32 - sizeof(FieldDesc));
         f.name[10] = 0;
-        field_offset[num_fields] = offset;
+        fields[num_fields].offset = offset;
         offset += f.length;
         num_fields++;
     }
@@ -461,11 +482,20 @@ void Table::move_work_buffer(char* to) {
     work_buf = to;
 }
 
+void Table::buffer_moved(word d) {
+    work_buf += d;
+    ahead_buf += d;
+}
+
+void Table::forget() {
+    opened = false;
+    close();
+}
+
 void Table::close() {
     if (opened) {
         krnio_clrchn();
         close_on(data);
-        krnio_close(DBF_LFN_CMD);
         opened = false;
     }
     num_fields = 0;
@@ -783,7 +813,7 @@ int Table::find_field(const char* fieldname) const {
 void Table::get_field(byte idx, char* out) const {
     if (idx >= num_fields) { out[0] = 0; return; }
     // src: the field in the record; there is no 0 at its end, only its length says where it stops
-    const char* src = rec_buf + field_offset[idx];
+    const char* src = rec_buf + fields[idx].offset;
     byte len = fields[idx].length;
 
     if (fields[idx].type == 'N' || fields[idx].type == 'F') {
@@ -818,7 +848,7 @@ void Table::format_field(byte idx, char* out) const {
 Error Table::set_field_text(byte idx, const char* text) {
     if (idx >= num_fields) return ERR_RANGE;
     const FieldDesc& f = fields[idx];
-    char* dst = rec_buf + field_offset[idx];
+    char* dst = rec_buf + fields[idx].offset;
     byte len = f.length;
 
     // trim surrounding blanks
@@ -911,7 +941,7 @@ void Table::new_record() {
     memset(rec_buf, ' ', hdr.record_bytes);
     // logical fields start as '?' (unknown), like dBASE
     for (byte i = 0; i < num_fields; i++)
-        if (fields[i].type == 'L') rec_buf[field_offset[i]] = '?';
+        if (fields[i].type == 'L') rec_buf[fields[i].offset] = '?';
     cur_rec = NEW_RECORD;
 }
 
@@ -1460,7 +1490,7 @@ Error Table::save(byte dest_device, bool pack) {
         if (command_on(DBF_LFN_CMD, cmd) != 0) {
             // Should not happen; the data is safe in the temporary file.
             strcpy(work_status, "SAVED AS " DBF_TEMP_NAME " - RENAME FAILED");
-            krnio_close(DBF_LFN_CMD);
+            close_command();
             opened = false;
             strcpy(status, work_status);
             return ERR_FILE;
@@ -1471,7 +1501,7 @@ Error Table::save(byte dest_device, bool pack) {
 
     // (Ketch: the program must open the file again; the code for that isn't in memory now)
     // (as close() does: open() needs this channel again)
-    krnio_close(DBF_LFN_CMD);
+    close_command();
     opened = false;
     return ERR_REOPEN;
 }
@@ -1527,10 +1557,12 @@ bool Table::write_header(const FieldDesc* f, byte n, unsigned long count, const 
     h.record_bytes = record_length(f, n);
     serial_write(DBF_LFN_WRITE, (const char*)&h, 32);
     for (byte i = 0; i < n; i++) {
-        FieldDesc d = f[i];
-        memset(d.addr, 0, sizeof(d.addr));
-        memset(d.reserved, 0, sizeof(d.reserved));
-        serial_write(DBF_LFN_WRITE, (const char*)&d, 32);
+        char d[32];
+        memset(d, 0, 32);
+        memcpy(d, f + i, 12);
+        d[16] = f[i].length;
+        d[17] = f[i].decimals;
+        serial_write(DBF_LFN_WRITE, d, 32);
     }
     char cr = 0x0D;
     return serial_write(DBF_LFN_WRITE, &cr, 1) == 1;
@@ -1726,7 +1758,7 @@ Error Table::restructure(const FieldDesc* f, const byte* from, byte n, char* buf
             if (from[i] == 0xFF) {
                 if (f[i].type == 'L') *d = '?';
                 else memset(d, ' ', f[i].length);
-            } else if (!convert_value(d, f[i], rec_buf + field_offset[from[i]], fields[from[i]])) {
+            } else if (!convert_value(d, f[i], rec_buf + fields[from[i]].offset, fields[from[i]])) {
                 (*lost)++;
             }
             d += f[i].length;
@@ -1800,6 +1832,7 @@ void Index::set_storage(IndexEntry* storage, word cap, bool paged) {
     pg = paged;
     clear();
 }
+void Index::storage_moved(word d) { entries = (IndexEntry*)((char*)entries + d); }
 word Index::max_entries() const         { return capacity; }
 bool Index::paged() const               { return pg; }
 byte Index::field() const               { return fld; }
@@ -1844,7 +1877,7 @@ static int key_cmp(const char* a, const char* b) {
 // in order.
 byte Index::key_span(Table& t, word& off) const {
     const FieldDesc& f = t.field(fld);
-    off = t.field_offset[fld];
+    off = f.offset;
     byte flen = f.length;
     if (flen > DBF_KEY_LEN && (f.type == 'N' || f.type == 'F')) {
         off += flen - DBF_KEY_LEN;

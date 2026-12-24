@@ -61,20 +61,22 @@ def check_index(dbf, idx, f):
     return got == sorted(want)
 
 
-def one(seed, count, steps):
-    rng = random.Random(seed)
-    f = seed % 3
+def script(rng, f, count, steps, name='test'):
+    """A program that works with one table: (the .dbf, its first lines, its steps, the records in the end). A step is
+    (its lines, what it must print, the name in the record where it ends, SOFTSEEK at its begin)"""
     recs = [[value(rng, 0), value(rng, 1), value(rng, 2)] for _ in range(count)]
     data = make(recs)
     big = count > 200
-    src = ['USE test', 'INDEX ON %s TO test' % ('UPPER(name)', 'amount', 'DTOS(born)')[f]]
-    want, soft, cur = [], False, None
+    src = ['USE ' + name, 'INDEX ON %s TO %s' % (('UPPER(name)', 'amount', 'DTOS(born)')[f], name)]
+    first, out, src, soft, cur = src, [], [], False, None
     order = lambda: sorted(range(len(recs)), key=lambda i: (key(recs[i], f), i))
     # where: the place in the order; cur: the record, or None at EOF
     cur = order()[0]
     known_place = True
+    begin = recs[cur][0]
     for _ in range(steps):
         op = rng.choice('SSSSkkkkTBGgRRAAoC')
+        src, soft_was = [], soft
         found = None
         if op == 'S':
             if rng.random() < .6:
@@ -137,11 +139,22 @@ def one(seed, count, steps):
         else:
             src.append('? RECNO(), EOF(), name, FOUND()')
         r = ['' if cur is None else recs[cur][0]]
-        want.append(' '.join(('%d %s %s' % (len(recs) + 1 if cur is None else cur + 1, '.T.' if cur is None else '.F.', r[0])).split()
+        want = (' '.join(('%d %s %s' % (len(recs) + 1 if cur is None else cur + 1, '.T.' if cur is None else '.F.', r[0])).split()
                              + ([] if found is None else ['.T.' if found else '.F.'])))
-    src.append('IF .T.\n   USE test INDEX test\n   ? "again", RECNO(), TRIM(name)\nENDIF')
+        out.append((src, want, r[0], soft_was))
     o = order()
-    want.append(' '.join(('again %d %s' % (o[0] + 1, recs[o[0]][0])).split()))
+    return data, first, out, recs, begin, ' '.join(('%d %s' % (o[0] + 1, recs[o[0]][0])).split())
+
+
+def one(seed, count, steps):
+    rng = random.Random(seed)
+    f = seed % 3
+    data, src, out, recs, _, top = script(rng, f, count, steps)
+    want = [w for _, w, _, _ in out]
+    for lines, _, _, _ in out:
+        src += lines
+    src.append('IF .T.\n   USE test INDEX test\n   ? "again", RECNO(), TRIM(name)\nENDIF')
+    want.append('again ' + top)
     p = ketch.Compiler('\n'.join(src)).compile()
     name = 'index%d' % seed
     text, how = run.run_pcode(name, p, '-dTEXT_ONLY', disk=[('test.dbf', data)],
@@ -155,13 +168,20 @@ def one(seed, count, steps):
                 return 'seed %d, step %d: %s\n  gave   %s\n  wanted %s  (%s)' % (seed, i, ' / '.join(steps_[max(0, k - 4):k]), g, w, how.strip())
         return 'seed %d: %s %s' % (seed, got[len(want):], how)
     d = files(os.path.join(run.OUT, name + '.d64'))
-    new = d['TEST.DBF']
+    return check_disk(d, 'TEST', recs, f, seed) or files_left(d, ['TEST'], seed)
+
+
+def check_disk(d, name, recs, f, seed):
+    new = d[name + '.DBF']
     n, head, size = struct.unpack('<IHH', new[4:12])
     if n != len(recs) or any(new[head + i * size:][:size] != b' ' + row(r) for i, r in enumerate(recs)):
         return 'seed %d: the table on the disk is wrong' % seed
-    if not check_index(new, d['TEST.64X'], f):
+    if not check_index(new, d[name + '.64X'], f):
         return 'seed %d: the index on the disk is wrong' % seed
-    if set(d) - {'TEST.DBF', 'TEST.64X', 'KETCH.OPEN', 'KETCH.SAVE', 'KETCH.BIG'}:
+
+
+def files_left(d, names, seed):
+    if set(d) - {n + e for n in names for e in ('.DBF', '.64X')} - {'KETCH.OPEN', 'KETCH.SAVE', 'KETCH.BIG'}:
         return 'seed %d: files left: %s' % (seed, list(d))
 
 

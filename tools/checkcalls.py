@@ -2,12 +2,17 @@
 """checkcalls.py - who calls code in the slot (KETCH.OPEN, KETCH.SAVE, KETCH.BIG)? From build/ketch-rt.asm.
 
 Only the functions in ALLOWED may: they call use_part() first (new_text() has give_back() in it). And code in the slot must never call
-something that loads the other part over it. Both would crash, but only while the program runs."""
+something that loads the other part over it. Both would crash, but only while the program runs.
+
+The same for the code at $D000 (ketchram): only what switches the I/O chips off may call it, and it must not call anything
+that needs them or the KERNAL."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'run'}
+ALLOWED = {'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run'}
 LOADERS = {'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
+RAM = {'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
+RAM_USES = {'Dbf::put2', 'cell_lives', 'text_of', 'loaded_at', 'set_address', 'memmove', 'memcpy', '__mul16', '__mul16by8', 'Dbf::Table::buffer_moved', 'Dbf::Index::storage_moved'}
 src = open(os.path.join(ROOT, 'runtime/ketch.cpp')).read()
 start, end = (int(re.search(r'#define SLOT_%s\s+(0x\w+)' % x, src)[1], 16) for x in ('START', 'END'))
 bad, name, n = 0, '', 0
@@ -21,6 +26,13 @@ for l in open(os.path.join(ROOT, 'build/ketch-rt.asm'), errors='replace'):
     at, to, what = int(m[1], 16), int(m[2], 16), m[3].split('(')[0]
     inside = lambda a: start <= a < end
     n += 1
+    under = lambda a: 0xd000 <= a < 0xdc00
+    if under(to) and not under(at) and name.split('@')[0] not in RAM:
+        bad += 1
+        print('%s calls %s, under the I/O chips' % (name, what))
+    if under(at) and not under(to) and what.split('@')[0] not in RAM_USES:
+        bad += 1
+        print('%s, under the I/O chips, calls %s' % (name, what))
     # ($outline: a piece that several of the allowed ones share; only build_small() is called that way)
     if name.startswith('$outline') and what == 'build_small':
         continue

@@ -12,7 +12,7 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 `@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
 `@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT`.
 
-**Tables (one at a time):** `USE name`, `USE (expression)`, `USE`, `CLOSE`, `GO n`, `GO TOP`, `GO BOTTOM`,
+**Tables (up to 6):** `USE name [ALIAS x]`, `USE (expression)`, `USE`, `SELECT n`, `SELECT alias`, `CLOSE DATABASES`, `GO n`, `GO TOP`, `GO BOTTOM`,
 `SKIP`, `APPEND BLANK`, `COMMIT`, `PACK`, and with a scope:
 `REPLACE [scope] field WITH value, ...`, `DELETE [scope]`, `RECALL [scope]`, `COUNT [scope] TO x`,
 `SUM values [scope] TO names`, `AVERAGE values [scope] TO names`, `LOCATE [scope] FOR condition`, `CONTINUE`.
@@ -21,15 +21,31 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 **Settings:** `SET DELETED`, `SET EXACT`, `SET SOFTSEEK` (`ON` or `OFF`), `SET FILTER TO [condition]`,
 `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI`.
 
-**Indexes (one at a time):** `INDEX ON UPPER(textfield) TO name`, `INDEX ON numberfield TO name`,
+**Indexes (one for each table):** `INDEX ON UPPER(textfield) TO name`, `INDEX ON numberfield TO name`,
 `INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
 `SET ORDER TO 0` or `1`, `SEEK value`, `REINDEX`.
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
 **Functions:** `ABS ASC AT BOF CHR COL CTOD DELETED DTOC DTOS EMPTY EOF FOUND IF IIF INKEY INT LASTKEY LASTREC LEN
-LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRANSFORM TRIM
+LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SELECT SPACE STR SUBSTR TRANSFORM TRIM
 UPPER VAL`.
+
+## More than one table
+
+- Each table has its own work area, 1 to 6 (or A to F). `SELECT 2` goes to area 2, `SELECT 0` to one that is free, `SELECT customer`
+  to the one where customer is open. `USE` opens a table in the selected area, and closes the one that was there.
+- `customer->name` is a field of another table, as quick as one of its own: no SELECT is needed. `M->name` is always the variable.
+  `REPLACE customer->name WITH ...` works too. A GET is only possible on a field of the selected table.
+- The alias is the name of the file, or what follows ALIAS. After `USE (expression)` there is only one with ALIAS.
+- Record, index, filter, LOCATE, EOF() and FOUND() belong to each table. SET DELETED, EXACT and SOFTSEEK are for all.
+- `COMMIT` saves all tables, `CLOSE DATABASES` and the end of the program save and close all.
+- A LOCATE whose condition uses LOCALs ends at a SELECT.
+- Don't open the same table twice.
+- **Memory is the limit.** Each table takes 1 to 2 KB besides its index (12 bytes for a record), or all of it for a small one that
+  fits. The free memory is told by `ketch.py`. Put big procedures in files of their own.
+- **Look up in the small table.** One that is in memory as a whole answers at once. In a table that stays on the disk, a 1541 must read
+  from its beginning for nearly every SEEK, which takes seconds.
 
 ## More than one source file
 

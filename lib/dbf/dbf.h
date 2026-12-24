@@ -135,13 +135,15 @@
 #pragma section(dbf_scode, 0)
 #pragma section(dbf_sdata, 0)
 #pragma section(dbf_bcode, 0)
+// (Ketch) parse_date(), in the RAM under the I/O chips: it is called with the chips and the ROMs switched off
+#pragma section(dbf_rcode, 0)
 #pragma section(dbf_bdata, 0)
 
 // Changed records of a table held in RAM are remembered in a bitmap so that
 // save() can write just those in place; beyond this many records it rewrites
 // the whole file instead.
 #ifndef DBF_CHANGE_BITS
-#define DBF_CHANGE_BITS  1024
+#define DBF_CHANGE_BITS  512         // (Ketch: 1024 in C64 BASE)
 #endif
 
 // The whole table is kept in the work buffer only if this many more records fit
@@ -162,14 +164,16 @@
 // (byte is unsigned char, word is unsigned int, 16 bits, and unsigned long has 32.)
 namespace Dbf {
 
-// dBASE III field descriptor as stored on disk (32 bytes)
+// dBASE III field descriptor: the first 18 of its 32 bytes on the disk
+// (Ketch: C64 BASE keeps all of them. The rest isn't used, and with several tables it is copied often.)
 struct FieldDesc {
     char name[11];         // zero padded, max 10 chars
     char type;             // 'C' char, 'N' numeric, 'D' date YYYYMMDD, 'L' logical, 'M' memo
-    char addr[4];          // unused
+    word offset;           // where it starts in rec_buf (not from the disk: worked out in open())
+    byte name_no;          // for Ketch: the number of the name in the program, 255: it isn't used there
+    char unused;
     byte length;
     byte decimals;
-    char reserved[14];
 };
 
 // dBASE III file header (32 bytes)
@@ -254,13 +258,7 @@ unsigned record_length(const FieldDesc* fields, byte n);
 class Table {
 public:
     Header      hdr;               // hdr.record_count includes records added since opening
-    FieldDesc   fields[DBF_MAX_FIELDS];
-    // where each field starts in rec_buf; worked out once in open()
-    word        field_offset[DBF_MAX_FIELDS];
     byte        num_fields;
-
-    // Current record: byte 0 is the deletion flag ('*' = deleted)
-    char        rec_buf[DBF_MAX_RECORD];
 
     Table();
 
@@ -272,6 +270,10 @@ public:
     Error attach_work_buffer(char* buf, unsigned size);
     // (Ketch) Move the buffer with all that is in it to another place; they may overlap
     void  move_work_buffer(char* to);
+    // (Ketch) The program has moved the buffer itself, by d bytes
+    void  buffer_moved(word d);
+    // (Ketch) The object has been copied away: make it one without a table
+    void  forget();
 
     Error open(const char* filename, byte device = 8);
     void  close();
@@ -436,7 +438,17 @@ private:
     bool  blk_flush();
     bool  blk_goto(word idx);
     bool  blk_patch(unsigned long pos, const char* src, word n);
+
+public:
+    // (Ketch: these two are the last ones, so that the state of a table can be copied away without the part of
+    // them that isn't used.)
+    FieldDesc   fields[DBF_MAX_FIELDS];
+    // Current record: byte 0 is the deletion flag ('*' = deleted)
+    char        rec_buf[DBF_MAX_RECORD];
 };
+
+// (Ketch) Several tables on one drive share its command channel. It stays open until the program calls this
+void close_command();
 
 // The records of a table in the order of one field. It is a list of IndexEntry, sorted by key: to
 // find a value, look in the middle, and go on with the half it must be in. 5,000 entries take 13
@@ -444,7 +456,7 @@ private:
 class Index {
 public:
     // 'storage' must hold 'cap' entries (12 bytes each with the default key length)
-    Index(IndexEntry* storage, word cap);
+    Index(IndexEntry* storage = nullptr, word cap = 0);
     // Use different memory (the index is emptied). paged = false: the whole
     // index is kept in 'cap' entries (the records plus room for added ones).
     // paged = true, for big tables: the index stays in its file; the storage
@@ -453,6 +465,7 @@ public:
     // 6 * DBF_INDEX_WINDOW).
     void  set_storage(IndexEntry* storage, word cap, bool paged = false);
     word  max_entries() const;
+    void  storage_moved(word d);        // (Ketch) as Table::buffer_moved()
     bool  paged() const;
 
     // Build an index in RAM over field 'field_idx' and write it to 'filename'. ERR_FULL if

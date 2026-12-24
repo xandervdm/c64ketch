@@ -3,12 +3,12 @@
 A language in the style of dBASE III and Clipper Summer '87 for writing Commodore 64 programs. The
 compiler runs on a PC or Mac (Python 3); the program runs on a stock C64.
 
-**An experiment.** It has variables, procedures, menus, forms with checked input, and one table (a
-standard `.DBF` file) at a time with an index. No reports yet. `docs/LANGUAGE.md` tells exactly what works.
+**An experiment.** It has variables, procedures, menus, forms with checked input, and tables
+(standard `.DBF` files), each with an index. No reports yet. `docs/LANGUAGE.md` tells exactly what works.
 
     ./build.sh            build the runtime, the samples and two disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh test       test everything
 
@@ -27,7 +27,7 @@ why the result is called `.c64.prg`.)
 | `docs/LANGUAGE.md` | what works, and what differs from Summer '87 |
 | `docs/PCODE.md` | the p-code between the two |
 | `samples`, `bench` | programs to try |
-| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `c64`: the simulator they run in |
+| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `c64`: the simulator they run in |
 | `tools` | disk images, the speed measurement, what takes the memory |
 
 The tests need a C++ compiler (`c++`). Building the runtime needs [Oscar64](https://github.com/drmortalwombat/oscar64).

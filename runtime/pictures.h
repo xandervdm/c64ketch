@@ -10,9 +10,8 @@ byte pic_n;                             // length of the template
 const char* pic_t;                      // the template
 
 // Take the picture in cell y apart. (pic_t is good until the next new_text().)
-static void parse_picture(byte y) {
-    pic_flags = pic_scroll = 0;
-    if (vT[y] != 'C') { error(ERR_TYPE); return; }
+#pragma code(ram_code)
+__noinline static void parse_picture_(byte y) {
     const char* s = text_of(y);
     byte n = vD[y];
     if (n && s[0] == '@') {
@@ -37,6 +36,12 @@ static void parse_picture(byte y) {
     }
     pic_t = s;
     pic_n = n > 80 ? 80 : n;
+}
+#pragma code(code)
+static void parse_picture(byte y) {
+    pic_flags = pic_scroll = 0;
+    if (vT[y] != 'C') { error(ERR_TYPE); return; }
+    IN_RAM(parse_picture_(y));
 }
 
 static char capital(char c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }

@@ -260,6 +260,21 @@ for what, more in ('not there', []), ('of another one', other.parts):
     check(what, 'Error in line 4: A file of the program' in text and how.startswith('back'), text + how)
     check(what + ': saved', table(files(os.path.join(run.OUT, 'missing.d64'))['CUSTOMER.DBF'])[0]['CITY'].strip() == 'Here')
 
+# ---- The sample with two tables ----
+orders = open(os.path.join(ROOT, 'samples/orders.dbf'), 'rb').read()
+for drive in [], ['-sd']:
+    s, f = play('orders', open(os.path.join(ROOT, 'samples/orders.prg')).read(), '{SNAP} {SNAP}  ',
+                [('customer.dbf', run.shorten.first(sample, 20)), ('orders.dbf', orders)], more=drive)
+    rows = table(orders)
+    first = {r['LASTNAME']: r for r in reversed(old[:20])}
+    check('every order has its customer', all(first[r['NAME']]['CITY'].strip() in l and first[r['NAME']]['FIRSTNAME'].strip() in l
+          for r, l in zip(rows, s[0].split('\n')[3:22])), s[0])
+    still = [round(float(r['AMOUNT']) * 100) for r in rows if r['PAID'] == 'F']
+    check('totals', 'Total {:9,.2f}, still open {:9,.2f}'.format(sum(float(r['AMOUNT']) for r in rows), sum(still) / 100) in s[1], s[1])
+    smith = sum(float(r['AMOUNT']) for r in rows if r['PAID'] == 'F' and r['NAME'].strip() == 'Smith')
+    check('open for each customer', ('Smith            {:8,.2f}').format(smith) in s[1], s[1])
+    check('nothing changed', f['ORDERS.DBF'] == orders)
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

@@ -15,35 +15,11 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 7
+VERSION = 8
 MAX_FILES = 32          # as in runtime/ketch.cpp
-TEXT_END = 0xb800       # as in runtime/ketch.cpp
+TEXT_END = 0xba00       # as in runtime/ketch.cpp
+LOAD_END = 0xc100       # what is loaded can go further: the variables there are only used after the start
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# The errors while a program runs, in the order of ERR_... in runtime/ketch.cpp. They go to $D000 with the line table
-MESSAGES = [
-    '',
-    'wrong type',
-    'no such variable',
-    'number too big',
-    'division by zero',
-    'text longer than 255',
-    'out of memory',
-    'too many variables',
-    'too many calls inside each other',
-    'wrong arguments',
-    'bad p-code',
-    '',
-    'bad file name',
-    'no table is open',
-    'not on the screen',
-    'too many GETs or PROMPTs',
-    'no such field',
-    'not a key for an index',
-    'no index is open',
-    'A file of the program (KETCH.... or .KP) is not on this disk, or of another version',
-    'CONTINUE without LOCATE',
-]
 
 # name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.
 FUNCTIONS = {
@@ -53,7 +29,7 @@ FUNCTIONS = {
     'EOF': (0, 0), 'BOF': (0, 0), 'RECNO': (0, 0), 'LASTREC': (0, 0), 'DELETED': (0, 0), 'INKEY': (0, 1),
     'LASTKEY': (0, 0), 'DTOC': (1, 1), 'CTOD': (1, 1), 'DTOS': (1, 1), 'EMPTY': (1, 1), 'ROW': (0, 0),
     'COL': (0, 0), 'FOUND': (0, 0),
-    'TRANSFORM': (2, 2), '(RANGE)': (3, 3),
+    'TRANSFORM': (2, 2), '(RANGE)': (3, 3), 'SELECT': (0, 0),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
@@ -62,7 +38,7 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
-       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT').split()
+       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
@@ -70,11 +46,11 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE DECLARE
 DIR DISPLAY EJECT ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
-RELEASE RENAME REPORT RESTORE RUN SAVE SELECT SORT TEXT TOTAL TYPE
+RELEASE RENAME REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -181,8 +157,8 @@ class Compiler:
     def name_no(self, name):
         name = name[:10]
         if name not in self.names:
-            if len(self.names) == 254:
-                raise Error('more than 254 names of variables')
+            if len(self.names) == 248:                  # (the others are for alias())
+                raise Error('more than 248 names of variables')
             self.names[name] = len(self.names)
         return self.names[name]
 
@@ -200,6 +176,10 @@ class Compiler:
             return self.name_no(self.statics[name])
         self.used.add(name)
         return self.name_no(name)
+
+    def alias(self, name):
+        """An alias is the number of a name too. A to F: the areas 1 to 6"""
+        return 254 - 'ABCDEF'.index(name) if name in tuple('ABCDEF') else self.name_no(name)
 
     def new_local(self, name):
         if self.n_locals == 100:
@@ -366,7 +346,10 @@ class Compiler:
             if self.is_op('['):
                 raise Error('arrays are not there yet')
             if self.is_op('->'):
-                raise Error('-> is not there yet')
+                self.i += 1
+                if v in ('M', 'MEMVAR'):                # the variable, even if there is a field with that name
+                    return self.emit('OPT', self.name_no(self.take_name()))
+                return self.emit('FIELD', self.alias(v), self.name_no(self.take_name()))
             self.load(self.var(v))
         elif kind == 'op' and v == '&':
             raise Error('macros (&) are not supported')
@@ -1008,12 +991,34 @@ class Compiler:
             raise Error('a file name is expected')
         data = name.encode('cp437', 'replace')
         self.emit('TEXT', len(data), *data)
+        return name.split('.')[0]
+
+    def do_select(self):
+        if self.peek()[0] == 'name':
+            name = self.take_name()
+            if name in tuple('ABCDEF'):
+                self.emit('INT', 'ABCDEF'.index(name) + 1)
+            else:
+                self.emit('AREA', self.alias(name))
+        else:
+            self.expr()
+        self.emit('SELECT')
 
     def do_use(self):
         if self.peek()[0] == 'end':
             return self.emit('CLOSE')
-        self.file('INDEX', 'ALIAS', 'EXCLUSIVE')
+        alias = self.file('INDEX', 'ALIAS', 'EXCLUSIVE')
         self.emit('USE')
+        k = self.i                                      # (ALIAS can come before or behind INDEX)
+        while self.peek()[0] != 'end' and not self.word('ALIAS'):
+            self.i += 1
+        if self.words('ALIAS'):
+            alias = self.take_name()
+            del self.toks[self.i - 2:self.i]
+        self.i = k
+        if alias and re.match(r'[A-Z]\w*$', alias):
+            self.emit('ALIAS', self.alias(alias))
+        self.words('EXCLUSIVE')
         if self.words('INDEX'):
             self.file(',')
             self.one_index()
@@ -1099,7 +1104,7 @@ class Compiler:
         if self.words('INDEX'):
             return self.emit('NOINDEX')
         self.words('ALL', 'DATABASES')
-        self.emit('CLOSE')
+        self.emit('CLOSEALL')
 
     def do_go(self):
         if self.words('TOP'):
@@ -1358,11 +1363,20 @@ class Compiler:
 
     def replace_fields(self):
         while True:
-            name = self.name_no(self.take_name())
+            name, area = self.take_name(), None
+            if self.is_op('->'):                        # alias->field: go there and back
+                self.i += 1
+                area, name = self.alias(name), self.take_name()
+                self.emit('FUNC', FUNCTION_NO['SELECT'], 0)
             if not self.words('WITH'):
                 raise Error('WITH expected')
             self.expr()
-            self.emit('REPLACE', name)
+            if area is not None:
+                self.emit('AREA', area)
+                self.emit('SELECT')
+            self.emit('REPLACE', self.name_no(name))
+            if area is not None:
+                self.emit('SELECT')
             if not self.is_op(','):
                 break
             self.i += 1
@@ -1394,7 +1408,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
             if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):
@@ -1408,21 +1422,12 @@ class Compiler:
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
             i += 1 + size
             self.listing.append((start + head, op, bytes(code[start + 1:i])))
-        # The code that stays in memory comes first. The line tables and the names of the variables go to $D000
+        # The code that stays in memory comes first. The line tables and the names of the variables are behind it
         disk = [f for f in self.files if f['disk']]
         end = disk[0]['start'] if disk else len(code)
         names = bytes((len(self.names),)) + b''.join(bytes((len(x),)) + x.encode() for x in self.names)
         tables = [bytes((len(f['name']),)) + f['name'].encode() + self.line_table(f, head) for f in self.files]
-        messages = b''.join(bytes((len(m),)) + m.encode() for m in MESSAGES)
-        self.no_lines = []
-        for k in reversed(range(1, len(tables))):       # too much? Then errors in some files tell no line
-            if len(messages) + sum(map(len, tables)) + len(names) <= 0xc00:
-                break
-            tables[k] = tables[k][:1 + tables[k][0]] + b'\0\0'
-            self.no_lines.append(self.files[k]['name'])
-        self.moved = len(messages) + sum(map(len, tables)) + len(names)
-        if self.moved > 0xc00:
-            raise Error('too many statements or names')          # (the memory from $D000 to $DBFF)
+        self.moved = sum(map(len, tables)) + len(names)
         lines = head + end
         out = b'KP' + bytes((VERSION, n))
         for w in (lines + self.moved, lines, lines + self.moved - len(names)):
@@ -1431,7 +1436,7 @@ class Compiler:
             out += (self.starts[i] + head).to_bytes(2, 'little') + bytes(self.frames[i])
         stamp = zlib.crc32(code + bytes(tables[0]) + names) & 0xffff
         out += bytes((len(self.files), len(self.files) - len(disk))) + stamp.to_bytes(2, 'little')
-        at = lines + len(messages)
+        at = lines
         for f, t in zip(self.files + [dict(start=len(code))], tables + [b'']):
             if f['start'] + head > 0xffff:
                 raise Error('more than 64 KB of p-code')
@@ -1442,7 +1447,7 @@ class Compiler:
             if f['disk']:
                 to = self.files[k + 1]['start'] if k + 1 < len(self.files) else len(code)
                 self.parts.append((f['name'] + '.KP', ((stamp + k) & 0xffff).to_bytes(2, 'little') + code[f['start']:to]))
-        return bytes(out + code[:end] + messages + b''.join(tables) + names)
+        return bytes(out + code[:end] + b''.join(tables) + names)
 
     def line_table(self, f, head):
         table, pc, line = bytearray(), f['start'] + head, 0
@@ -1481,8 +1486,10 @@ class Compiler:
 
 def join_runtime(pcode, runtime):
     """The runtime, the p-code and the font behind it: one file to load and RUN. (The runtime moves
-    the font to its own place at the start; then texts may be written there.)"""
-    font = open(os.path.join(os.path.dirname(runtime), 'ketch-font.bin'), 'rb').read()
+    the font, and what belongs under the I/O chips, to their places at the start; then texts may be written there.)"""
+    d = os.path.dirname(runtime)
+    font = open(os.path.join(d, 'ketch-font.bin'), 'rb').read()
+    font += open(os.path.join(d, 'ketchram.prg'), 'rb').read()[2:]      # and the code that goes to $D000
     prg = bytearray(open(runtime, 'rb').read())
     at = prg.find(b'KETCHRT')
     if at < 0 or prg[at + 7] != VERSION:
@@ -1490,9 +1497,10 @@ def join_runtime(pcode, runtime):
     where = int.from_bytes(prg[:2], 'little') + len(prg) - 2
     prg[at + 8:at + 10] = where.to_bytes(2, 'little')
     left = TEXT_END - where - len(pcode)
-    if left < len(font):
-        raise Error('the program is %d bytes too big: put some procedures in files of their own (docs/LANGUAGE.md)' % (len(font) - left))
-    return bytes(prg + pcode + font), len(prg), left
+    over = where + len(pcode) + len(font) - LOAD_END
+    if over > 0:
+        raise Error('the program is %d bytes too big: put some procedures in files of their own (docs/LANGUAGE.md)' % over)
+    return bytes(prg + pcode + font), len(prg), left, 0xc00 + 0x400 - len(font)
 
 
 def finder(source):
@@ -1529,14 +1537,12 @@ def main():
         if only:
             data = pcode
         else:
-            data, size, left = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
+            data, size, left, room = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
         open(out, 'wb').write(data)
-        print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + c.moved)))
+        print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + (c.moved if c.moved <= room else 0))))
         for n, data in c.parts:
             open(os.path.join(folder, n.lower()), 'wb').write(data)
             print('    %s: %d bytes, loaded when it is called' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2))
-        for n in c.no_lines:
-            print('    the program is long: errors in %s will not tell the line' % n)
         if '-d' in args:
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
