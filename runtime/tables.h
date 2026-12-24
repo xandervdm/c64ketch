@@ -39,7 +39,9 @@ static const word IDX_RAM = 200, IDX_SPARE = 24, IDX_NOTES = 64;
 Dbf::Index index(nullptr, 0);
 char idx_name[17];
 bool idx_open, idx_on;          // there is one; it gives the order (SET ORDER)
-bool ipos_ok, key_changed, is_found, soft_seek;
+bool ipos_ok, key_changed, is_found;
+bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
+word filter_at, locate_at;       // offsets in the p-code: the conditions of SET FILTER and LOCATE, or 0
 word ipos;
 
 // Where the cell of name s is noted
@@ -147,6 +149,7 @@ static void close_table() {
     tab_size = idx_size = 0;
     text_end = (char*)TEXT_END;
     on_disk_only = false;
+    filter_at = locate_at = 0;
 }
 
 static bool need_table() {
@@ -160,13 +163,38 @@ static void index_ready() {
     if (idx_on && index.paged() && key_changed && !stopped) commit();
 }
 
+// Does the program see this record? (SET DELETED ON, SET FILTER)
+void vm_call_at(word offset);
+static bool visible() {
+    if (hide_deleted && tab.is_deleted()) return false;
+    if (!filter_at) return true;
+    vm_call_at(filter_at);
+    if (stopped) return true;
+    sp--;
+    if (vT[sp] != 'L') { error(ERR_TYPE); return true; }
+    return v0[sp] != 0;
+}
+
+// From place p on, forward or back, to the first record that is seen. False: there is none; then the
+// record is the last one looked at, or EOF
+static bool go_visible(word p, bool back) {
+    word count = tab.record_count();
+    for (;;) {
+        go_place(p);
+        if (stopped || p >= count) return false;
+        if (visible()) return !stopped;
+        p = my_place();
+        if (back) { if (!p) return false; p--; } else p++;
+    }
+}
+
 static void go_end(bool bottom) {
     if (!need_table()) return;
     at_bof = false;
     index_ready();
     if (stopped) return;
     word count = tab.record_count();
-    go_place(bottom && count ? count - 1 : 0);
+    if (!go_visible(bottom && count ? count - 1 : 0, bottom) && !stopped) go_place(count);
 }
 
 static void skip_records(int n) {
@@ -175,6 +203,24 @@ static void skip_records(int n) {
     keep_record();
     if (stopped) return;
     word count = tab.record_count(), p = my_place();
+    if (hide_deleted || filter_at) {
+        // One at a time: only those that are seen count
+        while (n && !stopped) {
+            if (n > 0) {
+                if (p >= count || !go_visible(p + 1, false)) return;
+                n--;
+            } else {
+                if (!p || !go_visible(p - 1, true)) {
+                    go_end(false);
+                    at_bof = true;
+                    return;
+                }
+                n++;
+            }
+            p = my_place();
+        }
+        return;
+    }
     if (n < 0) {
         word back = -n;
         if (back > p) { at_bof = true; go_place(0); return; }
@@ -490,10 +536,10 @@ static void save_small() {
 }
 
 // True: a new file was written, which must be opened again
-static bool save_table() {
+static bool save_table(bool pack) {
     // An old index would look good after the table has changed: away with it, until it is right
     if (idx_open && !index.paged()) scratch(idx_name);
-    Dbf::Error e = tab.save();
+    Dbf::Error e = tab.save(0, pack);
     if (e == Dbf::ERR_REOPEN) return true;
     if (e != Dbf::OK) disk_error(); else if (idx_open && !index.paged()) save_small();
     return false;
@@ -531,6 +577,14 @@ static void build_index(byte f) {
     else if (use_part(PART_OPEN)) build_small(f);
 }
 
+// After a new file was written
+static void reopen() {
+    char name[17];
+    byte i = 0;
+    do { name[i] = tab.name()[i]; } while (name[i++]);
+    if (use_part(PART_OPEN)) open_table(name);
+}
+
 // COMMIT: everything to the disk, the index too
 static void commit() {
     keep_record();
@@ -543,13 +597,9 @@ static void commit() {
         noted = note_changes();
     }
     if (!use_part(PART_SAVE)) return;
-    if (save_table()) {
+    if (save_table(false)) {
         // The drive can't change a file in place, so there is a new one
-        char name[17];
-        byte i = 0;
-        do { name[i] = tab.name()[i]; } while (name[i++]);
-        if (!use_part(PART_OPEN)) return;
-        open_table(name);
+        reopen();
         if (idx_open && !big && !stopped && use_part(PART_SAVE)) save_small();
     }
     if (big && !stopped) {
@@ -572,6 +622,19 @@ static void grow_index() {
     build_index(f);
     idx_open = true;
     idx_on = on;
+}
+
+// PACK: a new file without the deleted records. All numbers change, so the index is made again
+static void pack() {
+    if (!need_table()) return;
+    commit();
+    if (stopped || !use_part(PART_SAVE)) return;
+    if (idx_open) index.release();
+    if (!save_table(true)) return;
+    reopen();
+    if (stopped) return;
+    if (idx_open && use_part(PART_OPEN) && index_memory()) build_index(index.field());
+    if (!stopped) go_end(false);
 }
 
 // The texts are out of memory: can the table do with less? (From new_text(), at any moment.)
@@ -610,7 +673,7 @@ static void reindex() {
     if (!stopped) go_end(false);
 }
 
-// SEEK the value in cell x
+// SEEK the value in cell x, which is the top of the stack
 static void seek(byte x) {
     if (!need_table()) return;
     if (!idx_on) { error(ERR_NO_INDEX); return; }
@@ -622,10 +685,10 @@ static void seek(byte x) {
     if (vT[x] != t) { error(ERR_TYPE); return; }
     bool exact = false;
     word p, count = tab.record_count();
+    char key[DBF_KEY_LEN + 1];
+    byte n = vD[x], len = tab.fields[f].length;
     if (t == 'C') {
-        char key[DBF_KEY_LEN + 1];
         const char* s = text_of(x);
-        byte n = vD[x], len = tab.fields[f].length;
         while (n > len && s[n - 1] == ' ') n--;                 // (blanks after the end don't count)
         // "smith" isn't in an index with capitals: Clipper doesn't find it either
         bool small = n > len;
@@ -636,34 +699,41 @@ static void seek(byte x) {
         }
         key[n < DBF_KEY_LEN ? n : DBF_KEY_LEN] = 0;
         p = index.find(key, exact);
-        if (n > DBF_KEY_LEN) {
-            // Longer than a key: look at the records themselves
-            while (exact) {
-                go_place(p);
-                if (stopped) return;
-                if (rec > count) { exact = false; break; }
-                const char* r = tab.rec_buf + tab.field_offset[f];
-                byte i = 0;
-                while (i < n) {
-                    char c = r[i];
-                    if (c >= 'a' && c <= 'z') c -= 32;
-                    if (c != s[i]) break;
-                    i++;
-                }
-                if (i == n) break;
-                if (i < DBF_KEY_LEN) { exact = false; break; }  // no more with this key
-                p++;
-            }
-        }
         if (small) exact = false;
     } else {
         // Write it into an empty record: then the library compares fields
         tab.new_record();
         put_field(f, x);
         if (stopped) return;
+        n = len;
+        for (byte i = 0; i < n; i++) key[i] = (tab.rec_buf + tab.field_offset[f])[i];
         p = index.find_value(tab, exact);
         tab.invalidate();
     }
+    // The first with this key can be one that isn't seen; and of a text longer than a key, the
+    // record itself must be looked at
+    if (exact && (n > DBF_KEY_LEN || hide_deleted || filter_at)) {
+        for (;; p++) {
+            go_place(p);
+            if (stopped) return;
+            if (rec > count) { exact = false; break; }
+            const char* r = tab.rec_buf + tab.field_offset[f];
+            const char* s = t == 'C' ? text_of(x) : key;
+            byte i = 0;
+            while (i < n) {
+                char c = r[i];
+                if (c >= 'a' && c <= 'z') c -= 32;
+                if (c != s[i]) break;
+                i++;
+            }
+            if (i < n) {
+                if (i < DBF_KEY_LEN) { exact = false; break; }  // no more with this key
+            } else if (visible()) break;
+        }
+        if (stopped) return;
+    }
     is_found = exact;
-    go_place(exact || soft_seek ? p : count);
+    if (exact || soft_seek) {
+        if (!go_visible(p, false) && !stopped) go_place(count);
+    } else go_place(count);
 }

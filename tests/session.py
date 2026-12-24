@@ -90,6 +90,25 @@ check('record 3', new[2] == want[2], new[2])
 check('the others', new[:40] == want)
 check('added', all(r['LASTNAME'].strip() == 'New %d' % (i + 1) and abs(float(r['BALANCE']) - (i + 1) / 4) < .006 for i, r in enumerate(new[40:])))
 
+# ---- tests/prg/scopes.prg, for its numbers and what it leaves ----
+source = open(os.path.join(ROOT, 'tests/prg/scopes.prg')).read()
+for drive in ('1541', 'sd'):
+    s, f = play('scopes', source, ' ', disk, more=('-sd',) if drive == 'sd' else ())
+    want = [dict(r) for r in old if float(r['BALANCE'])]
+    for i, r in enumerate(want):
+        if r['COUNTRY'].strip() == 'Japan':
+            r.update(BALANCE='%10.2f' % (float(r['BALANCE']) + 1), CITY=''.join(c.upper() if c.isascii() else c for c in r['CITY']))
+    for r in want[:2]:
+        r.update(PHONE='none'.ljust(14), FIRSTNAME='X'.ljust(12))
+    want[5].update(PHONE='seven'.ljust(14))                 # (number 7, before PACK took out number 4)
+    new = table(f['CUSTOMER.DBF'])
+    check('scopes ' + drive, new == want, [(n, w) for n, w in zip(new, want) if n != w][:2])
+v = [float(r['BALANCE']) for r in old]
+out = open(os.path.join(ROOT, 'tests/prg/scopes.out')).read().split()
+for x in (sum(b > 1000 for b in v), sum(r['COUNTRY'].strip() == 'New Zealand' and r['ACTIVE'] == 'T' for r in old), '%.2f' % sum(v),
+          '%.2f' % sum(b for b, r in zip(v, old) if r['ACTIVE'] == 'T'), '%.2f' % (sum(v) / 40)):
+    check('scopes.out has %s' % x, str(x) in out)
+
 # ---- GETs on the fields themselves, RUN/STOP, an error with unsaved changes ----
 s, f = play('direct', '''USE customer
 GO 5

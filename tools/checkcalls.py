@@ -5,8 +5,8 @@ Only the functions in ALLOWED may: they call use_part() first (new_text() has gi
 something that loads the other part over it. Both would crash, but only while the program runs."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'new_text', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'run'}
-LOADERS = {'use_part', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
+ALLOWED = {'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'run'}
+LOADERS = {'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
 src = open(os.path.join(ROOT, 'runtime/ketch.cpp')).read()
 start, end = (int(re.search(r'#define SLOT_%s\s+(0x\w+)' % x, src)[1], 16) for x in ('START', 'END'))

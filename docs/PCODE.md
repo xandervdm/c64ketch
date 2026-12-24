@@ -99,7 +99,15 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 68 | SEEK | pop the value |
 | 69 | REINDEX | |
 | 70 | ORDER | pop 0 or 1 |
-| 71 | SOFTSEEK b | |
+| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI); the value |
+| 72 | FILTER w | where the condition is (it ends with RET), or 0 |
+| 73 | LOCATE w | note where the search is, and call it. It leaves .T. or .F. |
+| 74 | CONTINUE | call the search of the last LOCATE again |
+| 75 | SETFOUND | pop what FOUND() gives |
+| 76 | PACK | |
+
+Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes
+the loop. It keeps numbers in variables with names such as `(1)`, which no program can use.
 
 `VAR` gives the field if the open table has one with that name, else the variable. `STORE` always
 goes to the variable.

@@ -15,6 +15,8 @@
 #include <c64/types.h>
 #define SOFT80_CUSTOM_BUILD
 #define SOFT80_FONT_ADDR 0xDC00
+#pragma section(soft80_icode, 0)
+#define SOFT80_INIT_SECTION
 #include <soft80/soft80.h>
 #pragma compile("soft80_build.cpp")
 #include <dbf/dbf.h>
@@ -23,33 +25,33 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   4
+#define VERSION   5
 #define TEXT_END  0xb800        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8200, , , {code, data})
+#pragma region(main, 0x0880, 0x8540, , , {code, data})
 // THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
 // indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
 // in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8200
-#define SLOT_END   0x9400
+#define SLOT_START 0x8540
+#define SLOT_END   0x9740
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8200, 0x9400, , 1, {p1stamp, p1code, p1data, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8540, 0x9740, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8200, 0x9400, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8540, 0x9740, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8200, 0x9400, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8540, 0x9740, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -101,12 +103,13 @@ char* text_end;                         // TEXT_END, or lower while there is an 
 unsigned long executed;
 #endif
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART };
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE };
 static const char* const messages[] = {
     "", "wrong type", "no such variable", "number too big", "division by zero", "text longer than 255",
     "out of memory", "too many variables", "too many calls inside each other", "wrong arguments", "bad p-code",
     "", "bad file name", "no table is open", "not on the screen", "too many GETs or PROMPTs", "no such field", "not a key for an index", "no index is open",
-    "KETCH.OPEN, .SAVE or .BIG is not on this disk, or of another version"
+    "KETCH.OPEN, .SAVE or .BIG is not on this disk, or of another version",
+    "CONTINUE without LOCATE"
 };
 
 // ---- Output ------------------------------------------------------------------------
@@ -517,11 +520,17 @@ inline byte width_of(byte dec) { return dec ? 11 + dec : 10; }
 
 // ---- Comparing ---------------------------------------------------------------------
 
+bool exact_on;                          // SET EXACT
 // -1, 0 or 1 for the texts in rx and ry; exact: false: "Smith" = "Sm", as with SET EXACT OFF
 static sbyte compare_text(bool exact) {
     byte la = vD[rx], lb = vD[ry];
     const char* a = text_of(rx);
     const char* b = text_of(ry);
+    if (exact_on && !exact) {                       // SET EXACT ON: only blanks at the end don't count
+        while (la && a[la - 1] == ' ') la--;
+        while (lb && b[lb - 1] == ' ') lb--;
+        exact = true;
+    }
     byte n = la < lb ? la : lb;
     for (byte i = 0; i < n; i++) {
         byte p = a[i], q = b[i];
@@ -732,7 +741,7 @@ static const byte LFN_PART = 5;
 void release_index();
 
 // Load a part, if it isn't in memory. The border is light meanwhile.
-__noinline bool use_part(byte p) {
+__noinline bool load_part(byte p) {
     if (part_now == p) return true;
     release_index();                                // (a 1541 can have three files open)
     part_now = PART_NONE;
@@ -751,9 +760,13 @@ __noinline bool use_part(byte p) {
         krnio_close(LFN_PART);
     }
     vic.color_border = border;
-    if (!ok) { error(ERR_PART); return false; }
-    part_now = p;
-    return true;
+    if (ok) part_now = p;
+    return ok;
+}
+__noinline bool use_part(byte p) {
+    if (load_part(p)) return true;
+    error(ERR_PART);
+    return false;
 }
 
 #pragma optimize(push)
@@ -1690,7 +1703,7 @@ void run() {
         case 65: ip += 2; sp--; do_index(ip[-2], ip[-1], sp); break;
         case 66: sp--; do_index(0, 255, sp); break;
         case 67: close_index(); break;
-        case 68: sp--; seek(sp); break;
+        case 68: seek(sp - 1); sp--; break;
         case 69: reindex(); break;
         case 70: {                                      // SET ORDER TO 0 or 1
             sp--;
@@ -1701,7 +1714,23 @@ void run() {
             ipos_ok = false;
             break;
         }
-        case 71: soft_seek = *ip++ != 0; break;
+        case 71: {                                      // SETTING: which, value
+            byte w = *ip++, v = *ip++;
+            if (!w) soft_seek = v != 0;
+            else if (w == 1) hide_deleted = v != 0;
+            else if (w == 2) exact_on = v != 0;
+            else Dbf::date_order = v;
+            break;
+        }
+        case 72: filter_at = *(const word*)ip; ip += 2; break;          // FILTER
+        case 73: locate_at = *(const word*)ip; ip += 2;                 // LOCATE, and on to CONTINUE
+        case 74:                                        // CONTINUE: leaves .T. or .F.
+            if (!need_table()) break;
+            if (!locate_at) { error(ERR_LOCATE); break; }
+            enter(locate_at, 0, 1);
+            break;
+        case 75: sp--; is_found = v0[sp] != 0; break;   // SETFOUND
+        case 76: pack(); break;
         default:
             error(ERR_CODE);
         }
@@ -1714,17 +1743,15 @@ void run() {
 __export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
 __export byte font_there = 0;           // (not cleared by RUN: the font is still there then)
 
-int main() {
-    device = *(volatile byte*)0xba;
-    if (device < 8) device = 8;
-    *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
+// What is only needed at the start: in KETCH.OPEN, which is in memory then
+#pragma code(p1code)
+__noinline void start_up() {
     base = (const byte*)*(volatile word*)(header + 8);
     far_from = *(const word*)(base + 6);
     names_at = *(const word*)(base + 8);
     text_start = (char*)base + far_from;                // what is behind is moved away
     text_top = text_start;
     text_end = (char*)TEXT_END;
-    mmap_trampoline();                                  // interrupts are safe from here on
 #ifdef TEXT_ONLY
     put(14);
 #else
@@ -1754,6 +1781,18 @@ int main() {
     sp = 0;
     vtop = STACK_CELLS;
     ptop = NONE;
+}
+#pragma code(code)
+
+int main() {
+    device = *(volatile byte*)0xba;
+    if (device < 8) device = 8;
+    *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
+    mmap_trampoline();                                  // interrupts are safe from here on
+    // At a second RUN another part can be in the slot. Without this one nothing works
+    base = (const byte*)*(volatile word*)(header + 8);
+    if (!load_part(PART_OPEN)) goto back;
+    start_up();
     if (base[0] != 'K' || base[1] != 'P' || base[2] != VERSION) {
         print("Wrong p-code version\r");
     } else {
@@ -1770,9 +1809,10 @@ int main() {
         stopped = false;
         close_table();
     }
+    print("\rPress a key");
+back:
     // Capitals and graphics again, as BASIC has them, would make the text on the screen unreadable:
     // so first let the user read it.
-    print("\rPress a key");
     *(volatile byte*)0xc6 = 0;                          // forget keys typed before
     __asm volatile {
     w1: jsr 0xffe4

@@ -13,7 +13,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys
 
-VERSION = 4
+VERSION = 5
 TEXT_END = 0xb800       # as in runtime/ketch.cpp
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,18 +33,20 @@ SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOU
 OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
-       'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SOFTSEEK').split()
+       'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
+       'SETFOUND PACK').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
-LATER = set('''ACCEPT AVERAGE BEGIN CALL CANCEL CONTINUE COPY COUNT CREATE DECLARE
-DIR DISPLAY EJECT ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST LOCATE PACK
-RELEASE RENAME REPORT RESTORE RUN SAVE SELECT SORT SUM TEXT TOTAL TYPE
+LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE DECLARE
+DIR DISPLAY EJECT ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
+RELEASE RENAME REPORT RESTORE RUN SAVE SELECT SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
-PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET'''.split() + sorted(LATER)
+PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
+LOCATE CONTINUE COUNT SUM AVERAGE PACK'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -842,11 +844,25 @@ class Compiler:
                 raise Error('TO expected')
             self.expr()
             self.emit('ORDER')
-        elif self.words('SOFTSEEK'):
+        elif self.words('FILTER'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            if self.peek()[0] == 'end':
+                return self.emit('FILTER', 0, 0)
+            self.emit('FILTER', *self.aside(self.expr).to_bytes(2, 'little'))
+        elif self.words('DATE'):
+            order = {'BRITISH': 0, 'FRENCH': 0, 'AMERICAN': 1, 'ANSI': 2}
+            name = self.take_name()
+            if name not in order:
+                raise Error('SET DATE BRITISH, FRENCH, AMERICAN or ANSI expected')
+            self.emit('SETTING', 3, order[name])
+        elif self.peek()[1] in ('SOFTSEEK', 'DELETED', 'EXACT') or self.word('DELETED') or self.word('SOFTSEEK'):
+            which = 0 if self.word('SOFTSEEK') else 1 if self.word('DELETED') else 2
+            self.i += 1
             on = self.word('ON')
             if not self.words('ON', 'OFF'):
                 raise Error('ON or OFF expected')
-            self.emit('SOFTSEEK', on)
+            self.emit('SETTING', which, on)
         else:
             raise Error('SET %s is not there yet' % self.peek()[1])
 
@@ -879,7 +895,234 @@ class Compiler:
             raise Error('only APPEND BLANK works so far')
         self.emit('APPEND')
 
+    # Commands for many records. They become a loop in p-code, as if it stood in the source:
+    #   GO TOP / DO WHILE .NOT. EOF() [.AND. while] / IF for / ... / ENDIF / SKIP / ENDDO
+
+    def aside(self, what):
+        """P-code that is not run here, but called later: returns where it is"""
+        over = self.emit_jump('JMP')
+        start = len(self.code)
+        what()
+        self.emit('RET')
+        self.patch(over)
+        return start
+
+    def hidden(self, n):
+        """A variable no program can use, because of its name"""
+        return self.name_no('(%d)' % n)
+
+    def find_scope(self):
+        """The scope is behind the values, but the loop begins before them. So look ahead: notes where
+        FOR and WHILE stand, and returns where the values begin. No code is written."""
+        self.scope = {}
+        start = self.i
+        while self.peek()[0] != 'end':
+            for w in ('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD'):
+                if self.word(w) and (self.i == start or self.ends_value(self.peek(-1))):
+                    if w in self.scope:
+                        raise Error(w + ' twice')
+                    self.i += 1
+                    self.scope[w] = self.i
+                    if w not in ('ALL', 'REST'):
+                        self.skip_expr()
+                    break
+            else:
+                self.i += 1
+        self.i = start
+
+    def ends_value(self, t):
+        """Can a value end with this token? (Else FOR, NEXT ... is the name of a variable)"""
+        return t[0] in ('num', 'text', 'logic') or t == ('op', ')') or (t[0] == 'name' and t[1] not in ('WITH', 'TO'))
+
+    def at_scope(self):
+        """Is this the end of the values: the scope, TO, or the end of the line?"""
+        return self.peek()[0] == 'end' or any(self.word(w) for w in ('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD', 'TO'))
+
+    def part(self, w):
+        """The expression behind the word w of the scope"""
+        keep, self.i = self.i, self.scope[w]
+        self.expr()
+        self.i = keep
+
+    def records(self, body, always=False):
+        """Do body() for the records of the scope; always: all of them if there is no scope"""
+        sc = self.scope
+        if 'RECORD' in sc:
+            self.part('RECORD')
+            self.emit('GO')
+            return body()
+        if not sc and not always:
+            return body()
+        if 'ALL' in sc or not ('REST' in sc or 'WHILE' in sc or 'NEXT' in sc):
+            self.emit('TOP')
+        if 'NEXT' in sc:
+            self.part('NEXT')
+            self.emit('STORE', self.hidden(0))
+        top = len(self.code)
+        out = []
+        self.emit('FUNC', FUNCTION_NO['EOF'], 0)
+        self.emit('NOT')
+        out.append(self.emit_jump('JF'))
+        if 'WHILE' in sc:
+            self.part('WHILE')
+            out.append(self.emit_jump('JF'))
+        if 'NEXT' in sc:
+            self.emit('VAR', self.hidden(0))
+            self.emit('INT', 0)
+            self.emit('GT')
+            out.append(self.emit_jump('JF'))
+            self.emit('VAR', self.hidden(0))
+            self.emit('INT', 1)
+            self.emit('SUB')
+            self.emit('STORE', self.hidden(0))
+        no = None
+        if 'FOR' in sc:
+            self.part('FOR')
+            no = self.emit_jump('JF')
+        body()
+        if no is not None:
+            self.patch(no)
+        self.emit('INT', 1)
+        self.emit('SKIP')
+        self.emit_jump('JMP', top)
+        for at in out:
+            self.patch(at)
+
+    def do_locate(self):
+        self.find_scope()
+        sc = self.scope
+        if 'FOR' not in sc:
+            raise Error('FOR expected')
+        if 'NEXT' in sc or 'RECORD' in sc:
+            raise Error('LOCATE with NEXT or RECORD is not there yet')
+
+        def search():                                   # from here on; leaves .T. or .F.
+            top = len(self.code)
+            self.emit('FUNC', FUNCTION_NO['EOF'], 0)
+            self.emit('NOT')
+            out = [self.emit_jump('JF')]
+            if 'WHILE' in sc:
+                self.part('WHILE')
+                out.append(self.emit_jump('JF'))
+            self.part('FOR')
+            no = self.emit_jump('JF')
+            self.emit('TRUE')
+            self.emit('RET')
+            self.patch(no)
+            self.emit('INT', 1)
+            self.emit('SKIP')
+            self.emit_jump('JMP', top)
+            for at in out:
+                self.patch(at)
+            self.emit('FALSE')
+        start = self.aside(search)
+        if 'REST' not in sc and 'WHILE' not in sc:
+            self.emit('TOP')
+        self.emit('LOCATE', *start.to_bytes(2, 'little'))
+        self.emit('SETFOUND')
+        self.i = len(self.toks)
+
+    def do_continue(self):
+        self.emit('INT', 1)
+        self.emit('SKIP')
+        self.emit('CONTINUE')
+        self.emit('SETFOUND')
+
+    def totals(self, average):
+        """SUM and AVERAGE: values, then TO variables. The totals are kept in hidden variables, because a
+        field can have the name of the variable"""
+        self.find_scope()
+        values = [self.i]
+        while True:
+            self.skip_expr()
+            if not self.is_op(','):
+                break
+            self.i += 1
+            values.append(self.i)
+        names = self.to_names()
+        if len(names) != len(values):
+            raise Error('%d values, but %d variables' % (len(values), len(names)))
+        for k in range(len(values) + average):
+            self.emit('INT', 0)
+            self.emit('STORE', self.hidden(k + 1))
+
+        def body():
+            for k, at in enumerate(values):
+                self.i = at
+                self.emit('VAR', self.hidden(k + 1))
+                self.expr()
+                self.emit('ADD')
+                self.emit('STORE', self.hidden(k + 1))
+            if average:
+                self.emit('ADDI', self.hidden(len(values) + 1), 1)
+        self.records(body, True)
+        if average:                                     # nothing: 0, not a division by zero
+            count = self.hidden(len(values) + 1)
+            self.emit('VAR', count)
+            self.emit('INT', 0)
+            self.emit('EQ')
+            no = self.emit_jump('JF')
+            self.emit('ADDI', count, 1)
+            self.patch(no)
+        for k, name in enumerate(names):
+            self.emit('VAR', self.hidden(k + 1))
+            if average:
+                self.emit('VAR', count)
+                self.emit('DIV')
+            self.emit('STORE', name)
+        self.i = len(self.toks)
+
+    def to_names(self):
+        """TO name, name ...: anywhere behind here"""
+        while self.peek()[0] != 'end' and not self.word('TO'):
+            self.i += 1
+        if not self.words('TO'):
+            raise Error('TO expected')
+        names = [self.name_no(self.take_name())]
+        while self.is_op(','):
+            self.i += 1
+            names.append(self.name_no(self.take_name()))
+        if not self.at_scope():
+            self.end_of_line()
+        return names
+
+    def do_sum(self):
+        self.totals(False)
+
+    def do_average(self):
+        self.totals(True)
+
+    def do_count(self):
+        self.find_scope()
+        name, = self.to_names()[:1]
+        self.emit('INT', 0)
+        self.emit('STORE', self.hidden(1))
+        self.records(lambda: self.emit('ADDI', self.hidden(1), 1), True)
+        self.emit('VAR', self.hidden(1))
+        self.emit('STORE', name)
+        self.i = len(self.toks)
+
+    def do_pack(self):
+        self.emit('PACK')
+
     def do_replace(self):
+        self.find_scope()
+        while self.at_scope() and self.peek()[0] != 'end':          # REPLACE ALL name WITH ...
+            w = next(w for w in ('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD', 'TO') if self.word(w))
+            if self.peek(1)[0] == 'name' and self.word('WITH', 1):  # (a field with such a name)
+                break
+            self.i += 1
+            if w not in ('ALL', 'REST'):
+                self.skip_expr()
+        start = self.i
+
+        def body():
+            self.i = start
+            self.replace_fields()
+        self.records(body)
+        self.i = len(self.toks)
+
+    def replace_fields(self):
         while True:
             name = self.name_no(self.take_name())
             if not self.words('WITH'):
@@ -889,19 +1132,18 @@ class Compiler:
             if not self.is_op(','):
                 break
             self.i += 1
-        self.one_record()
+        if not self.at_scope():
+            self.end_of_line()
 
-    def one_record(self):
-        if self.word('FOR') or self.word('ALL') or self.word('WHILE') or self.word('NEXT'):
-            raise Error('FOR, WHILE, ALL and NEXT are not there yet')
-
-    def do_delete(self):
-        self.one_record()
-        self.emit('DELETE')
+    def do_delete(self, op='DELETE'):
+        self.find_scope()
+        if not self.at_scope():
+            self.end_of_line()
+        self.records(lambda: self.emit(op))
+        self.i = len(self.toks)
 
     def do_recall(self):
-        self.one_record()
-        self.emit('RECALL')
+        self.do_delete('RECALL')
 
     def do_commit(self):
         self.emit('COMMIT')
@@ -918,10 +1160,10 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SOFTSEEK': 1}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 2}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
-            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST'):
+            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):
                 to = int.from_bytes(code[i + 1:i + 3], 'little') + head
                 code[i + 1:i + 3] = to.to_bytes(2, 'little')
             if op == 'GET' and code[i + 2:i + 4] != b'\0\0':

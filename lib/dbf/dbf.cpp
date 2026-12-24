@@ -1470,6 +1470,8 @@ Error Table::save(byte dest_device, bool pack) {
     }
 
     // (Ketch: the program must open the file again; the code for that isn't in memory now)
+    // (as close() does: open() needs this channel again)
+    krnio_close(DBF_LFN_CMD);
     opened = false;
     return ERR_REOPEN;
 }

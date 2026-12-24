@@ -1,2 +1,2 @@
-* ERROR: line 2: LOCATE is not there yet
-LOCATE FOR x = 1
+* ERROR: line 2: ACCEPT is not there yet
+ACCEPT TO x

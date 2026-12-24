@@ -14,20 +14,22 @@ there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
 ## Plan
 
 Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK, small
-tables in memory; 4. PICTURE and RANGE. Next: SET DELETED/EXACT/DATE, LOCATE; then more work areas. Memory is short: see below.
+tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
+WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK. Next: more work areas. Date arithmetic is missing too. Memory is short: see below.
 On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
 sector of its blocks once, and read them with U1.
 
 ## Memory
 
     $0400-$07FF  save_name ..., FAST_OPS, line[]
-    $0880-$81FF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $8200-$93FF  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
-    $9400-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$853F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8540-$973F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
+    $9740-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
     $B800-$BEFF  cells, bind[]        $BF00-$CBFF  table object, variables, stack
     $CC00  colours   $D000-$DBFF  line table and names   $DC00  font   $E000  picture
 
-THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in the program file already.
+THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in the program file already,
+with start_up(), which is only needed once.
 Code in the slot must never call commit(), use_part() or anything that can: it would be written over while it
 runs. `tools/checkcalls.py` (in build.sh) looks for that. To move the slot: the regions part1-3, `region(main ...)`
 and SLOT_START/SLOT_END in ketch.cpp. KETCH.SAVE is loaded at the first change, not at COMMIT, so that a missing file
@@ -40,7 +42,8 @@ second RUN texts have been written over it. Only the section `bss` is cleared at
 ## Before you finish a change
 
 `./build.sh test`: must say `all passed` twice, `0 wrong` and `all right`. It runs the real program file in
-`tests/c64/c64.cpp`, a small simulator with interrupts, but no VIC and no ROMs. So the author must still try things in VICE. New instructions and functions get a program in
+`tests/c64/c64.cpp`, a small simulator with interrupts, but no VIC and no ROMs. `-sd` makes its drive
+one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
 A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp).
 A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed.py` measures.

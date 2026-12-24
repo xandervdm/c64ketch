@@ -12,12 +12,17 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 `@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT`.
 
 **Tables (one at a time):** `USE name`, `USE (expression)`, `USE`, `CLOSE`, `GO n`, `GO TOP`, `GO BOTTOM`,
-`SKIP`, `APPEND BLANK`, `REPLACE field WITH value, ...`, `DELETE`, `RECALL`, `COMMIT`. The last four and
-`APPEND` only work on one record: no `FOR` or `ALL` yet.
+`SKIP`, `APPEND BLANK`, `COMMIT`, `PACK`, and with a scope:
+`REPLACE [scope] field WITH value, ...`, `DELETE [scope]`, `RECALL [scope]`, `COUNT [scope] TO x`,
+`SUM values [scope] TO names`, `AVERAGE values [scope] TO names`, `LOCATE [scope] FOR condition`, `CONTINUE`.
+The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`, `WHILE condition`.
+
+**Settings:** `SET DELETED`, `SET EXACT`, `SET SOFTSEEK` (`ON` or `OFF`), `SET FILTER TO [condition]`,
+`SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI`.
 
 **Indexes (one at a time):** `INDEX ON UPPER(textfield) TO name`, `INDEX ON numberfield TO name`,
 `INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
-`SET ORDER TO 0` or `1`, `SEEK value`, `SET SOFTSEEK ON` or `OFF`, `REINDEX`.
+`SET ORDER TO 0` or `1`, `SEEK value`, `REINDEX`.
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
@@ -27,7 +32,7 @@ UPPER VAL`.
 
 ## Like Summer '87
 
-- `=` follows SET EXACT OFF: `"Smith" = "Sm"` is .T., `"Sm" = "Smith"` is .F. Upper and lower case differ.
+- `=` follows SET EXACT, which is OFF at the start: `"Smith" = "Sm"` is .T., `"Sm" = "Smith"` is .F. Upper and lower case differ.
 - A variable that isn't declared is private to the procedure that makes it; procedures it calls see it.
 - `DO x WITH y` passes the variable itself, `DO x WITH (y)` and `f(y)` a copy, `f(@y)` the variable.
 - `?` shows numbers 10 wide, and the decimals behind that.
@@ -40,6 +45,10 @@ UPPER VAL`.
   nothing is found the table is at EOF, or with SOFTSEEK at the next one.
 - A loop over all records of a big table is fastest in the order of the file: `SET ORDER TO 0` before it, `SET ORDER TO 1`
   after it. In the order of an index the drive must jump back and forth.
+- With `SET DELETED ON` or `SET FILTER`, `GO TOP`, `SKIP`, `SEEK` and all commands with a scope pass over the records
+  that don't fit; `GO n` goes to them all the same. A new filter only works from the next move on.
+- `REPLACE ... FOR` on the field of the open index moves records while it goes through them, and can miss some.
+  Use `SET ORDER TO 0` first.
 - An index must be open while its field changes. If it wasn't, make it again with `INDEX ON`.
 
 ## PICTURE
@@ -65,7 +74,7 @@ UPPER VAL`.
 | others | stand for themselves |
 
 A template has at most 80 characters. While a number is typed it stands without its commas; they come back
-when you leave the field. Not there: `@C @D @E @)` (dates are always DD/MM/YYYY), and `SET CONFIRM OFF`: a full
+when you leave the field. Not there: `@C @D @E @)` (dates follow `SET DATE`), and `SET CONFIRM OFF`: a full
 field waits for RETURN.
 
 `RANGE` works for numbers and dates; one side can be left out: `RANGE 18,`.
@@ -82,6 +91,8 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 
 - **Saving:** changes reach the disk at `COMMIT`, `CLOSE`, another `USE`, the end of the program (also
   after an error in it), and when 2 KB of changes are waiting. Switching off before that loses them.
+- `PACK` writes a new file next to the old one, so there must be room on the disk for both.
+- `LOCATE` can't have `NEXT` or `RECORD` yet.
 - **Indexes** are `.64X` files, those of C64 BASE, not `.NTX`. The key is one field, and its first 10 characters
   decide the order; `SEEK` checks longer texts in the records themselves. A plain `INDEX ON textfield` is refused,
   because the order is always that of the capitals.
@@ -93,7 +104,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   that drive can only read a file from its beginning.
 - **KETCH.OPEN, KETCH.SAVE and KETCH.BIG** must be on the disk the program came from. Parts of the runtime are
   loaded from there: KETCH.SAVE at the first change to a table, KETCH.BIG for indexes that stay on the disk. The border is light blue meanwhile.
-- **Dates** are DD/MM/YYYY. They can be compared, but there is no `date + 1` yet.
+- **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD. They can be compared, but there is no `date + 1` yet.
 - **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly.
 - **Tables:** at most 32 fields and 512 bytes a record; numbers up to 9 or 10 digits; memo fields can't be read.
 
