@@ -17,7 +17,7 @@ mkdir -p build
 python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
-PARTS="ketch.open=build/ketchopen.prg ketch.save=build/ketchsave.prg"
+PARTS="ketch.open=build/ketchopen.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg"
 for p in samples/customer samples/hello samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done

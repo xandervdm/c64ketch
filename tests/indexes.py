@@ -160,7 +160,7 @@ def one(seed, count, steps):
         return 'seed %d: the table on the disk is wrong' % seed
     if not check_index(new, d['TEST.64X'], f):
         return 'seed %d: the index on the disk is wrong' % seed
-    if set(d) - {'TEST.DBF', 'TEST.64X', 'KETCH.OPEN', 'KETCH.SAVE'}:
+    if set(d) - {'TEST.DBF', 'TEST.64X', 'KETCH.OPEN', 'KETCH.SAVE', 'KETCH.BIG'}:
         return 'seed %d: files left: %s' % (seed, list(d))
 
 

@@ -55,7 +55,7 @@ s, f = play('customer', source,
             '{RET}{SNAP}'                               # no name: VALID says no
             'Smith{RET}{SNAP}'                          # is there already
             '{CLR}Zeilstra{RET}Sneek{RET}'
-            '-5{RET}{SNAP}1234.567{RET}'                # the second VALID
+            '-5{RET}{SNAP} 1234.567{RET}'               # RANGE 0,
             '31/2/2026{RET}{SNAP} 1.12.2026{UP}'        # no such date; back to the number
             '{RET}{RET}{SNAP}'
             't{SNAP} '                                 # Total (a letter chooses)
@@ -65,11 +65,11 @@ new = table(f['CUSTOMER.DBF'])
 check('menu', '40 customers in the file' in s[0])
 check('empty name', 'Please type a name' in s[1])
 check('name known', 'in the file already' in s[2], s[2])
-check('negative', '-5.00' in s[3] and 'Not a valid' not in s[3], s[3])
-check('bad date', 'Not a valid value' in s[4] and '1234.57' in s[4], s[4])
+check('negative', '-5.00' in s[3] and 'Range: 0 to' in s[3], s[3])
+check('bad date', 'Not a valid value' in s[4] and '1,234.57' in s[4], s[4])
 check('41 now', '41 customers in the file' in s[5], s[5])
 total = sum(round(float(r['BALANCE']) * 100) for r in old) + 123457
-check('total', '%.2f' % (total / 100) in s[6], s[6])
+check('total', '{:,.2f}'.format(total / 100) in s[6], s[6])
 check('found', 'Zeilstra' in s[7] and 'Sneek' in s[7], s[7])
 check('not found', 'Not found.' in s[8], s[8])
 names = [l.split()[1] for l in s[9].split('\n') if l.strip()[:1].isdigit()]
@@ -128,6 +128,48 @@ ENDIF
 '''
 s, f = play('again', source, 'x{SNAP} y{SNAP} ', disk, more=('-again',))
 check('twice the same', s[0] == s[1] and 'Smith some text' in s[0] and 'no such variable' in s[0], s[0] + s[1])
+
+# ---- GET with PICTURE and RANGE ----
+source = '''USE customer
+code = "ab12"
+tel = "0211234567"
+price = 1234.50
+age = 30
+remark = SPACE(30)
+name = "smith"
+day = CTOD("24/12/2026")
+@ 1, 2 SAY "Code" GET code PICTURE "!!-99"
+@ 2, 2 SAY "Tel " GET tel PICTURE "@R (999) 999-9999"
+@ 3, 2 SAY "Price" GET price PICTURE "99,999.99" RANGE 0, 5000
+@ 4, 2 SAY "Age" GET age PICTURE "999" RANGE 18, VALID age <> 40
+@ 5, 2 SAY "Note" GET remark PICTURE "@S10"
+@ 6, 2 SAY "Name" GET name PICTURE "@!"
+@ 7, 2 GET day RANGE CTOD("1/1/2026"), CTOD("31/12/2026")
+@ 8, 2 SAY "Balance" GET balance PICTURE "@Z 9,999,999.99"
+READ
+@ 10, 2 SAY code + "|" + tel + "|" + STR(price, 8, 2) + "|" + STR(age, 3) + "|" + TRIM(remark) + "|" + name + "|" + DTOC(day)
+@ 11, 2 SAY price PICTURE "$$,$$9.99"
+WAIT ""
+'''
+s, f = play('pictures', source,
+            '{SNAP}'
+            'xyz{RIGHT}{DEL}3{RET}'                     # over the -; no letter there
+            '03a4{LEFT}9{RET}'
+            '6000{RET}{SNAP} 99.5{RET}'                 # out of range
+            '17{RET}{SNAP} 40{RET}{HOME}4x1{RET}'       # RANGE, VALID, no letters in a number
+            'This is longer than ten{SNAP}{RET}'
+            'jo{RET}'
+            '1/1/2027{RET}{SNAP} 24/12/2026{RET}'
+            '{RET}{SNAP}  ', disk)
+new = table(f['CUSTOMER.DBF'])
+def line(n, y):
+    return ' '.join(s[n].split('\n')[y].replace('\u2588', ' ').split())
+check('shown', line(0, 2) == 'Tel (021) 123-4567' and line(0, 3) == 'Price 1,234.50' and line(0, 6) == 'Name SMITH' and line(0, 8) == 'Balance 1,250.50', s[0])
+check('range', line(1, 0) == 'Range: 0 to 5000' and line(2, 0) == 'Range: 18 to' and '01/01/2026 to 31/12/2026' in line(4, 0), s[1] + s[2] + s[4])
+check('@S10', 'than ten' in line(3, 5) and 'longer' not in line(3, 5), s[3])
+check('typed', line(5, 10) == 'XY-3|0391234567| 99.50| 41|This is longer than ten|JOITH|24/12/2026', s[5])
+check('SAY PICTURE', line(5, 11) == '$$$$99.50', s[5])
+check('balance as it was', new == old)
 
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30

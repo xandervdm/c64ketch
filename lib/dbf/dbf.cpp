@@ -297,8 +297,8 @@ void Table::close_on(Reader& r) {
 // From here on small code matters more than fast code. "outline" looks for pieces of code that
 // occur more than once and turns them into subroutines.
 #pragma optimize(size, outline)
-// (Ketch: dbf_scode has all that opens tables and makes indexes, dbf_fcode all that saves them.
-// Only one of the two is in memory at a time.)
+// (Ketch: dbf_scode has all that opens tables and makes small indexes, dbf_fcode all that saves
+// them, dbf_bcode the big indexes. Only one of the three is in memory at a time.)
 // A table on a drive that can't jump to a place in a file: use the top three quarters of
 // the work buffer for records read ahead, see read_record(). The change slots fill it from
 // the bottom; write_record() gives this up when they get there.
@@ -2039,131 +2039,10 @@ namespace Idx {                     // for the parts in dbf_fcode
 #include "idxtools.h"
 }
 
-// Merge the index file, open as DBF_LFN_INDEX, with the sorted entries b[0..nb) into
-// DBF_LFN_WRITE: take the smaller of the two first ones, again and again. Entries of the
-// file whose record is in gone[0..ng), which must be sorted, are left out.
-//
-// ea is the entry at the front of the file's; ha tells whether there is one.
-static void merge_changes(const IndexEntry* b, word nb, const word* gone, word ng) {
-    IndexEntry ea;
-    const IndexEntry* end = b + nb;
-    bool ha;
-    do {
-        ha = serial_read(DBF_LFN_INDEX, (char*)&ea, sizeof(IndexEntry)) == sizeof(IndexEntry);
-        if (ha && ng) {
-            word lo = 0, hi = ng;
-            while (lo < hi) {
-                word mid = (lo + hi) >> 1;
-                if (gone[mid] < ea.rec_no) lo = mid + 1; else hi = mid;
-            }
-            if (lo < ng && gone[lo] == ea.rec_no) continue;
-        }
-        while (b != end && (!ha || Idx::entry_less(*b, ea)))
-            serial_write(DBF_LFN_WRITE, (const char*)b++, sizeof(IndexEntry));
-        if (ha) serial_write(DBF_LFN_WRITE, (const char*)&ea, sizeof(IndexEntry));
-    } while (ha);
-}
 
 
-// Paged, before the table is saved: note the records added, and those whose key changed
-// (with the new key, from RAM). save() then merges the notes into the file. This has to
-// happen before saving, while the old values are still in the table file. ERR_FULL if
-// there are too many to note: build_file() again instead.
-Error Index::prepare_save(Table& t) {
-    nd = 0;
-    if (!pg) return OK;
-    if (t.change_overflow) return ERR_FULL;
-    // The notes go behind the window. e: the first one, nd: how many there are, room: how many fit
-    IndexEntry* e = entries + DBF_INDEX_WINDOW;
-    word room = capacity - DBF_INDEX_WINDOW;
-    word off;
-    byte klen = key_span(t, off);
-    word total = t.record_count();
-    word r = t.next_change(0xFFFF);
-    for (;;) {
-        // First the changed records of those in the index, then all that were added.
-        if (r == 0xFFFF) r = base;                   // then the added ones
-        if (r >= total) break;
-        const char* src = t.record_source(r);
-        if (src) {
-            if (nd == room) return ERR_FULL;
-            make_key(src + off, klen, e[nd].key);
-            // Changing another field of a record leaves its place in the index as it is.
-            bool note = true;
-            if (r < base) {
-                char old[DBF_KEY_LEN];
-                original_key(r, old);
-                note = key_cmp(old, e[nd].key) != 0;
-            }
-            if (note) e[nd++].rec_no = r;
-        }
-        r = r < base ? t.next_change(r) : r + 1;
-    }
-    return OK;
-}
 
-// Paged: write a new index file from the old one and the notes. The old entries of
-// changed records are left out, their new ones are merged in.
-Error Index::merge(Table& t, const char* filename) {
-    IndexEntry* e = entries + DBF_INDEX_WINDOW;
-    // Two sorted lists are merged by always taking the smaller of the two front entries, which
-    // needs almost no memory: one entry of the file and the notes.
-    Idx::sort(e, nd);
-    // the changed records (whose old entries are left out), sorted, in the window
-    // (an insertion sort: simple, and good enough for the few hundred there can be)
-    word* gone = (word*)entries;
-    word ng = 0;
-    for (word i = 0; i < nd; i++) {
-        word r = e[i].rec_no;
-        if (r >= base) continue;
-        word j = ng++;
-        while (j && gone[j - 1] > r) { gone[j] = gone[j - 1]; j--; }
-        gone[j] = r;
-    }
-    win_n = 0;
 
-    t.park();
-    word total = n - ng + nd;
-    if (!Idx::idx_create_index(t, "DBFIX.TMP", fld, total)) return ERR_FILE;
-    Error result = ERR_FILE;
-    if (t.seek_on(file, sizeof(IndexHeader)) == OK) {
-        merge_changes(e, nd, gone, ng);
-        result = OK;
-    }
-    t.close_on(file);
-    if (!Idx::idx_close(t)) result = ERR_FILE;
-    if (result == OK) {
-        Idx::idx_cmd(t, "S0:", filename);
-        char* cmd = (char*)entries;                // (free again now)
-        strcpy(cmd, "R0:");
-        strcat(cmd, filename);
-        strcat(cmd, "=");
-        if (Idx::idx_cmd(t, cmd, "DBFIX.TMP")) result = ERR_FILE;
-    }
-    if (result == OK) {
-        n = total;
-        base = t.record_count();
-        nd = 0;
-    } else {
-        Idx::idx_cmd(t, "S0:", "DBFIX.TMP");
-    }
-    return result;
-}
-
-// Paged: only if prepare_save() noted something, or records were added.
-Error Index::save(Table& t, const char* filename) {
-    if (!t.is_open()) return ERR_NOT_OPEN;
-    if (pg) {
-        release();
-        tab = &t;
-        file.name = filename;
-        if (!nd && t.record_count() == base) return OK;   // nothing to change
-        Error e = merge(t, filename);
-        if (e != OK) Idx::idx_cmd(t, "S0:", filename);   // don't leave a wrong one
-        return e;
-    }
-    return write_ram(t, filename);
-}
 
 // Write an index that is in memory to its file.
 Error Index::write_ram(Table& t, const char* filename) {
@@ -2240,6 +2119,163 @@ Error Index::load(Table& t, const char* filename) {
     return result;
 }
 
+// ---- Everything for indexes that stay on the disk (Ketch: a part of its own) ----------
+
+#pragma code(dbf_bcode)
+#pragma data(dbf_bdata)
+namespace Huge {
+#include "idxtools.h"
+}
+
+// (Copies of next_change() and record_source(), which are in the part that saves)
+word Table::next_change2(word after) const {
+    // start: the lowest number that will do
+    word start = after == 0xFFFF ? 0 : after + 1;
+    if (in_cache) {
+        // The bitmap is in order already, so the first bit found is the answer.
+        word end = disk_count < DBF_CHANGE_BITS ? disk_count : DBF_CHANGE_BITS;
+        for (word r = start; r < end; r++)
+            if (changed[r >> 3] & (1 << (r & 7))) return r;
+        return 0xFFFF;
+    }
+    // The slots are in the order the changes were made, so all are looked at for the lowest one.
+    word best = 0xFFFF;
+    const char* p = work_buf;
+    for (word i = 0; i < slot_count; i++) {
+        word r = *(const word*)p;
+        if (r >= start && r < disk_count && r < best) best = r;
+        p += hdr.record_bytes + 2;
+    }
+    return best;
+}
+
+const char* Table::record_source2(word r) const {
+    if (in_cache) return work_buf + r * hdr.record_bytes;
+    int s = find_slot(r);
+    return s >= 0 ? slot_data((word)s) : nullptr;
+}
+
+// Merge the index file, open as DBF_LFN_INDEX, with the sorted entries b[0..nb) into
+// DBF_LFN_WRITE: take the smaller of the two first ones, again and again. Entries of the
+// file whose record is in gone[0..ng), which must be sorted, are left out.
+//
+// ea is the entry at the front of the file's; ha tells whether there is one.
+static void merge_changes(const IndexEntry* b, word nb, const word* gone, word ng) {
+    IndexEntry ea;
+    const IndexEntry* end = b + nb;
+    bool ha;
+    do {
+        ha = serial_read(DBF_LFN_INDEX, (char*)&ea, sizeof(IndexEntry)) == sizeof(IndexEntry);
+        if (ha && ng) {
+            word lo = 0, hi = ng;
+            while (lo < hi) {
+                word mid = (lo + hi) >> 1;
+                if (gone[mid] < ea.rec_no) lo = mid + 1; else hi = mid;
+            }
+            if (lo < ng && gone[lo] == ea.rec_no) continue;
+        }
+        while (b != end && (!ha || Huge::entry_less(*b, ea)))
+            serial_write(DBF_LFN_WRITE, (const char*)b++, sizeof(IndexEntry));
+        if (ha) serial_write(DBF_LFN_WRITE, (const char*)&ea, sizeof(IndexEntry));
+    } while (ha);
+}
+
+// Paged, before the table is saved: note the records added, and those whose key changed
+// (with the new key, from RAM). save() then merges the notes into the file. This has to
+// happen before saving, while the old values are still in the table file. ERR_FULL if
+// there are too many to note: build_file() again instead.
+Error Index::prepare_save(Table& t) {
+    nd = 0;
+    if (!pg) return OK;
+    if (t.change_overflow) return ERR_FULL;
+    // The notes go behind the window. e: the first one, nd: how many there are, room: how many fit
+    IndexEntry* e = entries + DBF_INDEX_WINDOW;
+    word room = capacity - DBF_INDEX_WINDOW;
+    word off;
+    byte klen = key_span(t, off);
+    word total = t.record_count();
+    word r = t.next_change2(0xFFFF);
+    for (;;) {
+        // First the changed records of those in the index, then all that were added.
+        if (r == 0xFFFF) r = base;                   // then the added ones
+        if (r >= total) break;
+        const char* src = t.record_source2(r);
+        if (src) {
+            if (nd == room) return ERR_FULL;
+            make_key(src + off, klen, e[nd].key);
+            // Changing another field of a record leaves its place in the index as it is.
+            bool note = true;
+            if (r < base) {
+                char old[DBF_KEY_LEN];
+                original_key(r, old);
+                note = key_cmp(old, e[nd].key) != 0;
+            }
+            if (note) e[nd++].rec_no = r;
+        }
+        r = r < base ? t.next_change2(r) : r + 1;
+    }
+    return OK;
+}
+
+// Paged: write a new index file from the old one and the notes. The old entries of
+// changed records are left out, their new ones are merged in.
+Error Index::merge(Table& t, const char* filename) {
+    IndexEntry* e = entries + DBF_INDEX_WINDOW;
+    // Two sorted lists are merged by always taking the smaller of the two front entries, which
+    // needs almost no memory: one entry of the file and the notes.
+    Huge::sort(e, nd);
+    // the changed records (whose old entries are left out), sorted, in the window
+    // (an insertion sort: simple, and good enough for the few hundred there can be)
+    word* gone = (word*)entries;
+    word ng = 0;
+    for (word i = 0; i < nd; i++) {
+        word r = e[i].rec_no;
+        if (r >= base) continue;
+        word j = ng++;
+        while (j && gone[j - 1] > r) { gone[j] = gone[j - 1]; j--; }
+        gone[j] = r;
+    }
+    win_n = 0;
+
+    t.park();
+    word total = n - ng + nd;
+    if (!Huge::idx_create_index(t, "DBFIX.TMP", fld, total)) return ERR_FILE;
+    Error result = ERR_FILE;
+    if (t.seek_on(file, sizeof(IndexHeader)) == OK) {
+        merge_changes(e, nd, gone, ng);
+        result = OK;
+    }
+    t.close_on(file);
+    if (!Huge::idx_close(t)) result = ERR_FILE;
+    if (result == OK) {
+        Huge::idx_cmd(t, "S0:", filename);
+        char* cmd = (char*)entries;                // (free again now)
+        strcpy(cmd, "R0:");
+        strcat(cmd, filename);
+        strcat(cmd, "=");
+        if (Huge::idx_cmd(t, cmd, "DBFIX.TMP")) result = ERR_FILE;
+    }
+    if (result == OK) {
+        n = total;
+        base = t.record_count();
+        nd = 0;
+    } else {
+        Huge::idx_cmd(t, "S0:", "DBFIX.TMP");
+    }
+    return result;
+}
+
+// Paged, after the table was saved: only if prepare_save() noted something, or records were added.
+Error Index::save_big(Table& t, const char* filename) {
+    release();
+    tab = &t;
+    file.name = filename;
+    if (!nd && t.record_count() == base) return OK;   // nothing to change
+    Error e = merge(t, filename);
+    if (e != OK) Huge::idx_cmd(t, "S0:", filename);   // don't leave a wrong one
+    return e;
+}
+
 // The names of the temporary files: DBFIXA0, DBFIXA1, ... DBFIXB0, ...
 static char run_nm[10] = "DBFIXA0";
 static const char* run_name(byte i) {
@@ -2303,7 +2339,7 @@ Error Index::build_big(Table& t, byte field_idx, const char* filename, char* tmp
     word off;
     byte klen = key_span(t, off);
     Error result = ERR_FILE;
-    Big::idx_cmd(t, "S0:", "DBFIX*");
+    Huge::idx_cmd(t, "S0:", "DBFIX*");
 
     // Pass 0: sorted runs of 'cap' records, each in a file (or, if they all fit,
     // straight into the index file)
@@ -2320,15 +2356,15 @@ Error Index::build_big(Table& t, byte field_idx, const char* filename, char* tmp
             k++;
             r++;
         }
-        Big::sort(buf, k);
+        Huge::sort(buf, k);
         bool last = (runs == 0 && r >= total);
-        bool ok = last ? Big::idx_create_index(t, filename, fld, k) : Big::idx_create(t, run_name(runs));
+        bool ok = last ? Huge::idx_create_index(t, filename, fld, k) : Huge::idx_create(t, run_name(runs));
         if (ok) {
             serial_write(DBF_LFN_WRITE, (const char*)buf, (int)(k * sizeof(IndexEntry)));
-            ok = Big::idx_close(t);
+            ok = Huge::idx_close(t);
         }
         if (!ok) {
-            if (last) Big::idx_cmd(t, "S0:", filename);
+            if (last) Huge::idx_cmd(t, "S0:", filename);
             goto failed;
         }
         if (last) goto done;
@@ -2365,7 +2401,7 @@ Error Index::build_big(Table& t, byte field_idx, const char* filename, char* tmp
             }
             // The result can need a channel that an input has now
             final = k == left;
-            if (k && !(final ? Big::idx_create_index(t, filename, fld, total) : Big::idx_create(t, run_name(runs)))) {
+            if (k && !(final ? Huge::idx_create_index(t, filename, fld, total) : Huge::idx_create(t, run_name(runs)))) {
                 close_runs(k);
                 most = k - 1;
                 k = 0;
@@ -2390,7 +2426,7 @@ Error Index::build_big(Table& t, byte field_idx, const char* filename, char* tmp
                 Run* low = nullptr;
                 for (byte i = 0; i < k; i++) {
                     Run* q = runs_in + i;
-                    if (q->at != q->end && (!low || Big::entry_less(*q->at, *low->at))) low = q;
+                    if (q->at != q->end && (!low || Huge::entry_less(*q->at, *low->at))) low = q;
                 }
                 if (low) out[on++] = *low->at++;
                 if (on == part || (!low && on)) {
@@ -2405,11 +2441,11 @@ Error Index::build_big(Table& t, byte field_idx, const char* filename, char* tmp
             }
             if (final && done != total) ok = false;       // (some are missing)
             close_runs(k);
-            if (!Big::idx_close(t) || !ok) {
-                if (final) Big::idx_cmd(t, "S0:", filename);
+            if (!Huge::idx_close(t) || !ok) {
+                if (final) Huge::idx_cmd(t, "S0:", filename);
                 goto failed;
             }
-            while (k--) Big::idx_cmd(t, "S0:", run_name(first++));
+            while (k--) Huge::idx_cmd(t, "S0:", run_name(first++));
             runs++;
             pass++;
         }
@@ -2419,13 +2455,14 @@ done:
     result = OK;
 // Good or bad, tidy up: no temporary files stay behind, and what was borrowed goes back.
 failed:
-    Big::idx_cmd(t, "S0:", "DBFIX*");
+    Huge::idx_cmd(t, "S0:", "DBFIX*");
     t.ahead_buf = ahead_at;
     t.ahead_max = ahead;
     t.ahead_n = 0;
     t.invalidate();
     return result;
 }
+
 
 
 #pragma code(code)

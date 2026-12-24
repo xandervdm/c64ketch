@@ -13,25 +13,26 @@ there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
 
 ## Plan
 
-Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK.
-Next: PICTURE (and RANGE), SET DELETED/EXACT/DATE, LOCATE; then more work areas. Memory is short: see below.
+Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK, small
+tables in memory; 4. PICTURE and RANGE. Next: SET DELETED/EXACT/DATE, LOCATE; then more work areas. Memory is short: see below.
 On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
 sector of its blocks once, and read them with U1.
 
 ## Memory
 
     $0400-$07FF  save_name ..., FAST_OPS, line[]
-    $0880-$797F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $7980-$929F  the slot: KETCH.OPEN or KETCH.SAVE     (tools/pack.py tells what is free)
-    $92A0-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$81FF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8200-$93FF  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
+    $9400-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
     $B800-$BEFF  cells, bind[]        $BF00-$CBFF  table object, variables, stack
     $CC00  colours   $D000-$DBFF  line table and names   $DC00  font   $E000  picture
 
-THE SLOT. `use_part()` loads a part if the other one is there. KETCH.OPEN is in the program file already.
+THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in the program file already.
 Code in the slot must never call commit(), use_part() or anything that can: it would be written over while it
-runs. `tools/checkcalls.py` (in build.sh) looks for that. To move the slot: the two regions, `region(main ...)`
+runs. `tools/checkcalls.py` (in build.sh) looks for that. To move the slot: the regions part1-3, `region(main ...)`
 and SLOT_START/SLOT_END in ketch.cpp. KETCH.SAVE is loaded at the first change, not at COMMIT, so that a missing file
-costs no work. In lib/dbf, `dbf_scode` is all that opens and indexes, `dbf_fcode` all that saves.
+costs no work. In lib/dbf, `dbf_scode` is all that opens and makes small indexes, `dbf_fcode` all that saves,
+`dbf_bcode` the indexes that stay on the disk (KETCH.BIG). Something that two parts need is there twice, or resident.
 
 The font, line table and names come behind the p-code in the file and are moved at the start; `font_there` stays set, because at a
 second RUN texts have been written over it. Only the section `bss` is cleared at the start: `cells` and `low` hold rubbish. (tests/c64 fills the memory with rubbish to find this.)

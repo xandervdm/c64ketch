@@ -2,6 +2,8 @@
 
 static const byte MAX_GETS = 24, MAX_PROMPTS = 16;
 static const byte GET_FG = BLACK, GET_BG = LIGHT_GREY;
+byte g_pic[MAX_GETS];                   // the cell with the PICTURE, or 0
+byte g_width[MAX_GETS];                 // characters shown: less than g_len with @S
 byte g_name[MAX_GETS], g_row[MAX_GETS], g_col[MAX_GETS], g_type[MAX_GETS], g_len[MAX_GETS], g_dec[MAX_GETS];
 word g_valid[MAX_GETS];                 // offset of the VALID expression, or 0
 byte get_n;
@@ -9,9 +11,6 @@ byte p_row[MAX_PROMPTS], p_col[MAX_PROMPTS], p_len[MAX_PROMPTS];
 char p_first[MAX_PROMPTS];
 byte prompts;
 byte last_key;
-#pragma bss(low)
-char line[82];                          // what is printed or edited
-#pragma bss(bss)
 
 // Keys as INKEY() and LASTKEY() give them in Clipper
 static byte clipper_key(byte k) {
@@ -93,81 +92,180 @@ static void push_value(byte s) {
     sp++;
 }
 
-// The value of a GET as text in line[], without blanks around it
-static void get_line(byte i) {
+// The value of a GET as text in line[], filled with blanks to its length. typing: as it is typed, so a
+// number without its picture and from the left
+static void get_line(byte i, bool typing) {
     push_value(g_name[i]);
     if (stopped) return;
-    byte x = --sp, n = 0;
-    line[0] = 0;
+    byte x = sp - 1, n = 0, len = g_len[i];
     if (vT[x] != g_type[i]) { error(ERR_TYPE); return; }
+    if (g_pic[i] && (vT[x] == 'C' || !typing)) {
+        copy_cell(sp, g_pic[i]);
+        sp++;
+        pic_whole = true;
+        transform(x, x + 1);
+        pic_whole = false;
+        sp--;
+        if (stopped) return;
+    }
     switch (vT[x]) {
     case 'C': {
         const char* s = text_of(x);
         n = vD[x];
-        if (n > g_len[i]) n = g_len[i];
-        while (n && s[n - 1] == ' ') n--;
+        if (n > len) n = len;
         for (byte k = 0; k < n; k++) line[k] = s[k];
-        line[n] = 0;
         break;
     }
     case 'N': {
         n = format(x, g_dec[i]);
-        for (byte k = 0; k <= n; k++) line[k] = num[k];
+        if (n > len) n = len;
+        byte at = typing ? 0 : len - n;                 // shown: to the right
+        for (byte k = 0; k < at; k++) line[k] = ' ';
+        for (byte k = 0; k < n; k++) line[at + k] = num[k];
+        n += at;
         break;
     }
     case 'D': {
         char ymd[9];
         ymd_text(x, ymd);
         Dbf::format_date(ymd, line);
-        if (line[0] == ' ') line[0] = 0;
+        n = line[0] == ' ' ? 0 : 10;
         break;
     }
     case 'L':
         line[0] = v0[x] ? 'Y' : 'N';
-        line[1] = 0;
+        n = 1;
         break;
     }
+    while (n < len) line[n++] = ' ';
+    line[len] = 0;
+    sp--;
 }
 
 static void draw_get(byte i) {
-    get_line(i);
-    if (stopped) return;
-    byte n = 0;
-    if (g_type[i] == 'N') {                             // to the right
-        while (line[n]) n++;
-        byte w = g_len[i];
-        if (n < w) {
-            line[w] = 0;
-            while (n) { line[--w] = line[--n]; }
-            while (w) line[--w] = ' ';
-        }
-    }
-    Console::print_field(g_col[i], g_row[i], line, g_len[i]);
+    get_line(i, false);
+    if (!stopped) Console::print_field(g_col[i], g_row[i], line, g_width[i]);
 }
 
-// @ ... GET: at the cursor
-static void add_get(byte s, word valid) {
+// @ ... GET: at the cursor. pic: there is a picture on the stack
+static void add_get(byte s, word valid, bool pic) {
     if (get_n == MAX_GETS) { error(ERR_GETS); return; }
+    byte i = get_n;
+    pic_scroll = pic_n = g_pic[i] = 0;
+    if (pic) {
+        sp--;
+        if (vtop == ptop) { error(ERR_CELLS); return; }
+        ptop--;                                         // it must stay until READ ends
+        copy_cell(ptop, sp);
+        g_pic[i] = ptop;
+    }
     push_value(s);
     if (stopped) return;
-    byte x = --sp, i = get_n, len = 1, dec = 0, t = vT[x];
+    if (pic) parse_picture(ptop);
+    byte x = --sp, len = 1, dec = 0, t = vT[x];
     byte f = field_of(s);
     if (t == 'C') len = vD[x];
     else if (t == 'D') len = 10;
     else if (t == 'N') { dec = show_of(x); len = width_of(dec); }
     else if (t != 'L') { error(ERR_TYPE); return; }
     if (t == 'N' && f != 255) { len = tab.fields[f].length; dec = tab.fields[f].decimals; }
+    if (pic_n && (t == 'C' || t == 'N')) {
+        len = pic_n;
+        dec = pic_decimals();
+    }
+    byte width = pic_scroll && pic_scroll < len ? pic_scroll : len;
     g_col[i] = Console::wherex();
     g_row[i] = Console::wherey();
-    if (!len || g_col[i] + len > 80) { error(ERR_PLACE); return; }
+    if (!len || len > 80 || g_col[i] + width > 80) { error(ERR_PLACE); return; }
     g_name[i] = s;
     g_type[i] = t;
     g_len[i] = len;
+    g_width[i] = width;
     g_dec[i] = dec;
     g_valid[i] = valid;
     get_n++;
-    Console::set_attr(g_col[i], g_row[i], len, GET_FG, GET_BG);
+    Console::set_attr(g_col[i], g_row[i], width, GET_FG, GET_BG);
     draw_get(i);
+}
+
+// No GETs any more: the cells of their pictures are free again
+static void end_gets() {
+    while (get_n) {
+        byte c = g_pic[--get_n];
+        if (!c) continue;
+        if (c == ptop) ptop++; else vT[c] = 'U';        // (a PUBLIC was made after it)
+    }
+}
+
+// ---- The line editor ------------------------------------------------------------------
+// It works on line[], as in Summer '87: typing overwrites, from the start of the field. The fixed
+// characters of a template are jumped over.
+
+static byte e_len;
+static bool e_template;
+static bool e_place(byte pos) { return !e_template || is_place(pic_t[pos]); }
+
+static void e_blank() {
+    for (byte k = 0; k < e_len; k++) if (e_place(k)) line[k] = ' ';
+}
+// The next place to the right (or left) of pos; pos itself if there is none
+static byte e_step(byte pos, bool right) {
+    byte p = pos;
+    for (;;) {
+        if (right) { if (++p >= e_len) return pos; } else { if (!p) return pos; p--; }
+        if (e_place(p)) return p;
+    }
+}
+
+static byte edit(byte i) {
+    byte t = g_type[i], width = g_width[i];
+    e_len = g_len[i];
+    e_template = t == 'C' && pic_n;
+    byte first = e_place(0) ? 0 : e_step(0, true), pos = first, off = 0;
+    // fresh: the first character typed replaces everything. past: the last place was just typed
+    bool fresh = t == 'N' || t == 'D' || (pic_flags & P_K), past = false;
+    for (;;) {
+        if (pos < off) off = pos;
+        if (pos >= off + width) off = pos - width + 1;
+        Console::print_field(g_col[i], g_row[i], line + off, width);
+        Console::invert_at(g_col[i] + (pos - off), g_row[i]);
+        byte k = Console::get_key();
+        if (k == KEY_ENTER || k == KEY_STOP || k == KEY_SHIFT_ENTER || k == KEY_UP || k == KEY_DOWN || (k >= KEY_F1 && k <= KEY_F8))
+            return k;
+        bool was_past = past;
+        past = false;
+        if (k == KEY_LEFT) pos = e_step(pos, false);
+        else if (k == KEY_RIGHT) pos = e_step(pos, true);
+        else if (k == KEY_HOME) pos = first;
+        else if (k == KEY_CLR) { e_blank(); pos = first; }
+        else if (k == KEY_BACKSPACE) {
+            byte p = was_past ? pos : e_step(pos, false);
+            if (p != pos || was_past) {
+                if (e_template) line[p] = ' ';
+                else {
+                    for (byte j = p; j + 1 < e_len; j++) line[j] = line[j + 1];
+                    line[e_len - 1] = ' ';
+                }
+                pos = p;
+            }
+        } else if (k == KEY_INSERT) {
+            if (!e_template) {
+                for (byte j = e_len - 1; j > pos; j--) line[j] = line[j - 1];
+                line[pos] = ' ';
+            }
+        } else if (k >= 0x20 && k != 0x7f && !(k >= 0x80 && k < 0x98) && !was_past) {
+            if (fresh) pos = first;
+            char c = accept(k, e_template ? pic_t[pos] : t == 'N' ? '#' : t == 'L' ? 'L' : 'X');
+            if (c) {
+                if (fresh) e_blank();
+                line[pos] = c;
+                byte p = e_step(pos, true);
+                past = p == pos;
+                pos = p;
+            }
+        } else past = was_past;
+        fresh = false;
+    }
 }
 
 // Put cell x into variable or field s
@@ -178,17 +276,26 @@ static void store_value(byte s, byte x) {
 
 // What was typed, in line[], becomes the value of the GET. False: not a good value
 static bool take_line(byte i) {
-    byte n = 0, x = sp;
-    while (line[n]) n++;
+    byte n = g_len[i], x = sp;
+    while (n && line[n - 1] == ' ') n--;
     switch (g_type[i]) {
     case 'C': {
-        byte len = g_len[i];
+        // As long as it was; what the template doesn't show stays as it is
+        push_value(g_name[i]);
+        if (stopped) return true;
+        byte len = vD[x], j = 0;
         char* to = new_text(len);
         if (stopped) return true;
-        for (byte k = 0; k < len; k++) to[k] = k < n ? line[k] : ' ';
-        vT[x] = 'C';
-        vD[x] = len;
+        if (g_pic[i]) parse_picture(g_pic[i]);          // (its text can have moved)
+        const char* old = text_of(x);
+        for (byte k = 0; k < len; k++) {
+            // with @R the fixed characters are only on the screen
+            if (pic_flags & P_R) while (j < pic_n && !is_place(pic_t[j])) j++;
+            if (j < g_len[i]) to[k] = line[j]; else to[k] = old[k];
+            j++;
+        }
         set_text(x, to);
+        sp--;
         break;
     }
     case 'N': {
@@ -224,21 +331,55 @@ static bool take_line(byte i) {
 
 void vm_call_at(word offset);
 
+// The user must see the message on line 0: wait for a key, and clear it
+static void answer() {
+    Console::get_key();
+    Console::clear_rect(40, 0, 40, 1);
+}
+
+// RANGE: is cell x in lo ... hi (the two cells after it)? .T. instead of one: no limit on that side
+static void range(byte x) {
+    bool good = true;
+    for (byte i = 0; i < 2; i++) {
+        byte limit = x + 1 + i;
+        if (vT[limit] == 'L') continue;
+        copy_cell(sp, x);
+        copy_cell(sp + 1, limit);
+        rx = sp; ry = sp + 1;
+        compare(i ? OP_LE : OP_GE);
+        if (stopped) return;
+        if (!v0[sp]) good = false;
+    }
+    if (!good) {
+        Console::gotoxy(40, 0);
+        print("Range:");
+        for (byte i = 1; i < 3; i++) {
+            if (i == 2) print(" to");
+            put(' ');
+            if (vT[x + i] == 'N') { byte n = format(x + i, show_of(x + i)); out_text(num, n); }
+            else if (vT[x + i] != 'L') show(x + i);
+        }
+        answer();
+    }
+    set_logical(x, good);
+}
+
 // READ. RETURN and down: next field; up: the one before; SHIFT RETURN: done; RUN/STOP: leave
 // without the change in this field. After the last field READ ends.
 static void read_gets() {
     byte i = 0;
     while (i < get_n && !stopped) {
-        get_line(i);
+        get_line(i, true);
         if (stopped) break;
-        byte k = Console::input(g_col[i], g_row[i], g_len[i], line, g_len[i],
-                                g_type[i] != 'C');      // (typing replaces a number or a date)
+        pic_flags = pic_n = 0;
+        if (g_pic[i]) parse_picture(g_pic[i]);
+        byte k = edit(i);
         last_key = clipper_key(k);
         if (k == KEY_STOP) { draw_get(i); break; }
         if (!take_line(i)) {
-            Console::print_at(60, 0, "Not a valid value");
-            Console::get_key();
-            Console::clear_rect(60, 0, 17, 1);
+            Console::gotoxy(60, 0);
+            print("Not a valid value");
+            answer();
             continue;
         }
         if (stopped) break;
@@ -255,7 +396,7 @@ static void read_gets() {
         if (k == KEY_SHIFT_ENTER) break;
         if (k == KEY_UP) { if (i) i--; } else i++;
     }
-    get_n = 0;
+    end_gets();
 }
 
 // @ ... PROMPT: at the cursor

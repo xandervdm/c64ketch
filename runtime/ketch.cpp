@@ -23,27 +23,33 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   3
+#define VERSION   4
 #define TEXT_END  0xb800        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x7980, , , {code, data})
-// THE SLOT. Two parts of the runtime take turns here: KETCH.OPEN opens tables and makes indexes,
-// KETCH.SAVE saves them. The first is in the program file already; else use_part() loads them.
+#pragma region(main, 0x0880, 0x8200, , , {code, data})
+// THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
+// indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
+// in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x7980
-#define SLOT_END   0x92a0
+#define SLOT_START 0x8200
+#define SLOT_END   0x9400
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x7980, 0x92a0, , 1, {p1stamp, p1code, p1data, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8200, 0x9400, , 1, {p1stamp, p1code, p1data, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x7980, 0x92a0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8200, 0x9400, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma overlay(ketchbig, 3)
+#pragma section(p3stamp, 0)
+#pragma section(p3code, 0)
+#pragma section(p3data, 0)
+#pragma region(part3, 0x8200, 0x9400, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -100,7 +106,7 @@ static const char* const messages[] = {
     "", "wrong type", "no such variable", "number too big", "division by zero", "text longer than 255",
     "out of memory", "too many variables", "too many calls inside each other", "wrong arguments", "bad p-code",
     "", "bad file name", "no table is open", "not on the screen", "too many GETs or PROMPTs", "no such field", "not a key for an index", "no index is open",
-    "KETCH.OPEN or KETCH.SAVE is not on this disk, or of another version"
+    "KETCH.OPEN, .SAVE or .BIG is not on this disk, or of another version"
 };
 
 // ---- Output ------------------------------------------------------------------------
@@ -708,7 +714,7 @@ void vm_call_at(word offset) {
     run_nested();
 }
 
-// ---- The two parts on disk ----------------------------------------------------------
+// ---- The parts on disk ----------------------------------------------------------
 
 #define STAMP __DATE__ " " __TIME__
 static const char stamp[] = STAMP;
@@ -716,9 +722,11 @@ static const char stamp[] = STAMP;
 __export const char stamp1[] = STAMP;
 #pragma data(p2stamp)
 __export const char stamp2[] = STAMP;
+#pragma data(p3stamp)
+__export const char stamp3[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -731,7 +739,7 @@ __noinline bool use_part(byte p) {
     byte border = vic.color_border;
     vic.color_border = LIGHT_BLUE;
     bool ok = false;
-    krnio_setnam(p == PART_OPEN ? "KETCH.OPEN" : "KETCH.SAVE");
+    krnio_setnam(p == PART_OPEN ? "KETCH.OPEN" : p == PART_SAVE ? "KETCH.SAVE" : "KETCH.BIG");
     if (krnio_open(LFN_PART, device, 0)) {
         word at;
         if (Dbf::serial_read(LFN_PART, (char*)&at, 2) == 2 && at == SLOT_START) {
@@ -760,7 +768,9 @@ void release_index() { index.release(); }
 
 enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
-       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND };
+       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE };
+static void transform(byte x, byte y);
+static void range(byte x);
 static byte inkey(bool waits, word jiffies);
 extern byte last_key;
 
@@ -991,6 +1001,8 @@ static void function(byte f, byte n) {
         break;
     }
     case F_ROW: set_int(x, Console::wherey()); break;
+    case F_TRANSFORM: transform(x, x + 1); break;
+    case F_RANGE: range(x); break;
     case F_FOUND: set_logical(x, is_found); break;
     case F_COL: set_int(x, Console::wherex()); break;
     case F_LASTKEY:
@@ -1033,6 +1045,10 @@ static void function(byte f, byte n) {
     sp = x + 1;
 }
 
+#pragma bss(low)
+char line[84];                          // what is printed or edited
+#pragma bss(bss)
+#include "pictures.h"
 #include "forms.h"
 
 
@@ -1048,7 +1064,7 @@ static void function(byte f, byte n) {
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[128 * 2];                 // (more than there are)
+byte FAST_OPS[80 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -1622,8 +1638,8 @@ void run() {
         case 46: {                                      // GET
             byte s = *ip++;
             word valid = *(const word*)ip;
-            ip += 2;
-            add_get(s, valid);
+            ip += 3;
+            add_get(s, valid, ip[-1] != 0);
             break;
         }
         case 47: read_gets(); break;
@@ -1638,7 +1654,7 @@ void run() {
                 Console::fill_attr(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, WHITE, BLUE);
             }
             break;
-        case 50: Console::clear(WHITE, BLUE); get_n = 0; prompts = 0; break;
+        case 50: Console::clear(WHITE, BLUE); end_gets(); prompts = 0; break;
         case 51: sp--; add_prompt(sp); break;
         case 52: menu(*ip++); break;
         case 53: inkey(true, 0); break;                 // WAIT
@@ -1725,7 +1741,7 @@ int main() {
         Console::load_font(end);
         font_there = 1;
     }
-    for (byte i = 0; i < 128; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 80; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     __asm volatile {
         ldx #89
     w1: lda FAST_CODE, x

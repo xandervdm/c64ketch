@@ -13,7 +13,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys
 
-VERSION = 3
+VERSION = 4
 TEXT_END = 0xb800       # as in runtime/ketch.cpp
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,6 +25,7 @@ FUNCTIONS = {
     'EOF': (0, 0), 'BOF': (0, 0), 'RECNO': (0, 0), 'LASTREC': (0, 0), 'DELETED': (0, 0), 'INKEY': (0, 1),
     'LASTKEY': (0, 0), 'DTOC': (1, 1), 'CTOD': (1, 1), 'DTOS': (1, 1), 'EMPTY': (1, 1), 'ROW': (0, 0),
     'COL': (0, 0), 'FOUND': (0, 0),
+    'TRANSFORM': (2, 2), '(RANGE)': (3, 3),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
@@ -685,30 +686,74 @@ class Compiler:
         said = self.words('SAY')
         if said:
             self.expr()
-            self.no_picture()
+            if self.words('PICTURE'):
+                self.expr()
+                self.emit('FUNC', FUNCTION_NO['TRANSFORM'], 2)
             self.emit('PRINT')
         if self.words('GET'):
             if said:
                 self.emit('SPC')
-            name = self.name_no(self.take_name())
-            self.no_picture()
-            if self.words('VALID'):
-                # The condition stands here, but only READ calculates it: jump over it
-                over = self.emit_jump('JMP')
-                start = len(self.code)
-                self.expr()
-                self.emit('RET')
-                self.patch(over)
-                self.emit('GET', name, *start.to_bytes(2, 'little'))
-            else:
-                self.emit('GET', name, 0, 0)
+            self.get(self.name_no(self.take_name()))
         elif not said:
             raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
 
-    def no_picture(self):
-        for w in ('PICTURE', 'RANGE'):
-            if self.word(w):
-                raise Error(w + ' is not there yet')
+    def get(self, name):
+        """What follows GET name. RANGE and VALID stand here in the p-code, but only READ calculates
+        them, so there is a jump over them. The picture must be the last thing on the stack."""
+        picture = valid = rng = None
+        while self.peek()[0] != 'end':
+            if self.words('PICTURE'):
+                picture = self.i
+                self.skip_expr()
+            elif self.words('RANGE'):
+                rng = self.i
+                if not self.is_op(','):
+                    self.skip_expr()
+                self.expect(',')
+                if self.peek()[0] != 'end' and not self.word('VALID') and not self.word('PICTURE'):
+                    self.skip_expr()
+            elif self.words('VALID'):
+                valid = self.i
+                self.skip_expr()
+            else:
+                return self.end_of_line()
+        start = 0
+        if rng is not None or valid is not None:
+            over = self.emit_jump('JMP')
+            start = len(self.code)
+            if rng is not None:
+                self.i = rng
+                self.emit('VAR', name)
+                for last in (False, True):
+                    if self.is_op(',') or self.peek()[0] == 'end' or self.word('VALID') or self.word('PICTURE'):
+                        self.emit('TRUE')               # no limit
+                    else:
+                        self.expr()
+                    if not last:
+                        self.expect(',')
+                self.emit('FUNC', FUNCTION_NO['(RANGE)'], 3)
+            if valid is not None:
+                if rng is not None:
+                    both = self.emit_jump('AND')
+                self.i = valid
+                self.expr()
+                if rng is not None:
+                    self.patch(both)
+            self.emit('RET')
+            self.patch(over)
+        if picture is not None:
+            self.i = picture
+            self.expr()
+        self.i = len(self.toks)
+        self.emit('GET', name, *start.to_bytes(2, 'little'), picture is not None)
+
+    def skip_expr(self):
+        """Go over an expression, to come back to it"""
+        keep = len(self.code)
+        names, procs = dict(self.names), dict(self.procs)
+        self.expr()
+        del self.code[keep:]
+        self.names, self.procs = names, procs
 
     def do_read(self):
         self.emit('READ')
@@ -873,7 +918,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 3, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SOFTSEEK': 1}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SOFTSEEK': 1}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
             if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST'):

@@ -39,7 +39,6 @@ static const word IDX_RAM = 200, IDX_SPARE = 24, IDX_NOTES = 64;
 Dbf::Index index(nullptr, 0);
 char idx_name[17];
 bool idx_open, idx_on;          // there is one; it gives the order (SET ORDER)
-bool idx_merge;                 // the changes of a big index are noted
 bool ipos_ok, key_changed, is_found, soft_seek;
 word ipos;
 
@@ -445,48 +444,39 @@ static bool index_memory() {
     return true;
 }
 
-static bool go_on(byte pass, word done, word total) { return false; }
-
-// Make the index over field f. The free memory of the texts is lent for sorting.
-static void build_index(byte f) {
-    Dbf::Error e;
-    if (index.paged()) {
-        collect();
-        // (also the memory of the index, and of a table that is on the disk: nothing is changed now)
-        word room = (tab.cached() ? text_end : (char*)TEXT_END) - text_top;
-        e = index.build_big(tab, f, idx_name, text_top, room, go_on);
-    } else {
-        scratch(idx_name);
-        e = index.build_file(tab, f, idx_name);
-    }
-    if (e != Dbf::OK) disk_error();
+// Make the index over field f, in memory. (A big one: resident build_index())
+static bool build_small(byte f) {
+    if (index.paged()) return false;
+    scratch(idx_name);
+    if (index.build_file(tab, f, idx_name) != Dbf::OK) disk_error();
+    return true;
 }
 
 // INDEX ON field s TO the name in cell x. how: 0 the field alone, 1 UPPER(), 2 DTOS()
-static void index_on(byte s, byte how, byte x) {
+static byte index_on(byte s, byte how, byte x) {
     byte f = field_of(s);
-    if (f == 255) { error(ERR_NOFIELD); return; }
+    if (f == 255) { error(ERR_NOFIELD); return 255; }
     char t = tab.fields[f].type;
     // The keys of the library are in capitals, so for a text it must be UPPER(). Numbers: 10 places
     if (how != (t == 'C' ? 1 : t == 'D' && how == 2 ? 2 : 0) || t == 'L' || t == 'M' || (t == 'N' && tab.fields[f].length > 10)) {
         error(ERR_INDEX_KEY);
-        return;
+        return 255;
     }
-    if (!file_name(x, ".64X", idx_name) || !index_memory()) return;
-    build_index(f);
-    if (stopped) return;
-    idx_open = idx_on = true;
+    if (!file_name(x, ".64X", idx_name) || !index_memory() || build_small(f)) return 255;
+    return f;
 }
 
-// SET INDEX TO, USE ... INDEX: the name is in cell x
-static void open_index(byte x) {
-    if (!file_name(x, ".64X", idx_name) || !index_memory()) return;
+// SET INDEX TO, USE ... INDEX: the name is in cell x. Returns the same as index_on()
+static byte open_index(byte x) {
+    if (!file_name(x, ".64X", idx_name) || !index_memory()) return 255;
     Dbf::Error e = index.load(tab, idx_name);
-    if (e == Dbf::ERR_STALE) build_index(index.field());        // of an older state of the table
-    else if (e == Dbf::ERR_FORMAT) error(ERR_INDEX_KEY);
+    if (e == Dbf::ERR_STALE) {                  // of an older state of the table: make it again
+        byte f = index.field();
+        return build_small(f) ? 255 : f;
+    }
+    if (e == Dbf::ERR_FORMAT) error(ERR_INDEX_KEY);
     else if (e != Dbf::OK) disk_error();
-    if (stopped) return;
-    idx_open = idx_on = true;
+    return 255;
 }
 
 
@@ -494,27 +484,40 @@ static void open_index(byte x) {
 #pragma code(p2code)
 #pragma data(p2data)
 
-enum { SAVED, SAVE_REOPEN, SAVE_REBUILD };
+// An index in memory is written after the table
+static void save_small() {
+    if (index.write_ram(tab, idx_name) != Dbf::OK) disk_error();
+}
 
-// The index after the table: true if it must be made again
-static bool save_index() {
-    if (index.paged() && !idx_merge) return true;           // too many changes to note
-    if (index.save(tab, idx_name) != Dbf::OK) disk_error();
+// True: a new file was written, which must be opened again
+static bool save_table() {
+    // An old index would look good after the table has changed: away with it, until it is right
+    if (idx_open && !index.paged()) scratch(idx_name);
+    Dbf::Error e = tab.save();
+    if (e == Dbf::ERR_REOPEN) return true;
+    if (e != Dbf::OK) disk_error(); else if (idx_open && !index.paged()) save_small();
     return false;
 }
 
-static byte save_table() {
-    idx_merge = false;
-    if (idx_open) {
-        index.release();
-        if (index.paged()) idx_merge = index.prepare_save(tab) == Dbf::OK;
-        // An old index would look good after the table has changed: away with it, until it is right
-        else scratch(idx_name);
-    }
-    Dbf::Error e = tab.save();
-    if (e == Dbf::ERR_REOPEN) return SAVE_REOPEN;
-    if (e != Dbf::OK) { disk_error(); return SAVED; }
-    return idx_open && save_index() ? SAVE_REBUILD : SAVED;
+// ---- KETCH.BIG: indexes that stay on the disk ---------------------------------------------------
+#pragma code(p3code)
+#pragma data(p3data)
+
+static bool go_on(byte pass, word done, word total) { return false; }
+
+// Make one over field f. The free memory of the texts is lent for sorting, and that of the index and
+// of a table that is on the disk: nothing is changed now.
+static void build_big(byte f) {
+    collect();
+    word room = (tab.cached() ? text_end : (char*)TEXT_END) - text_top;
+    if (index.build_big(tab, f, idx_name, text_top, room, go_on) != Dbf::OK) disk_error();
+}
+
+// Before the table is saved: note what changes. False: too much
+static bool note_changes() { return index.prepare_save(tab) == Dbf::OK; }
+
+static void save_big() {
+    if (index.save_big(tab, idx_name) != Dbf::OK) disk_error();
 }
 
 #pragma code(code)
@@ -522,28 +525,37 @@ static byte save_table() {
 
 // ---- Always in memory: loads the part that is needed, and calls it ------------------------------
 
+// Make the index again
+static void build_index(byte f) {
+    if (index.paged()) { if (use_part(PART_BIG)) build_big(f); }
+    else if (use_part(PART_OPEN)) build_small(f);
+}
+
 // COMMIT: everything to the disk, the index too
 static void commit() {
     keep_record();
     if (stopped || !tab.modified()) return;
     word n = rec;
+    bool big = idx_open && index.paged(), noted = false;
+    index.release();
+    if (big) {
+        if (!use_part(PART_BIG)) return;
+        noted = note_changes();
+    }
     if (!use_part(PART_SAVE)) return;
-    byte r = save_table();
-    if (r == SAVE_REOPEN) {
+    if (save_table()) {
         // The drive can't change a file in place, so there is a new one
         char name[17];
         byte i = 0;
         do { name[i] = tab.name()[i]; } while (name[i++]);
         if (!use_part(PART_OPEN)) return;
         open_table(name);
-        if (stopped) return;
-        r = SAVED;
-        if (idx_open) {
-            if (!use_part(PART_SAVE)) return;
-            if (save_index()) r = SAVE_REBUILD;
-        }
+        if (idx_open && !big && !stopped && use_part(PART_SAVE)) save_small();
     }
-    if (r == SAVE_REBUILD && !stopped && use_part(PART_OPEN)) build_index(index.field());
+    if (big && !stopped) {
+        if (!noted) build_index(index.field());         // too many changes to note
+        else if (use_part(PART_BIG)) save_big();
+    }
     if (stopped) return;
     rec_dirty = false;
     key_changed = false;
@@ -561,7 +573,6 @@ static void grow_index() {
     idx_open = true;
     idx_on = on;
 }
-
 
 // The texts are out of memory: can the table do with less? (From new_text(), at any moment.)
 bool give_back() {
@@ -585,15 +596,17 @@ static void do_index(byte s, byte how, byte x) {
     if (!need_table()) return;
     close_index();
     if (stopped || !use_part(PART_OPEN)) return;
-    if (how == 255) open_index(x); else index_on(s, how, x);
-    if (!stopped) go_end(false);
+    byte f = how == 255 ? open_index(x) : index_on(s, how, x);
+    if (f != 255) build_index(f);
+    if (stopped) return;
+    idx_open = idx_on = true;
+    go_end(false);
 }
 
 static void reindex() {
     if (!idx_open) { error(ERR_NO_INDEX); return; }
     commit();
-    if (stopped || !use_part(PART_OPEN)) return;
-    build_index(index.field());
+    if (!stopped) build_index(index.field());
     if (!stopped) go_end(false);
 }
 

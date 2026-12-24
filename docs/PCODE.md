@@ -81,7 +81,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
 | 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
 | 45 | AT | pop column and row: the cursor goes there |
-| 46 | GET s, w | a field to type in, at the cursor; w: where its VALID begins (it ends with RET), or 0 |
+| 46 | GET s, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b = 1: pop its PICTURE |
 | 47 | READ | |
 | 48 | BOX b | pop two corners; b = 1: double lines |
 | 49 | CLEARBOX | pop two corners |

@@ -7,7 +7,8 @@ Anything not listed here doesn't work yet. The compiler says so, with the line.
 `EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
 
-**Screen (80 columns):** `CLEAR`, `@ r, c SAY`, `@ r, c [SAY ...] GET name [VALID condition]`, `READ`,
+**Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
+`@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
 `@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT`.
 
 **Tables (one at a time):** `USE name`, `USE (expression)`, `USE`, `CLOSE`, `GO n`, `GO TOP`, `GO BOTTOM`,
@@ -21,7 +22,8 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
 **Functions:** `ABS ASC AT BOF CHR COL CTOD DELETED DTOC DTOS EMPTY EOF FOUND IF IIF INKEY INT LASTKEY LASTREC LEN
-LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRIM UPPER VAL`.
+LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRANSFORM TRIM
+UPPER VAL`.
 
 ## Like Summer '87
 
@@ -40,9 +42,39 @@ LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR T
   after it. In the order of an index the drive must jump back and forth.
 - An index must be open while its field changes. If it wasn't, make it again with `INDEX ON`.
 
+## PICTURE
+
+`"@functions template"`; either alone too. For example `"@!"`, `"999,999.99"`, `"@R (999) 999-9999"`.
+
+| Functions | |
+|---|---|
+| `!` | capitals |
+| `A` | only letters |
+| `K` | the first character typed replaces the whole field |
+| `R` | the fixed characters of the template are only on the screen, not in the value |
+| `S20` | show 20 characters, and scroll |
+| `Z` `B` `(` `X` | numbers: 0 as blanks; to the left; negative in ( ); DB after a negative one |
+
+| Template | |
+|---|---|
+| `X` `A` `N` `9` `#` | anything; a letter; letter or digit; digit; digit, blank or sign |
+| `!` | a capital |
+| `L` `Y` | logical: T F Y N; Y N |
+| `9` `#` `,` `.` | places of a number |
+| `$` `*` | places of a number, shown instead of leading blanks |
+| others | stand for themselves |
+
+A template has at most 80 characters. While a number is typed it stands without its commas; they come back
+when you leave the field. Not there: `@C @D @E @)` (dates are always DD/MM/YYYY), and `SET CONFIRM OFF`: a full
+field waits for RETURN.
+
+`RANGE` works for numbers and dates; one side can be left out: `RANGE 18,`.
+
 ## Keys
 
 RETURN and cursor down go to the next field, cursor up to the one before, SHIFT + RETURN ends `READ`.
+In a field, typing overwrites from the start, as in Clipper; in a number or a date the first key replaces it all.
+INST/DEL takes out the character to the left, SHIFT + INST/DEL makes room, SHIFT + CLR/HOME clears the field.
 RUN/STOP is Esc: it leaves `READ` without the change in that field, and a menu with 0. `LASTKEY()` and `INKEY()`
 give Clipper's numbers (RUN/STOP 27, RETURN 13).
 
@@ -59,11 +91,10 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 `SEEK` in a big table takes minutes:
   that drive can only read a file from its beginning.
-- **KETCH.OPEN and KETCH.SAVE** must be on the disk the program came from. Parts of the runtime are loaded
-  from there: KETCH.SAVE at the first change to a table. The border is light blue meanwhile.
+- **KETCH.OPEN, KETCH.SAVE and KETCH.BIG** must be on the disk the program came from. Parts of the runtime are
+  loaded from there: KETCH.SAVE at the first change to a table, KETCH.BIG for indexes that stay on the disk. The border is light blue meanwhile.
 - **Dates** are DD/MM/YYYY. They can be compared, but there is no `date + 1` yet.
-- **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly. Typing
-  replaces a number or date, but goes behind a text.
+- **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly.
 - **Tables:** at most 32 fields and 512 bytes a record; numbers up to 9 or 10 digits; memo fields can't be read.
 
 - **Numbers are exact decimals**, not floating point: 0.1 + 0.2 is 0.3. At most 6 decimals; without
@@ -73,4 +104,5 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   `1 / 3 * 3` is 0.999999, shown as 1.00, but `1 / 3 * 3 = 1` is .F.
 - **Texts** have at most 255 characters.
 - **Limits:** 207 variables at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
+- `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `-` between texts, `**` and `&` macros don't exist.

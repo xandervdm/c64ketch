@@ -66,7 +66,7 @@ def run_pcode(name, pcode, *options, keys=' ', disk=None, more=()):
     if disk:
         image = f + '.in.d64'
         d = os.path.dirname(runtime)
-        parts = [('ketch.' + p, open(os.path.join(d, 'ketch%s.prg' % p), 'rb').read()) for p in ('open', 'save')]
+        parts = [('ketch.' + p, open(os.path.join(d, 'ketch%s.prg' % p), 'rb').read()) for p in ('open', 'save', 'big')]
         open(image, 'wb').write(disks.image(list(disk) + parts))
     r = subprocess.run([C64, f + '.prg', image, keys, f, *more], capture_output=True)
     text, _, end = r.stdout.rpartition(b'\nEND ')

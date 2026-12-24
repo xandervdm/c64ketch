@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""checkcalls.py - who calls code in the slot (KETCH.OPEN, KETCH.SAVE)? From build/ketch-rt.asm.
+"""checkcalls.py - who calls code in the slot (KETCH.OPEN, KETCH.SAVE, KETCH.BIG)? From build/ketch-rt.asm.
 
 Only the functions in ALLOWED may: they call use_part() first (new_text() has give_back() in it). And code in the slot must never call
 something that loads the other part over it. Both would crash, but only while the program runs."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'new_text', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'run'}
-LOADERS = {'use_part', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
+ALLOWED = {'new_text', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'run'}
+LOADERS = {'use_part', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
 src = open(os.path.join(ROOT, 'runtime/ketch.cpp')).read()
 start, end = (int(re.search(r'#define SLOT_%s\s+(0x\w+)' % x, src)[1], 16) for x in ('START', 'END'))
@@ -21,8 +21,8 @@ for l in open(os.path.join(ROOT, 'build/ketch-rt.asm'), errors='replace'):
     at, to, what = int(m[1], 16), int(m[2], 16), m[3].split('(')[0]
     inside = lambda a: start <= a < end
     n += 1
-    # ($outline: a piece that several of the allowed ones share; only build_index() is called that way)
-    if name.startswith('$outline') and what == 'build_index':
+    # ($outline: a piece that several of the allowed ones share; only build_small() is called that way)
+    if name.startswith('$outline') and what == 'build_small':
         continue
     if inside(to) and not inside(at) and name.split('@')[0] not in ALLOWED:
         bad += 1

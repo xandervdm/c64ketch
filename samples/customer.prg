@@ -43,7 +43,7 @@ CLEAR
 @ 2, 14 SAY " NEW CUSTOMER "
 @ 4, 14 SAY "Last name" GET name VALID Known(name)
 @ 6, 14 SAY "City     " GET town
-@ 8, 14 SAY "Balance  " GET owes VALID owes >= 0
+@ 8, 14 SAY "Balance  " GET owes PICTURE "999,999.99" RANGE 0,
 @ 10, 14 SAY "Since    " GET date
 READ
 IF LASTKEY() <> 27
@@ -87,7 +87,7 @@ ENDIF
 @ 6, 14 SAY "Company  " GET company
 @ 7, 14 SAY "City     " GET city
 @ 8, 14 SAY "Phone    " GET phone
-@ 9, 14 SAY "Balance  " GET balance
+@ 9, 14 SAY "Balance  " GET balance PICTURE "999,999.99"
 @ 11, 14 SAY "RETURN goes through the fields, RUN/STOP leaves."
 READ
 COMMIT
@@ -124,7 +124,7 @@ DO WHILE .NOT. EOF()
 ENDDO
 SET ORDER TO 1                    && by name again
 @ 5, 20 SAY "Customers  " + STR(count, 12)
-@ 6, 20 SAY "Total      " + STR(sum, 12, 2)
+@ 6, 20 SAY "Total      " + TRANSFORM(sum, "9,999,999.99")
 @ 8, 20 SAY "It took    " + STR(SECONDS() - start, 12, 2) + " seconds"
 @ 11, 20 SAY ""
 WAIT

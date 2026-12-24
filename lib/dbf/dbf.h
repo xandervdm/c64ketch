@@ -134,6 +134,8 @@
 // check_field) are in dbf_scode/dbf_sdata, so they can go elsewhere again.
 #pragma section(dbf_scode, 0)
 #pragma section(dbf_sdata, 0)
+#pragma section(dbf_bcode, 0)
+#pragma section(dbf_bdata, 0)
 
 // Changed records of a table held in RAM are remembered in a bitmap so that
 // save() can write just those in place; beyond this many records it rewrites
@@ -366,6 +368,8 @@ public:
     // where a record's current contents are; whether changes went untracked.
     word  next_change(word after) const;
     const char* record_source(word r) const;
+    word  next_change2(word after) const;           // (Ketch: the same, in another part)
+    const char* record_source2(word r) const;
     bool          change_overflow;
     // Set when the drive gave less than was asked for: what is missing is
     // blank and must not be written back. Reset it before a longer job; the
@@ -469,7 +473,9 @@ public:
     Error prepare_save(Table& t);
     // In RAM: write the index. Paged: after the table was saved, merge what
     // prepare_save() noted into the file.
-    Error save(Table& t, const char* filename);
+    // (Ketch: in RAM only write_ram(), paged only save_big(): they are in different parts)
+    Error save_big(Table& t, const char* filename);
+    Error write_ram(Table& t, const char* filename);
     // Load a saved index; ERR_STALE if it does not belong to the table's
     // current state. Paged: only the file's header is read.
     Error load(Table& t, const char* filename);
@@ -512,7 +518,6 @@ private:
 
     bool  in_ram(word p) const;
     void  begin(Table& t, byte f, const char* filename);
-    Error write_ram(Table& t, const char* filename);
     byte  key_span(Table& t, word& off) const;
     void  make_key(const char* src, byte klen, char* key) const;
     void  original_key(word rec, char* key);
