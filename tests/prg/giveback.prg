@@ -27,12 +27,10 @@ q1 = a + "1"
 q2 = a + "2"
 q3 = a + "3"
 q4 = a + "4"
-q5 = a + "5"
-q6 = a + "6"
 ? RECNO() = first, TRIM(city), TRIM(lastname)
 SKIP
 ? TRIM(lastname)
-? RIGHT1(p1) + RIGHT1(p5) + RIGHT1(p9) + RIGHT1(q6), LEN(b + "x"), LEN(c)
+? RIGHT1(p1) + RIGHT1(p5) + RIGHT1(p9) + RIGHT1(q4), LEN(b + "x"), LEN(c)
 REPLACE city WITH "second"
 SEEK "SMITH"
 ? TRIM(lastname), RECNO()

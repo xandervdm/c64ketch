@@ -2,7 +2,8 @@
 
 Anything not listed here doesn't work yet. The compiler says so, with the line.
 
-**Statements:** `? ??`, `x = value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `PARAMETERS`,
+**Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
+`STATIC` (all four also with `:= value`), `PARAMETERS`,
 `IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
 `EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
@@ -30,6 +31,19 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRANSFORM TRIM
 UPPER VAL`.
 
+## LOCAL and STATIC, from Clipper 5
+
+- A `LOCAL` variable can only be seen in its own procedure; those it calls can't change it by accident. Each call has new
+  ones. A `STATIC` one is as private, but keeps its value until the program ends; the value behind `:=` is
+  only given the first time.
+- `FUNCTION Total(a, b)` and `PROCEDURE Show(text)` make their parameters LOCAL. `PARAMETERS a, b` makes them
+  PRIVATE, as in Summer '87. Both work, but not together in one procedure.
+- Declare them before their first use. They come before a field with the same name.
+- They can be used in GET, VALID, MENU TO and in every condition except SET FILTER, which works on after the
+  procedure has ended. When a procedure ends, its GETs with LOCALs and its LOCATE with LOCALs end too.
+- When nothing stands before the first procedure, the program begins with `PROCEDURE Main`.
+- `ketch.py -w` tells which procedures change a variable that they haven't declared: often a forgotten LOCAL.
+
 ## Like Summer '87
 
 - `=` follows SET EXACT, which is OFF at the start: `"Smith" = "Sm"` is .T., `"Sm" = "Smith"` is .F. Upper and lower case differ.
@@ -40,6 +54,7 @@ UPPER VAL`.
 - A field of the open table comes before a variable with the same name, but `name = value` always
   changes the variable. `REPLACE` changes the field.
 - `VALID` can call a function of the program. .F. keeps the cursor in the field.
+  That function can't have a form (GET and READ) of its own yet.
 
 - `SEEK "SM"` finds the first that begins with SM; `SEEK "sm"` finds nothing in an index on `UPPER()`. When
   nothing is found the table is at EOF, or with SOFTSEEK at the next one.

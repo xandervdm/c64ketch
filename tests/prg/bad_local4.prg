@@ -1,0 +1,3 @@
+* ERROR: N is LOCAL or STATIC already
+STATIC n
+PRIVATE n

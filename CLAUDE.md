@@ -8,23 +8,25 @@ there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
 
 - Compiler on the PC/Mac in Python, one pass, no syntax tree: one for the C64 itself may come later.
 - Exact decimals, no floating point. Business programs first, games later. Stock C64; REU as an extra.
-- Copy Summer '87, not Clipper 5. Check commands in its documentation, not from memory
+- Copy Summer '87, not Clipper 5. Only LOCAL, STATIC, := and parameters behind the name come from there: extras,
+  the old ways stay as they were. Check commands in its documentation, not from memory
   (https://www.itlnet.net/programming/program/Reference/cs87/menu.html).
 
 ## Plan
 
 Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK, small
 tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
-WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK. Next: more work areas. Date arithmetic is missing too. Memory is short: see below.
+WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC. Next: load procedures from the disk
+when they are called; then more work areas. Date arithmetic is missing too. Memory is short: see below.
 On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
 sector of its blocks once, and read them with U1.
 
 ## Memory
 
     $0400-$07FF  save_name ..., FAST_OPS, line[]
-    $0880-$853F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $8540-$973F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
-    $9740-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$877F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8780-$997F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
+    $9980-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
     $B800-$BEFF  cells, bind[]        $BF00-$CBFF  table object, variables, stack
     $CC00  colours   $D000-$DBFF  line table and names   $DC00  font   $E000  picture
 
@@ -60,6 +62,9 @@ A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed
 - `lib/` is a copy. Changed for Ketch: DBF_MAX_RECORD 512; `fresh` in `Console::input()`; the sections of dbf.cpp,
   ERR_REOPEN from save(), and lower_bound(), which loads the windows while going forward.
 - `run()` must be able to call itself (`vm_call()`): no variables of its own that must survive.
+- LOCALs of a procedure that has ended are gone: what the runtime keeps for later (GETs, LOCATE) is dropped by
+  leave(), see `get_depth` and `locate_depth`.
+- A table can only give its memory back when it has no unsaved changes: commit() before index_memory().
 - Machine code (`op_...`) changes nothing before it is sure it can finish, else `jmp op_slow`.
 
 ## Oscar64 pitfalls found here (commit 4a19987; more in c64base/CLAUDE.md)

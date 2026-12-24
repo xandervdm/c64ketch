@@ -25,33 +25,33 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   5
+#define VERSION   6
 #define TEXT_END  0xb800        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8540, , , {code, data})
+#pragma region(main, 0x0880, 0x8780, , , {code, data})
 // THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
 // indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
 // in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8540
-#define SLOT_END   0x9740
+#define SLOT_START 0x8780
+#define SLOT_END   0x9980
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8540, 0x9740, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8780, 0x9980, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8540, 0x9740, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8780, 0x9980, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8540, 0x9740, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8780, 0x9980, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -92,6 +92,8 @@ byte save_name[256], save_cell[256];
 static const byte MAX_CALLS = 32;
 byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS], f_vtop[MAX_CALLS], f_args[MAX_CALLS];
 byte f_nargs[MAX_CALLS], f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
+byte f_base[MAX_CALLS];                 // fbase of the caller
+byte fbase;                             // the first cell of the LOCALs of the running procedure
 byte calls;
 
 // Texts, one after another: a length, a byte for collect(), the characters
@@ -656,6 +658,7 @@ static void enter(word offset, byte args, byte kind) {
     f_args[c] = sp - args;
     f_kind[c] = kind;
     f_nargs[c] = args;
+    f_base[c] = fbase;                  // (an expression such as VALID uses those of its procedure)
     ip = base + offset;
 }
 
@@ -681,6 +684,9 @@ static void parameters() {
 }
 
 // The end of a procedure. has: its result is on top of the stack. True: run() must return too
+extern word locate_at;
+extern byte locate_depth, get_depth;
+static void end_gets();
 static bool leave(bool has) {
     byte c = --calls;
     byte a = f_args[c];
@@ -693,11 +699,36 @@ static bool leave(bool has) {
         *bind_of(save_name[saves]) = save_cell[saves];
     }
     vtop = f_vtop[c];
+    fbase = f_base[c];
+    if (get_depth > c) end_gets();                      // GETs or a LOCATE with LOCALs that are gone
+    if (locate_depth > c) locate_at = locate_depth = 0;
     ip = (const byte*)(f_lo[c] | (f_hi[c] << 8));
     return kind == 2;
 }
 
-inline void vm_enter(byte proc, byte args, byte kind) { enter(*(const word*)(base + 10 + 2 * (word)proc), args, kind); }
+// The LOCALs of a procedure are cells one after another; the first of them are its parameters
+static void make_locals(byte n, byte params, byte args) {
+    if (!n) return;
+    if (vtop + n > ptop) { error(ERR_CELLS); return; }
+    fbase = vtop;
+    byte from = sp - args;
+    for (byte i = 0; i < n; i++) {
+        if (i < params && i < args) copy_cell(vtop, from + i); else vT[vtop] = 'U';
+        vtop++;
+    }
+}
+
+__noinline void vm_enter(byte proc, byte args, byte kind) {
+    const byte* p = base + 10 + 4 * (word)proc;
+    enter(*(const word*)p, args, kind);
+    if (!stopped) make_locals(p[2], p[3], args);
+}
+
+// The cell of LOCAL n. A parameter can stand for a variable of the caller (@x, DO ... WITH x)
+static byte local(byte n) {
+    byte c = fbase + n;
+    return vT[c] == 'R' ? v0[c] : c;
+}
 
 void run();
 // Call a p-code function from the runtime (a VALID, a key): its arguments are on the stack, where
@@ -1077,7 +1108,7 @@ char line[84];                          // what is printed or edited
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[80 * 2];                  // (more than there are)
+byte FAST_OPS[84 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -1421,11 +1452,7 @@ __asm op_sub {                 // numbers with the same decimals; the rest is fo
         jmp op_next
     w9: jmp op_slow
 }
-__asm op_addi {                     // variable + 0 to 255, for whole numbers from 0 on
-        lda (ip), y
-        tax
-        ldy bind, x
-        beq w9
+__asm op_addcell {                  // cell y + 0 to 255, for whole numbers from 0 on
         lda vT, y
         cmp #78
         bne w9
@@ -1449,6 +1476,85 @@ __asm op_addi {                     // variable + 0 to 255, for whole numbers fr
         inc v3, x
     w1: jmp op_skip
     w9: jmp op_slow
+}
+__asm op_addi {
+        lda (ip), y
+        tax
+        ldy bind, x
+        beq w9
+        jmp op_addcell
+    w9: jmp op_slow
+}
+// The same for LOCALs: cell fbase + n, or the one it refers to
+__asm op_lvar {
+        clc
+        lda (ip), y
+        adc fbase
+        tay
+        lda vT, y
+        cmp #82                     // 'R'
+        bne w2
+        lda v0, y
+        tay
+    w2: ldx sp
+        lda vT, y
+        sta vT, x
+        lda vD, y
+        sta vD, x
+        lda v0, y
+        sta v0, x
+        lda v1, y
+        sta v1, x
+        lda v2, y
+        sta v2, x
+        lda v3, y
+        sta v3, x
+        inc sp
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: jmp op_next
+}
+__asm op_lstore {
+        clc
+        lda (ip), y
+        adc fbase
+        tay
+        lda vT, y
+        cmp #82
+        bne w2
+        lda v0, y
+        tay
+    w2: dec sp
+        ldx sp
+        lda vT, x
+        sta vT, y
+        lda vD, x
+        sta vD, y
+        lda v0, x
+        sta v0, y
+        lda v1, x
+        sta v1, y
+        lda v2, x
+        sta v2, y
+        lda v3, x
+        sta v3, y
+        inc ip
+        bne w1
+        inc ip + 1
+    w1: jmp op_next
+}
+__asm op_laddi {
+        clc
+        lda (ip), y
+        adc fbase
+        tay
+        lda vT, y
+        cmp #82
+        bne w2
+        lda v0, y
+        tay
+    w2: jmp op_addcell
 }
 
 __asm FAST_CODE {                   // the instructions from 0 on, 4 on a line
@@ -1652,7 +1758,7 @@ void run() {
             byte s = *ip++;
             word valid = *(const word*)ip;
             ip += 3;
-            add_get(s, valid, ip[-1] != 0);
+            add_get(s, valid, ip[-1]);
             break;
         }
         case 47: read_gets(); break;
@@ -1669,7 +1775,7 @@ void run() {
             break;
         case 50: Console::clear(WHITE, BLUE); end_gets(); prompts = 0; break;
         case 51: sp--; add_prompt(sp); break;
-        case 52: menu(*ip++); break;
+        case 52: menu(); break;
         case 53: inkey(true, 0); break;                 // WAIT
         // Tables
         case 54: sp--; do_use(sp); break;
@@ -1723,14 +1829,63 @@ void run() {
             break;
         }
         case 72: filter_at = *(const word*)ip; ip += 2; break;          // FILTER
-        case 73: locate_at = *(const word*)ip; ip += 2;                 // LOCATE, and on to CONTINUE
+        case 73:                                        // LOCATE, and on to CONTINUE
+            locate_at = *(const word*)ip;
+            locate_base = fbase;
+            locate_depth = ip[2] ? calls : 0;
+            ip += 3;
         case 74:                                        // CONTINUE: leaves .T. or .F.
             if (!need_table()) break;
             if (!locate_at) { error(ERR_LOCATE); break; }
             enter(locate_at, 0, 1);
+            fbase = locate_base;
             break;
         case 75: sp--; is_found = v0[sp] != 0; break;   // SETFOUND
         case 76: pack(); break;
+#ifdef COUNT
+        // LOCALs, without the fast part
+        case 77: {                                      // LVAR
+            byte c = local(*ip++);
+            copy_cell(sp, c);
+            sp++;
+            break;
+        }
+        case 78: {                                      // LSTORE
+            byte c = local(*ip++);
+            sp--;
+            copy_cell(c, sp);
+            break;
+        }
+#endif
+        case 79: {                                      // LADDI
+            ry = sp;
+            rx = local(ip[0]);
+            set_int(sp, ip[1]);
+            ip += 2;
+            add_sub(false);
+            break;
+        }
+        case 80:                                        // LREF
+            vT[sp] = 'R';
+            v0[sp] = local(*ip++);
+            sp++;
+            break;
+        case 81: {                                      // ONCE: make a STATIC, or jump if it is there
+            byte s = *ip++;
+            if (bind[s]) { jump(); break; }
+            ip += 2;
+            if (vtop == ptop) { error(ERR_CELLS); break; }
+            ptop--;
+            vT[ptop] = 'U';
+            bind[s] = ptop;
+            break;
+        }
+        case 82: {                                      // OPT: a variable, or nothing if it isn't there
+            byte c = *bind_of(*ip++);
+            if (c) copy_cell(sp, c); else vT[sp] = 'U';
+            sp++;
+            break;
+        }
         default:
             error(ERR_CODE);
         }
@@ -1768,7 +1923,10 @@ __noinline void start_up() {
         Console::load_font(end);
         font_there = 1;
     }
-    for (byte i = 0; i < 80; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 84; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    ((word*)FAST_OPS)[77] = (word)op_lvar;
+    ((word*)FAST_OPS)[78] = (word)op_lstore;
+    ((word*)FAST_OPS)[79] = (word)op_laddi;
     __asm volatile {
         ldx #89
     w1: lda FAST_CODE, x
@@ -1781,6 +1939,7 @@ __noinline void start_up() {
     sp = 0;
     vtop = STACK_CELLS;
     ptop = NONE;
+    make_locals(base[12], 0, 0);                        // those of the main program
 }
 #pragma code(code)
 

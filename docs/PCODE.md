@@ -16,7 +16,7 @@ All words are little endian. Offsets count from the first byte of the p-code.
 | 4 | word | length of all of it |
 | 6 | word | offset of the line table |
 | 8 | word | offset of the names |
-| 10 | words | where each procedure starts; number 0 is the main program |
+| 10 | 4 bytes each | the procedures: word where it starts, byte number of LOCALs, byte how many of them are parameters. Number 0 is the main program |
 | | | code |
 | | | line table: for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
 | | | names: how many, then each with its length in front. `USE` looks here which names are fields |
@@ -81,13 +81,13 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
 | 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
 | 45 | AT | pop column and row: the cursor goes there |
-| 46 | GET s, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b = 1: pop its PICTURE |
+| 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs |
 | 47 | READ | |
 | 48 | BOX b | pop two corners; b = 1: double lines |
 | 49 | CLEARBOX | pop two corners |
 | 50 | CLS | |
 | 51 | PROMPT | pop a text: a choice of the menu, at the cursor |
-| 52 | MENU s | |
+| 52 | MENU | pop the choice to begin at (or something else than a number), push the choice |
 | 53 | WAIT | for a key |
 | 54, 55 | USE, CLOSE | pop the name of a table |
 | 56-59 | GO TOP BOTTOM SKIP | GO and SKIP pop a number |
@@ -101,13 +101,23 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 70 | ORDER | pop 0 or 1 |
 | 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI); the value |
 | 72 | FILTER w | where the condition is (it ends with RET), or 0 |
-| 73 | LOCATE w | note where the search is, and call it. It leaves .T. or .F. |
+| 73 | LOCATE w, b | note where the search is, and call it. It leaves .T. or .F. b = 1: it uses LOCALs, so it is gone when this procedure ends |
 | 74 | CONTINUE | call the search of the last LOCATE again |
 | 75 | SETFOUND | pop what FOUND() gives |
 | 76 | PACK | |
+| 77 | LVAR n | push LOCAL n |
+| 78 | LSTORE n | pop into LOCAL n |
+| 79 | LADDI n, b | add b to LOCAL n |
+| 80 | LREF n | push a reference to LOCAL n |
+| 81 | ONCE s, w | for STATIC: if variable s exists go to w, else make it (a PUBLIC one) |
+| 82 | OPT s | push a variable, or nothing (type U) if it doesn't exist |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes
-the loop. It keeps numbers in variables with names such as `(1)`, which no program can use.
+the loop. It keeps numbers in LOCALs without a name.
+
+LOCALs are cells one after another, from `fbase` on; the parameters come first. Those of the caller stay where they are.
+Expressions that the runtime calls later (VALID, the search of LOCATE) use the LOCALs of their own procedure.
+A STATIC is a variable with a name such as `#1`, which no program can use.
 
 `VAR` gives the field if the open table has one with that name, else the variable. `STORE` always
 goes to the variable.

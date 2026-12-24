@@ -5,6 +5,7 @@
     python3 compiler/ketch.py hello.prg -o NAME     another name
         -p    write only the p-code
         -l    also list the p-code
+        -w    warn when a procedure changes a variable that it has not declared
 
 HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
 to bottom, and writes p-code at the same time (docs/PCODE.md); jumps forward are filled in later.
@@ -13,7 +14,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys
 
-VERSION = 5
+VERSION = 6
 TEXT_END = 0xb800       # as in runtime/ketch.cpp
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -34,7 +35,7 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
-       'SETFOUND PACK').split()
+       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
@@ -46,7 +47,7 @@ RELEASE RENAME REPORT RESTORE RUN SAVE SELECT SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -58,7 +59,7 @@ TOKEN = re.compile(r'''\s*(?:
     | (?P<logic>\.(?:AND|OR|NOT|T|F|Y|N)\.)
     | (?P<name>[A-Z_][A-Z0-9_]*)
     | (?P<text>"[^"]*"|'[^']*')
-    | (?P<op><>|<=|>=|!=|==|\*\*|->|\?\?|[-+*/%=<>\#$!(),?@&\[\]^:.])
+    | (?P<op><>|<=|>=|!=|:=|==|\*\*|->|\?\?|[-+*/%=<>\#$!(),?@&\[\]^:.])
     )''', re.I | re.X)
 
 
@@ -122,6 +123,11 @@ class Compiler:
         self.proc_line = {}             # where a procedure is used first, for the message
         self.listing = []
         self.in_function = False
+        self.frames = {}                # number of a procedure -> (how many LOCALs, parameters)
+        self.loose, self.publics = {}, set()
+        self.outside = ''               # a condition that is calculated when the procedure can have ended
+        self.n_statics = self.local_uses = 0
+        self.begin_proc('')
 
     # ---- Writing p-code ----
 
@@ -146,6 +152,46 @@ class Compiler:
                 raise Error('more than 254 names of variables')
             self.names[name] = len(self.names)
         return self.names[name]
+
+    # A variable is a number here: up to 253 the number of a name, which is looked up while the program runs
+    # (PRIVATE, PUBLIC, a field); from 256 on a LOCAL, whose place is known already.
+
+    def var(self, name):
+        name = name[:10]
+        if name in self.locals:
+            if self.outside:
+                raise Error('a LOCAL (%s) cannot be used in %s' % (name, self.outside))
+            self.local_uses += 1
+            return 256 + self.locals[name]
+        if name in self.statics:
+            return self.name_no(self.statics[name])
+        self.used.add(name)
+        return self.name_no(name)
+
+    def new_local(self, name):
+        if self.n_locals == 100:
+            raise Error('more than 100 LOCALs')
+        self.locals[name] = self.n_locals
+        self.n_locals += 1
+        return 256 + self.locals[name]
+
+    def load(self, v):
+        self.emit('LVAR', v - 256) if v > 255 else self.emit('VAR', v)
+
+    def store(self, v):
+        self.emit('LSTORE', v - 256) if v > 255 else self.emit('STORE', v)
+
+    def add(self, v, n):
+        self.emit('LADDI', v - 256, n) if v > 255 else self.emit('ADDI', v, n)
+
+    def reference(self, v):
+        self.emit('LREF', v - 256) if v > 255 else self.emit('REF', v)
+
+    def assigned(self, name):
+        """For the warnings: this procedure changes a variable that it hasn't declared"""
+        name = name[:10]
+        if self.proc and name not in self.declared and name not in self.locals and name not in self.statics:
+            self.loose.setdefault((self.proc, name), self.line)
 
     def proc_no(self, name):
         name = name[:10]
@@ -288,7 +334,7 @@ class Compiler:
                 raise Error('arrays are not there yet')
             if self.is_op('->'):
                 raise Error('-> is not there yet')
-            self.emit('VAR', self.name_no(v))
+            self.load(self.var(v))
         elif kind == 'op' and v == '&':
             raise Error('macros (&) are not supported')
         else:
@@ -304,10 +350,10 @@ class Compiler:
             name, after = self.peek(), self.peek(1)
             if self.is_op('@'):
                 self.i += 1
-                self.emit('REF', self.name_no(self.take_name()))
+                self.reference(self.var(self.take_name()))
             elif end.__name__ == 'line_end' and name[0] == 'name' and after in (('end', ''), ('op', ',')):
                 self.i += 1
-                self.emit('REF', self.name_no(name[1]))
+                self.reference(self.var(name[1]))
             else:
                 self.expr()
             n += 1
@@ -358,7 +404,7 @@ class Compiler:
         # Which functions the source has itself: so NAME(...) can be checked at once
         self.own = set()
         for _, line in read_source(self.source):
-            m = re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:&&.*)?$', line, re.I)
+            m = re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:\([^)]*\)\s*)?(?:&&.*)?$', line, re.I)
             if m:
                 self.own.add(m[1].upper()[:10])
         self.line = 0
@@ -382,9 +428,19 @@ class Compiler:
                 raise Error('line %d: no procedure %s' % (self.proc_line[name], name))
         return self.link()
 
+    def begin_proc(self, name):
+        self.proc = name
+        self.locals, self.statics, self.declared, self.used = {}, {}, set(), set()
+        self.n_locals = self.n_params = 0
+
     def end_proc(self):
         self.lines.append((len(self.code), self.line))
         self.emit('RETN')
+        self.frames[self.procs[self.proc]] = (self.n_locals, self.n_params)
+
+    def warnings(self):
+        return ['line %d: %s changes %s, which it has not declared' % (line, proc, name)
+                for (proc, name), line in self.loose.items() if name not in self.publics]
 
     def statement(self):
         kind, v = self.peek()
@@ -407,7 +463,7 @@ class Compiler:
             return self.end_of_line()
         if kind != 'name':
             raise Error('a statement cannot start with ' + v)
-        if self.peek(1) == ('op', '='):
+        if self.peek(1) in (('op', '='), ('op', ':=')):
             self.i += 2
             self.assign(v)
             return self.end_of_line()
@@ -431,11 +487,13 @@ class Compiler:
         t = self.toks[self.i:]
         if (len(t) == 3 and t[0] == ('name', name) and t[1] == ('op', '+') and t[2][0] == 'num'
                 and '.' not in t[2][1] and int(t[2][1]) < 256):
-            self.emit('ADDI', self.name_no(name), int(t[2][1]))
+            self.assigned(name)
+            self.add(self.var(name), int(t[2][1]))
             self.i += 3
             return
         self.expr()
-        self.emit('STORE', self.name_no(name))
+        self.assigned(name)
+        self.store(self.var(name))
 
     def do_store(self):
         self.expr()
@@ -448,29 +506,83 @@ class Compiler:
             names.append(self.take_name())
         for n in names[:-1]:
             self.emit('DUP')
-            self.emit('STORE', self.name_no(n))
-        self.emit('STORE', self.name_no(names[-1]))
+            self.assigned(n)
+            self.store(self.var(n))
+        self.assigned(names[-1])
+        self.store(self.var(names[-1]))
 
-    def name_list(self):
-        names = [self.take_name()]
-        while self.is_op(','):
+    def declare(self, one):
+        """name [:= value], ...: one(name, has) for each; has: a value follows, for the caller to compile"""
+        while True:
+            name = self.take_name()[:10]
+            if self.is_op('[', '('):
+                raise Error('arrays are not there yet')
+            has = self.is_op(':=')
+            self.i += has
+            one(name, has)
+            if not self.is_op(','):
+                return
             self.i += 1
-            names.append(self.take_name())
-        if self.is_op('[', '('):
-            raise Error('arrays are not there yet')
-        return [self.name_no(n) for n in names]
 
-    def do_private(self):
-        for n in self.name_list():
-            self.emit('PRIVATE', n)
+    def do_private(self, op='PRIVATE'):
+        def one(name, has):
+            if name in self.locals or name in self.statics:
+                raise Error('%s is LOCAL or STATIC already' % name)
+            if has:                                     # (first the value: it can use the one that gets hidden)
+                self.expr()
+            self.emit(op, self.name_no(name))
+            if has:
+                self.emit('STORE', self.name_no(name))
+            self.declared.add(name)
+            if op == 'PUBLIC':
+                self.publics.add(name)
+        self.declare(one)
 
     def do_public(self):
-        for n in self.name_list():
-            self.emit('PUBLIC', n)
+        self.do_private('PUBLIC')
+
+    def new_name(self, name):
+        if name in self.locals or name in self.statics or name in self.declared:
+            raise Error('%s is declared already' % name)
+        if name in self.used:
+            raise Error('%s is used before it is declared' % name)
+
+    def do_local(self):
+        def one(name, has):
+            self.new_name(name)
+            if has:
+                self.expr()
+            v = self.new_local(name)
+            if has:
+                self.store(v)
+        self.declare(one)
+
+    def do_static(self):
+        """A variable that stays. It is a PUBLIC one with a name nobody else can use"""
+        def one(name, has):
+            self.new_name(name)
+            self.n_statics += 1
+            v = self.name_no('#%d' % self.n_statics)
+            self.emit('ONCE', v, 0, 0)                  # make it, or go on behind the value
+            at = len(self.code) - 2
+            if has:
+                self.expr()
+                self.emit('STORE', v)
+            self.patch(at)
+            self.statics[name] = '#%d' % self.n_statics
+        self.declare(one)
 
     def do_parameters(self):
-        names = self.name_list()
-        self.emit('PARAMS', len(names), *names)
+        names = [self.take_name()[:10]]
+        while self.is_op(','):
+            self.i += 1
+            names.append(self.take_name()[:10])
+        if self.n_params:
+            raise Error('the parameters are behind the name already')
+        for n in names:
+            self.new_name(n)
+        self.declared.update(names)
+        self.emit('PARAMS', len(names), *[self.name_no(n) for n in names])
 
     # Blocks. 'next': the jump to the next ELSE or CASE; 'out': jumps behind the end
 
@@ -565,17 +677,20 @@ class Compiler:
 
     def do_for(self):
         name = self.take_name()
-        self.expect('=')
+        if not self.is_op('=', ':='):
+            raise Error('= expected')
+        self.i += 1
         self.expr()
-        no = self.name_no(name)
-        self.emit('STORE', no)
+        self.assigned(name)
+        no = self.var(name)
+        self.store(no)
         if not self.word('TO'):
             raise Error('TO expected')
         self.i += 1
         # The limit and the step are calculated again every time, as in Clipper. The step is
         # needed at the top and at NEXT: remember where it is in the line.
         top = len(self.code)
-        self.emit('VAR', no)
+        self.load(no)
         self.expr()
         step = None
         if self.word('STEP'):
@@ -594,19 +709,19 @@ class Compiler:
     def do_next(self):
         b = self.block('FOR', 'NEXT')
         if self.peek()[0] == 'name':
-            if self.name_no(self.take_name()) != b['name']:
+            if self.var(self.take_name()) != b['name']:
                 raise Error('NEXT for another FOR')
         for at in b['again']:
             self.patch(at)
         if not b['step']:
-            self.emit('ADDI', b['name'], 1)
+            self.add(b['name'], 1)
         else:
             rest = self.toks, self.i
             self.toks, self.i = b['step'], 0
-            self.emit('VAR', b['name'])
+            self.load(b['name'])
             self.expr()
             self.emit('ADD')
-            self.emit('STORE', b['name'])
+            self.store(b['name'])
             self.toks, self.i = rest
         self.emit_jump('JMP', b['top'])
         self.close(b)
@@ -630,13 +745,26 @@ class Compiler:
     def do_procedure(self, function=False):
         if self.blocks:
             raise Error('the %s of line %d is still open' % (self.blocks[-1]['kind'], self.blocks[-1]['line']))
+        name = self.take_name()[:10]
+        if not self.proc and not self.code and 'MAIN' in self.own:
+            self.emit('DO', self.proc_no('MAIN'), 0)    # nothing before the first procedure: begin with Main()
         self.end_proc()
-        name = self.take_name()
         n = self.proc_no(name)
         if n in self.starts:
             raise Error('there is a %s already' % name)
         self.starts[n] = len(self.code)
         self.in_function = function
+        self.begin_proc(name)
+        if self.is_op('('):                             # FUNCTION name(a, b), as in Clipper 5: LOCALs
+            self.i += 1
+            while not self.is_op(')'):
+                p = self.take_name()[:10]
+                self.new_name(p)
+                self.new_local(p)
+                if not self.is_op(')'):
+                    self.expect(',')
+            self.i += 1
+            self.n_params = self.n_locals
 
     def do_function(self):
         self.do_procedure(True)
@@ -695,13 +823,15 @@ class Compiler:
         if self.words('GET'):
             if said:
                 self.emit('SPC')
-            self.get(self.name_no(self.take_name()))
+            self.get(self.take_name())
         elif not said:
             raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
 
     def get(self, name):
         """What follows GET name. RANGE and VALID stand here in the p-code, but only READ calculates
         them, so there is a jump over them. The picture must be the last thing on the stack."""
+        self.assigned(name)
+        v = self.var(name)
         picture = valid = rng = None
         while self.peek()[0] != 'end':
             if self.words('PICTURE'):
@@ -719,13 +849,13 @@ class Compiler:
                 self.skip_expr()
             else:
                 return self.end_of_line()
-        start = 0
+        start, uses = 0, self.local_uses
         if rng is not None or valid is not None:
             over = self.emit_jump('JMP')
             start = len(self.code)
             if rng is not None:
                 self.i = rng
-                self.emit('VAR', name)
+                self.load(v)
                 for last in (False, True):
                     if self.is_op(',') or self.peek()[0] == 'end' or self.word('VALID') or self.word('PICTURE'):
                         self.emit('TRUE')               # no limit
@@ -743,11 +873,12 @@ class Compiler:
                     self.patch(both)
             self.emit('RET')
             self.patch(over)
+        uses = self.local_uses > uses
         if picture is not None:
             self.i = picture
             self.expr()
         self.i = len(self.toks)
-        self.emit('GET', name, *start.to_bytes(2, 'little'), picture is not None)
+        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses)
 
     def skip_expr(self):
         """Go over an expression, to come back to it"""
@@ -767,7 +898,12 @@ class Compiler:
     def do_menu(self):
         if not self.words('TO'):
             raise Error('TO expected')
-        self.emit('MENU', self.name_no(self.take_name()))
+        name = self.take_name()
+        self.assigned(name)
+        v = self.var(name)
+        self.load(v) if v > 255 else self.emit('OPT', v)
+        self.emit('MENU')
+        self.store(v)
 
     def do_wait(self):
         if self.peek()[0] != 'end':
@@ -849,7 +985,10 @@ class Compiler:
                 raise Error('TO expected')
             if self.peek()[0] == 'end':
                 return self.emit('FILTER', 0, 0)
-            self.emit('FILTER', *self.aside(self.expr).to_bytes(2, 'little'))
+            self.outside = 'SET FILTER'
+            at = self.aside(self.expr)
+            self.outside = ''
+            self.emit('FILTER', *at.to_bytes(2, 'little'))
         elif self.words('DATE'):
             order = {'BRITISH': 0, 'FRENCH': 0, 'AMERICAN': 1, 'ANSI': 2}
             name = self.take_name()
@@ -908,8 +1047,9 @@ class Compiler:
         return start
 
     def hidden(self, n):
-        """A variable no program can use, because of its name"""
-        return self.name_no('(%d)' % n)
+        """A LOCAL no program can use, because of its name"""
+        name = '(%d)' % n
+        return 256 + self.locals[name] if name in self.locals else self.new_local(name)
 
     def find_scope(self):
         """The scope is behind the values, but the loop begins before them. So look ahead: notes where
@@ -957,7 +1097,7 @@ class Compiler:
             self.emit('TOP')
         if 'NEXT' in sc:
             self.part('NEXT')
-            self.emit('STORE', self.hidden(0))
+            self.store(self.hidden(0))
         top = len(self.code)
         out = []
         self.emit('FUNC', FUNCTION_NO['EOF'], 0)
@@ -967,14 +1107,14 @@ class Compiler:
             self.part('WHILE')
             out.append(self.emit_jump('JF'))
         if 'NEXT' in sc:
-            self.emit('VAR', self.hidden(0))
+            self.load(self.hidden(0))
             self.emit('INT', 0)
             self.emit('GT')
             out.append(self.emit_jump('JF'))
-            self.emit('VAR', self.hidden(0))
+            self.load(self.hidden(0))
             self.emit('INT', 1)
             self.emit('SUB')
-            self.emit('STORE', self.hidden(0))
+            self.store(self.hidden(0))
         no = None
         if 'FOR' in sc:
             self.part('FOR')
@@ -1015,10 +1155,11 @@ class Compiler:
             for at in out:
                 self.patch(at)
             self.emit('FALSE')
+        uses = self.local_uses
         start = self.aside(search)
         if 'REST' not in sc and 'WHILE' not in sc:
             self.emit('TOP')
-        self.emit('LOCATE', *start.to_bytes(2, 'little'))
+        self.emit('LOCATE', *start.to_bytes(2, 'little'), self.local_uses > uses)
         self.emit('SETFOUND')
         self.i = len(self.toks)
 
@@ -1044,32 +1185,32 @@ class Compiler:
             raise Error('%d values, but %d variables' % (len(values), len(names)))
         for k in range(len(values) + average):
             self.emit('INT', 0)
-            self.emit('STORE', self.hidden(k + 1))
+            self.store(self.hidden(k + 1))
 
         def body():
             for k, at in enumerate(values):
                 self.i = at
-                self.emit('VAR', self.hidden(k + 1))
+                self.load(self.hidden(k + 1))
                 self.expr()
                 self.emit('ADD')
-                self.emit('STORE', self.hidden(k + 1))
+                self.store(self.hidden(k + 1))
             if average:
-                self.emit('ADDI', self.hidden(len(values) + 1), 1)
+                self.add(self.hidden(len(values) + 1), 1)
         self.records(body, True)
         if average:                                     # nothing: 0, not a division by zero
             count = self.hidden(len(values) + 1)
-            self.emit('VAR', count)
+            self.load(count)
             self.emit('INT', 0)
             self.emit('EQ')
             no = self.emit_jump('JF')
-            self.emit('ADDI', count, 1)
+            self.add(count, 1)
             self.patch(no)
         for k, name in enumerate(names):
-            self.emit('VAR', self.hidden(k + 1))
+            self.load(self.hidden(k + 1))
             if average:
-                self.emit('VAR', count)
+                self.load(count)
                 self.emit('DIV')
-            self.emit('STORE', name)
+            self.store(name)
         self.i = len(self.toks)
 
     def to_names(self):
@@ -1078,10 +1219,13 @@ class Compiler:
             self.i += 1
         if not self.words('TO'):
             raise Error('TO expected')
-        names = [self.name_no(self.take_name())]
+        names = [self.take_name()]
         while self.is_op(','):
             self.i += 1
-            names.append(self.name_no(self.take_name()))
+            names.append(self.take_name())
+        for n in names:
+            self.assigned(n)
+        names = [self.var(n) for n in names]
         if not self.at_scope():
             self.end_of_line()
         return names
@@ -1096,10 +1240,10 @@ class Compiler:
         self.find_scope()
         name, = self.to_names()[:1]
         self.emit('INT', 0)
-        self.emit('STORE', self.hidden(1))
-        self.records(lambda: self.emit('ADDI', self.hidden(1), 1), True)
-        self.emit('VAR', self.hidden(1))
-        self.emit('STORE', name)
+        self.store(self.hidden(1))
+        self.records(lambda: self.add(self.hidden(1), 1), True)
+        self.load(self.hidden(1))
+        self.store(name)
         self.i = len(self.toks)
 
     def do_pack(self):
@@ -1153,14 +1297,14 @@ class Compiler:
     def link(self):
         """Header, code and line table. Addresses were counted from the start of the code."""
         n = len(self.procs)
-        head = 10 + 2 * n
+        head = 10 + 4 * n
         code = bytearray(self.code)
         i = 0
         while i < len(code):
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'MENU': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 2}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
             if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):
@@ -1169,10 +1313,13 @@ class Compiler:
             if op == 'GET' and code[i + 2:i + 4] != b'\0\0':
                 to = int.from_bytes(code[i + 2:i + 4], 'little') + head
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
+            if op == 'ONCE':
+                to = int.from_bytes(code[i + 2:i + 4], 'little') + head
+                code[i + 2:i + 4] = to.to_bytes(2, 'little')
             i += 1 + size
             self.listing.append((start + head, op, bytes(code[start + 1:i])))
         table, pc, line = bytearray(), 0, 0
-        for at, ln in self.lines:
+        for at, ln in sorted(self.lines):
             a, b = at + head - pc, ln - line
             if b < 0 or (not a and not b):
                 continue
@@ -1189,7 +1336,7 @@ class Compiler:
         for w in (lines + len(table) + len(names), lines, lines + len(table)):
             out += w.to_bytes(2, 'little')
         for i in range(n):
-            out += (self.starts[i] + head).to_bytes(2, 'little')
+            out += (self.starts[i] + head).to_bytes(2, 'little') + bytes(self.frames[i])
         if len(table) + len(names) > 0xc00:
             raise Error('too many statements or names')          # (the memory from $D000 to $DBFF)
         self.moved = len(table) + len(names)
@@ -1198,10 +1345,10 @@ class Compiler:
     def list(self):
         names = {n: s for s, n in self.names.items()}
         procs = {n: s or 'main' for s, n in self.procs.items()}
-        head = 10 + 2 * len(self.procs)
+        head = 10 + 4 * len(self.procs)
         at_line = {a + head: l for a, l in self.lines}
         for at, op, args in self.listing:
-            if op in ('VAR', 'STORE', 'PRIVATE', 'PUBLIC', 'REF', 'ADDI', 'GET', 'MENU', 'REPLACE', 'INDEX'):
+            if op in ('VAR', 'STORE', 'PRIVATE', 'PUBLIC', 'REF', 'ADDI', 'REPLACE', 'INDEX', 'ONCE', 'OPT'):
                 s = ' '.join([names[args[0]]] + [str(x) for x in args[1:]])
             elif op == 'TEXT':
                 s = repr(args[1:].decode('cp437'))
@@ -1242,6 +1389,9 @@ def main():
     try:
         c = Compiler(open(files[0], encoding='utf-8').read())
         pcode = c.compile()
+        if '-w' in args:
+            for w in c.warnings():
+                print('%s: %s' % (files[0], w))
         if '-l' in args:
             c.list()
         only = '-p' in args

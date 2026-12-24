@@ -42,6 +42,7 @@ bool idx_open, idx_on;          // there is one; it gives the order (SET ORDER)
 bool ipos_ok, key_changed, is_found;
 bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
 word filter_at, locate_at;       // offsets in the p-code: the conditions of SET FILTER and LOCATE, or 0
+byte locate_base, locate_depth;         // the LOCALs it uses, and the number of calls while they are there
 word ipos;
 
 // Where the cell of name s is noted
@@ -658,6 +659,7 @@ static void do_use(byte x) {
 static void do_index(byte s, byte how, byte x) {
     if (!need_table()) return;
     close_index();
+    commit();                                   // (the table can have to give its memory to the index)
     if (stopped || !use_part(PART_OPEN)) return;
     byte f = how == 255 ? open_index(x) : index_on(s, how, x);
     if (f != 255) build_index(f);

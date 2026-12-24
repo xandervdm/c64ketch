@@ -3,6 +3,9 @@
 static const byte MAX_GETS = 24, MAX_PROMPTS = 16;
 static const byte GET_FG = BLACK, GET_BG = LIGHT_GREY;
 byte g_pic[MAX_GETS];                   // the cell with the PICTURE, or 0
+byte g_base[MAX_GETS];                  // the LOCALs of its procedure
+byte get_depth;                         // the number of calls while those LOCALs are there
+byte g_cell[MAX_GETS];                  // the cell of a LOCAL, or 0: a name
 byte g_width[MAX_GETS];                 // characters shown: less than g_len with @S
 byte g_name[MAX_GETS], g_row[MAX_GETS], g_col[MAX_GETS], g_type[MAX_GETS], g_len[MAX_GETS], g_dec[MAX_GETS];
 word g_valid[MAX_GETS];                 // offset of the VALID expression, or 0
@@ -92,10 +95,18 @@ static void push_value(byte s) {
     sp++;
 }
 
+// The value of the variable or field of GET i, on the stack
+static void push_get(byte i) {
+    byte c = g_cell[i];
+    if (!c) { push_value(g_name[i]); return; }
+    copy_cell(sp, c);
+    sp++;
+}
+
 // The value of a GET as text in line[], filled with blanks to its length. typing: as it is typed, so a
 // number without its picture and from the left
 static void get_line(byte i, bool typing) {
-    push_value(g_name[i]);
+    push_get(i);
     if (stopped) return;
     byte x = sp - 1, n = 0, len = g_len[i];
     if (vT[x] != g_type[i]) { error(ERR_TYPE); return; }
@@ -147,8 +158,9 @@ static void draw_get(byte i) {
     if (!stopped) Console::print_field(g_col[i], g_row[i], line, g_width[i]);
 }
 
-// @ ... GET: at the cursor. pic: there is a picture on the stack
-static void add_get(byte s, word valid, bool pic) {
+// @ ... GET: at the cursor. how: 1: there is a picture on the stack, 2: s is a LOCAL, 4: VALID uses LOCALs
+static void add_get(byte s, word valid, byte how) {
+    bool pic = (how & 1) != 0;
     if (get_n == MAX_GETS) { error(ERR_GETS); return; }
     byte i = get_n;
     pic_scroll = pic_n = g_pic[i] = 0;
@@ -159,11 +171,14 @@ static void add_get(byte s, word valid, bool pic) {
         copy_cell(ptop, sp);
         g_pic[i] = ptop;
     }
-    push_value(s);
+    g_name[i] = s;
+    g_cell[i] = how & 2 ? local(s) : 0;
+    g_base[i] = fbase;
+    push_get(i);
     if (stopped) return;
     if (pic) parse_picture(ptop);
     byte x = --sp, len = 1, dec = 0, t = vT[x];
-    byte f = field_of(s);
+    byte f = g_cell[i] ? 255 : field_of(s);
     if (t == 'C') len = vD[x];
     else if (t == 'D') len = 10;
     else if (t == 'N') { dec = show_of(x); len = width_of(dec); }
@@ -177,13 +192,13 @@ static void add_get(byte s, word valid, bool pic) {
     g_col[i] = Console::wherex();
     g_row[i] = Console::wherey();
     if (!len || len > 80 || g_col[i] + width > 80) { error(ERR_PLACE); return; }
-    g_name[i] = s;
     g_type[i] = t;
     g_len[i] = len;
     g_width[i] = width;
     g_dec[i] = dec;
     g_valid[i] = valid;
     get_n++;
+    if (how > 1 && calls > get_depth) get_depth = calls;
     Console::set_attr(g_col[i], g_row[i], width, GET_FG, GET_BG);
     draw_get(i);
 }
@@ -195,6 +210,7 @@ static void end_gets() {
         if (!c) continue;
         if (c == ptop) ptop++; else vT[c] = 'U';        // (a PUBLIC was made after it)
     }
+    get_depth = 0;
 }
 
 // ---- The line editor ------------------------------------------------------------------
@@ -268,10 +284,12 @@ static byte edit(byte i) {
     }
 }
 
-// Put cell x into variable or field s
-static void store_value(byte s, byte x) {
-    byte f = field_of(s);
-    if (f != 255) replace(f, x); else copy_cell(bind[s], x);
+// Cell x is the new value of GET i
+static void store_get(byte i, byte x) {
+    byte c = g_cell[i], s = g_name[i];
+    byte f = c ? 255 : field_of(s);
+    if (f != 255) { replace(f, x); return; }
+    copy_cell(c ? c : bind[s], x);
 }
 
 // What was typed, in line[], becomes the value of the GET. False: not a good value
@@ -281,7 +299,7 @@ static bool take_line(byte i) {
     switch (g_type[i]) {
     case 'C': {
         // As long as it was; what the template doesn't show stays as it is
-        push_value(g_name[i]);
+        push_get(i);
         if (stopped) return true;
         byte len = vD[x], j = 0;
         char* to = new_text(len);
@@ -324,7 +342,7 @@ static bool take_line(byte i) {
     }
     }
     sp++;
-    store_value(g_name[i], x);
+    store_get(i, x);
     sp--;
     return true;
 }
@@ -385,7 +403,10 @@ static void read_gets() {
         if (stopped) break;
         draw_get(i);
         if (g_valid[i]) {
+            byte own = fbase;
+            fbase = g_base[i];
             vm_call_at(g_valid[i]);
+            fbase = own;
             if (stopped) break;
             byte x = --sp;
             if (vT[x] != 'L') { error(ERR_TYPE); break; }
@@ -411,11 +432,10 @@ static void add_prompt(byte x) {
     out_text(text_of(x), vD[x]);
 }
 
-// MENU TO s: 1 for the first choice, 0 for RUN/STOP. It begins at the number s has already.
-static void menu(byte s) {
-    byte i = 0;
-    byte c = *bind_of(s);
-    if (c && vT[c] == 'N' && !vD[c] && v0[c] && v0[c] <= prompts) i = v0[c] - 1;
+// MENU TO: 1 for the first choice, 0 for RUN/STOP, on the stack instead of the number to begin at
+static void menu() {
+    byte i = 0, c = sp - 1;
+    if (vT[c] == 'N' && !vD[c] && v0[c] && v0[c] <= prompts) i = v0[c] - 1;
     byte result = 0;
     if (prompts) for (;;) {
         Console::invert_at(p_col[i], p_row[i], p_len[i]);
@@ -433,9 +453,7 @@ static void menu(byte s) {
         }
     }
     prompts = 0;
-    set_int(sp, result);
-    if (!c) { c = make_private(s); if (stopped) return; }
-    copy_cell(c, sp);
+    set_int(c, result);
 }
 
 // INKEY(): the next key, or 0. wait: jiffies to wait for one, 0: for ever

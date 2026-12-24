@@ -190,6 +190,60 @@ check('typed', line(5, 10) == 'XY-3|0391234567| 99.50| 41|This is longer than te
 check('SAY PICTURE', line(5, 11) == '$$$$99.50', s[5])
 check('balance as it was', new == old)
 
+# ---- LOCAL and STATIC in GET, VALID, MENU TO, and with the scopes ----
+s, f = play('locals', '''USE customer
+DO Form WITH 7
+READ
+? "nothing left", LASTKEY()
+DO Choose
+DO Totals WITH "Smith"
+WAIT ""
+
+PROCEDURE Form(low)
+    LOCAL price := 5, note := SPACE(5), tries := 0
+    @ 1, 2 SAY "Price" GET price PICTURE "999" RANGE low, 100 VALID Check(price, @tries) .AND. tries < 9
+    @ 2, 2 SAY "Note" GET note
+    DO ReadIt
+    ? price, note, tries
+    @ 6, 2 GET price
+
+PROCEDURE ReadIt
+    LOCAL low := 90, price := 91, note := 92, tries := 93
+    READ
+    ? low, price, note, tries
+
+FUNCTION Check(price, tries)
+    STATIC n := 0
+    LOCAL low := 1
+    n = n + 1
+    tries = n
+    RETURN price <> 50
+
+PROCEDURE Choose
+    LOCAL choice := 2
+    @ 10, 2 PROMPT "First"
+    @ 11, 2 PROMPT "Second"
+    @ 12, 2 PROMPT "Third"
+    MENU TO choice
+    ? choice
+    @ 14, 2 PROMPT "Fourth"
+    @ 15, 2 PROMPT "Fifth"
+    MENU TO other
+    ? other
+
+PROCEDURE Totals(who)
+    LOCAL n, total, low := 1000
+    COUNT TO n FOR balance > low
+    SUM balance TO total FOR lastname = who
+    ? n, total
+''', '3{RET}{SNAP} 50{RET}60{RET}ab{RET}{SNAP}{RET}{DOWN}{RET}{SNAP}  ', disk)
+check('RANGE with a LOCAL', 'Range: 7 to 100' in s[0], s[0])
+words = ' '.join(s[1].split()) + ' / ' + ' '.join(s[2].split())
+check('own LOCALs in READ', '90 91 92 93 60 ab 2' in words, words)
+check('GETs of a procedure that has ended', 'nothing left 13' in words, words)
+check('MENU TO', 'Third 2 ' in words and 'Fifth 2 ' in words, words)
+check('COUNT and SUM', '%d %.2f' % (sum(b > 1000 for b in v), sum(b for b, r in zip(v, old) if r['LASTNAME'].strip() == 'Smith')) in words, words)
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)
