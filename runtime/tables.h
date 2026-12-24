@@ -18,7 +18,7 @@ Dbf::Table tab;
 // A table that fits is there as a whole (tab.cached()). Else, or when the texts need the room later
 // (give_back()), it gets WORK_SIZE bytes for changed records and for records read ahead.
 static const word WORK_SIZE = 2048;     // bytes for a table on the disk
-static const word TEXT_ROOM = 1024;     // free for texts at least, after a table went into memory
+word text_room;                         // free for texts and loaded code at least, after a table went into memory
 static const byte NEW_ROOM = 8;         // and room for so many new records in it
 word tab_size, idx_size;                // bytes lent
 bool on_disk_only;                      // the texts needed the memory back
@@ -429,7 +429,7 @@ static void attach_table() {
     word room = (word)TEXT_END - idx_size - (word)text_top;
     word size = WORK_SIZE;
     unsigned long all = (unsigned long)(word)(tab.record_count() + NEW_ROOM) * tab.hdr.record_bytes;
-    if (!on_disk_only && all > WORK_SIZE && all + TEXT_ROOM <= room) size = (word)all;
+    if (!on_disk_only && all > WORK_SIZE && all + text_room <= room) size = (word)all;
     if (room < size + 256) { error(ERR_MEMORY); return; }
     tab_size = size;
     text_end = (char*)TEXT_END - idx_size - size;
@@ -639,7 +639,7 @@ static void pack() {
 }
 
 // The texts are out of memory: can the table do with less? (From new_text(), at any moment.)
-bool give_back() {
+__noinline bool give_back() {
     if (!fields_n || tab_size <= WORK_SIZE) return false;
     on_disk_only = true;
     commit();

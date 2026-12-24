@@ -9,7 +9,7 @@ OSCAR64=${OSCAR64:-oscar64}
 export OSCAR64
 if [ "$1" = "test" ]; then
     python3 tests/run.py && python3 tests/random_numbers.py && python3 tests/session.py && \
-        python3 tests/indexes.py
+        python3 tests/indexes.py && python3 tests/files.py
     exit
 fi
 mkdir -p build
@@ -22,7 +22,8 @@ for p in samples/customer samples/hello samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
-python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.dbf=samples/customer.dbf $PARTS \
+python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.dbf=samples/customer.dbf \
+    newone.kp=build/newone.kp find.kp=build/find.kp browse.kp=build/browse.kp total.kp=build/total.kp $PARTS \
     hello=build/hello.c64.prg bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then

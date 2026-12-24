@@ -1,4 +1,4 @@
-* DISK: customer.dbf=samples/customer.dbf
+* DISK: customer.dbf=samples/customer.dbf:20
 * The table is in memory as a whole. The texts need its room, while a change is not saved yet
 USE customer
 INDEX ON UPPER(lastname) TO names
@@ -24,13 +24,10 @@ p8 = a + "8"
 p9 = a + "9"
 ? RECNO() = first, TRIM(city), TRIM(lastname)
 q1 = a + "1"
-q2 = a + "2"
-q3 = a + "3"
-q4 = a + "4"
 ? RECNO() = first, TRIM(city), TRIM(lastname)
 SKIP
 ? TRIM(lastname)
-? RIGHT1(p1) + RIGHT1(p5) + RIGHT1(p9) + RIGHT1(q4), LEN(b + "x"), LEN(c)
+? RIGHT1(p1) + RIGHT1(p5) + RIGHT1(p9) + RIGHT1(q1), LEN(b + "x"), LEN(c)
 REPLACE city WITH "second"
 SEEK "SMITH"
 ? TRIM(lastname), RECNO()

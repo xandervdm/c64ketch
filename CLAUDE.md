@@ -16,19 +16,24 @@ there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
 
 Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK, small
 tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
-WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC. Next: load procedures from the disk
-when they are called; then more work areas. Date arithmetic is missing too. Memory is short: see below.
+WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC;
+7. procedures from the disk (`DO name` uses name.prg). Next: more work areas. Date arithmetic is missing too. Memory is short: see below.
 On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
 sector of its blocks once, and read them with U1.
 
 ## Memory
 
-    $0400-$07FF  save_name ..., FAST_OPS, line[]
-    $0880-$877F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $8780-$997F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
-    $9980-$B7FF  p-code, then texts up to text_end; above it the table and the index, while they are open
+    $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
+    $0880-$8C7F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8C80-$9E7F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
+    $9E80-$B7FF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $B800-$BEFF  cells, bind[]        $BF00-$CBFF  table object, variables, stack
     $CC00  colours   $D000-$DBFF  line table and names   $DC00  font   $E000  picture
+
+LOADED CODE. `go_far()` loads a file, `make_room()` decides what must go, `evict()` and `shift()` move the rest. Code can move or
+disappear at every `new_text()`, not only at a call: `ip` and `base` are then changed too. The runtime keeps offsets, never
+addresses in the p-code; only cells can have the address of a text in it. After `enter()` or `leave()`: `go_there()`.
+The texts of the errors are in ketch.py (`MESSAGES`), and at $D000 when the program runs.
 
 THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in the program file already,
 with start_up(), which is only needed once.
@@ -43,7 +48,7 @@ second RUN texts have been written over it. Only the section `bss` is cleared at
 
 ## Before you finish a change
 
-`./build.sh test`: must say `all passed` twice, `0 wrong` and `all right`. It runs the real program file in
+`./build.sh test`: must say `all passed` twice, `0 wrong` and `all right` twice. It runs the real program file in
 `tests/c64/c64.cpp`, a small simulator with interrupts, but no VIC and no ROMs. `-sd` makes its drive
 one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
@@ -61,6 +66,8 @@ A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed
 - Bindings of names: use `bind_of(s)`, not `bind[s]`, outside the fast path. A field hides its variable.
 - `lib/` is a copy. Changed for Ketch: DBF_MAX_RECORD 512; `fresh` in `Console::input()`; the sections of dbf.cpp,
   ERR_REOPEN from save(), and lower_bound(), which loads the windows while going forward.
+- `run_nested()` measures Oscar64's stack ($23): from there to the next one at most STACK_NEED bytes. A big local array in
+  a function that can call `run()` (SEEK has one) needs more.
 - `run()` must be able to call itself (`vm_call()`): no variables of its own that must survive.
 - LOCALs of a procedure that has ended are gone: what the runtime keeps for later (GETs, LOCATE) is dropped by
   leave(), see `get_depth` and `locate_depth`.
@@ -73,6 +80,8 @@ A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed
   them to a function instead (`align_cells()`).
 - `(bool)__asm {...}` tests four bytes of accu: write `(byte)__asm`, which only takes the first.
 - An array of pointers to `__asm` functions stays empty: use `byt <name, >name` in an `__asm` block.
+- `for (k = 1; k < n; k++) if (p[k] >= from) p[k] += d;` with an array of pointers used the k of the round before. Use two
+  byte arrays (`p_lo`, `p_hi`).
 - `#pragma align(x, n)` must come after the declaration of x.
 - `return a = f(x);` isn't understood: two statements. `gets` is taken by stdio.h.
 

@@ -5,7 +5,7 @@ Anything not listed here doesn't work yet. The compiler says so, with the line.
 **Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
 `STATIC` (all four also with `:= value`), `PARAMETERS`,
 `IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
-`EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`. Comments: `*`, `NOTE`, `&&`. `;` continues
+`EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `SET PROCEDURE TO name`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
 
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
@@ -30,6 +30,21 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 **Functions:** `ABS ASC AT BOF CHR COL CTOD DELETED DTOC DTOS EMPTY EOF FOUND IF IIF INKEY INT LASTKEY LASTREC LEN
 LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SPACE STR SUBSTR TRANSFORM TRIM
 UPPER VAL`.
+
+## More than one source file
+
+- `DO invoice` without a `PROCEDURE invoice` in the program uses the file `invoice.prg` next to it. That becomes a file
+  INVOICE.KP on the disk of the C64, which is **loaded when it is called**. The same goes for a function: `Vat(x)` and `vat.prg`.
+- The file can begin with `PROCEDURE invoice` or `FUNCTION invoice(...)`, or at once with its statements (and
+  `PARAMETERS`). It can have more procedures; everybody can call them.
+- Loaded code stays in memory as long as there is room, so a second call is quick. When the room is needed, code that
+  isn't running goes first; then a small table goes back to the disk. All of this happens by itself.
+- `SET PROCEDURE TO tools`, in the main program, adds the procedures of `tools.prg` to the part that is always in memory: for
+  small functions that are used everywhere.
+- Good files are big and seldom used, such as a form or a report. A loop that calls a file which doesn't fit beside
+  its caller loads code all the time. Up to 32 files; the p-code of all together can be 64 KB.
+- An error tells the file and its line: `Error in INVOICE, line 12: ...`.
+- All files belong together: after compiling, copy all of them to the disk (`ketch.py my.prg -d` makes a disk with everything).
 
 ## LOCAL and STATIC, from Clipper 5
 

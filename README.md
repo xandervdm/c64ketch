@@ -13,8 +13,10 @@ standard `.DBF` file) at a time with an index. No reports yet. `docs/LANGUAGE.md
     ./build.sh test       test everything
 
 Your own program: `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
-runtime in it, ready to LOAD and RUN. If it uses tables, copy `build/ketchopen.prg`,
-`build/ketchsave.prg` and `build/ketchbig.prg` to its disk too, as KETCH.OPEN, KETCH.SAVE and KETCH.BIG (`tools/disk.py` can do that, see `build.sh`). (`.prg` is source on the PC and a program on the C64: that is
+runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
+needs. By hand: if it uses tables, copy `build/ketchopen.prg`,
+`build/ketchsave.prg` and `build/ketchbig.prg` to its disk too, as KETCH.OPEN, KETCH.SAVE and KETCH.BIG (`tools/disk.py` can do that, see `build.sh`), and the `.kp` files that the
+compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
 
 | | |
@@ -25,7 +27,7 @@ why the result is called `.c64.prg`.)
 | `docs/LANGUAGE.md` | what works, and what differs from Summer '87 |
 | `docs/PCODE.md` | the p-code between the two |
 | `samples`, `bench` | programs to try |
-| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `c64`: the simulator they run in |
+| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `c64`: the simulator they run in |
 | `tools` | disk images, the speed measurement, what takes the memory |
 
 The tests need a C++ compiler (`c++`). Building the runtime needs [Oscar64](https://github.com/drmortalwombat/oscar64).

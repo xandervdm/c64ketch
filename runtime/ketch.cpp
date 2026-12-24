@@ -25,42 +25,44 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   6
+#define VERSION   7
 #define TEXT_END  0xb800        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8780, , , {code, data})
+#pragma region(main, 0x0880, 0x8c80, , , {code, data})
 // THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
 // indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
 // in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8780
-#define SLOT_END   0x9980
+#define SLOT_START 0x8c80
+#define SLOT_END   0x9e80
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8780, 0x9980, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8c80, 0x9e80, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8780, 0x9980, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8c80, 0x9e80, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8780, 0x9980, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8c80, 0x9e80, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
+#pragma section(tape, 0, , , bss)
+#pragma region(tape, 0x0334, 0x0400, , , {tape})
 #pragma section(cells, 0, , , bss)
 #pragma region(cells, 0xb800, 0xbf00, , , {cells})
 #pragma region(vars, 0xbf00, 0xcc00, , , {bss, heap, stack})
 // $CC00 colours, $D000-$DBFF line table and names (under the I/O chips, see far()), $DC00 font, $E000 picture
 #pragma heapsize(0)
-#pragma stacksize(640)
+#pragma stacksize(768)
 
 // ---- The cells ---------------------------------------------------------------------
 #pragma bss(cells)
@@ -78,7 +80,8 @@ __zeropage byte rx, ry;                 // the cells an operation works on
 __zeropage byte op;                     // the instruction that runs now
 __zeropage word vec;                    // where its machine code is
 
-const byte* base;                       // the p-code
+const byte* pcode;                      // the p-code in the program: header, and what stays in memory
+const byte* base;                       // where offset 0 would be of the p-code that runs now: see go_far()
 byte vtop, ptop;                        // private cells go up from vtop, public ones down from ptop
 byte device;                            // the drive the program came from
 bool stopped;                           // QUIT, or an error
@@ -90,7 +93,10 @@ byte save_name[256], save_cell[256];
 #pragma bss(bss)
 // Calls that are still going on
 static const byte MAX_CALLS = 32;
-byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS], f_vtop[MAX_CALLS], f_args[MAX_CALLS];
+#pragma bss(tape)
+byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS], f_vtop[MAX_CALLS];
+#pragma bss(bss)
+byte f_args[MAX_CALLS];
 byte f_nargs[MAX_CALLS], f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
 byte f_base[MAX_CALLS];                 // fbase of the caller
 byte fbase;                             // the first cell of the LOCALs of the running procedure
@@ -101,18 +107,30 @@ char* text_start;
 char* text_top;
 char* text_end;                         // TEXT_END, or lower while there is an index
 
+// SOURCE FILES ON THE DISK. `DO name` can call name.prg, which is a file NAME.KP on the disk. It is loaded
+// when it is called, and stays as long as there is room:
+//     p-code that stays | loaded files, one after another | text_start ... texts ... text_top | free
+// Offsets in the p-code count through all files, so an offset tells the file. Loaded code can move or go
+// away at every new_text(): keep offsets, not addresses. Only cells can have the address of a text in it.
+static const byte MAX_FILES = 32;
+#pragma bss(tape)
+word f_start[MAX_FILES + 1];             // the offsets where they start, and where the last one ends
+#pragma bss(low)
+byte p_lo[MAX_FILES], p_hi[MAX_FILES];  // where a file is; p_hi 0: not in memory
+bool p_seen[MAX_FILES];                 // it was in memory before
+byte f_part[MAX_CALLS];                 // for the calls that are still going on: the file of the caller
+#pragma bss(bss)
+byte part;                              // the file that runs now, 0: p-code that stays
+struct SourceFile { word start, lines; };
+byte files_n, files_stay;               // how many files, and how many of those stay in memory
+const SourceFile* source_files;         // (one more than there are: where the last one ends)
+
 #ifdef COUNT
 unsigned long executed;
 #endif
 
 enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE };
-static const char* const messages[] = {
-    "", "wrong type", "no such variable", "number too big", "division by zero", "text longer than 255",
-    "out of memory", "too many variables", "too many calls inside each other", "wrong arguments", "bad p-code",
-    "", "bad file name", "no table is open", "not on the screen", "too many GETs or PROMPTs", "no such field", "not a key for an index", "no index is open",
-    "KETCH.OPEN, .SAVE or .BIG is not on this disk, or of another version",
-    "CONTINUE without LOCATE"
-};
+// (their texts are MESSAGES in compiler/ketch.py, in the same order: the first thing in far())
 
 // ---- Output ------------------------------------------------------------------------
 
@@ -151,13 +169,26 @@ __noinline byte far(word at) {
 }
 
 // An error stops the program, and tells the line: found with the line table
+static void print_far(word p) { for (byte n = far(p); n; n--) put(far(++p)); }
+
+// The source file of an offset in the p-code
+__noinline byte part_at(word offset) {
+    byte k = files_n - 1;
+    while (k && offset < f_start[k]) k--;
+    return k;
+}
+
 static const byte halt[12] = {0};        // QUIT: where ip goes after an error
 const char* disk_message();
 __noinline void error(byte e) {
     if (stopped) return;
     stopped = true;
-    word at = ip - base - 1, pc = 0, line = 0;
-    word p = far_from;
+    word at = ip - base - 1, line = 0;
+    byte k = part_at(at);
+    word pc = f_start[k], p = source_files[k].lines;
+    word name = p;
+    byte len = far(p);
+    p += len + 1;
     for (;;) {
         byte a = far(p), b = far(p + 1);
         if (!a && !b) break;
@@ -168,10 +199,17 @@ __noinline void error(byte e) {
     }
     ip = halt;
     put(13);
-    print("Error in line ");
-    print_word(line);
+    print("Error in ");
+    print_far(name);
+    if (len && line) print(", ");
+    if (line) { print("line "); print_word(line); }
     print(": ");
-    print(e == ERR_DISK ? disk_message() : messages[e]);
+    if (e == ERR_DISK) print(disk_message());
+    else {
+        p = far_from;
+        while (e--) p += far(p) + 1;
+        print_far(p);
+    }
     put(13);
 }
 
@@ -222,17 +260,108 @@ void collect() {
     text_top = to;
 }
 
+#pragma optimize(push)
+#pragma optimize(size, outline)
+// ---- Loaded p-code ------------------------------------------------------------------
+
+static bool cell_lives(byte x) { return x < sp || (x >= STACK_CELLS && x < vtop) || x >= ptop; }
+
+// (Not an array of pointers: Oscar64 then used the k of the round before, in a loop like that of shift())
+static char* loaded_at(byte k) { return (char*)(p_lo[k] | (p_hi[k] << 8)); }
+static void set_address(byte k, char* a) { p_lo[k] = (byte)(word)a; p_hi[k] = (word)a >> 8; }
+
+// Move all from this address up to text_top, loaded code and texts, by d bytes (down: d is negative)
+static void shift(char* from, word d) {
+    char* a = from;
+    char* b = text_top;
+    if (d & 0x8000) {
+        while (a != b) { a[d] = *a; a++; }
+    } else {
+        while (b != a) { b--; b[d] = *b; }
+    }
+    byte x = NONE;
+    do {                                                // (cells not in use too: that does no harm)
+        x--;
+        if (vT[x] == 'C') {
+            char* s = text_of(x);
+            if (s >= from) set_text(x, s + d);
+        }
+    } while (x);
+    for (byte k = files_stay; k < files_n; k++)
+        if (loaded_at(k) >= from) {
+            set_address(k, loaded_at(k) + d);
+            if (k == part) { base += d; ip += d; }
+        }
+    text_start += d;
+    text_top += d;
+}
+
+// Take file k out of memory. Variables can have texts that stand in its code: copy those first. False: no room
+static bool evict(byte k) {
+    word size = f_start[k + 1] - f_start[k];
+    char* a = loaded_at(k);
+    for (byte x = 0; x < NONE; x++)
+        if (vT[x] == 'C' && cell_lives(x)) {
+            char* s = text_of(x);
+            if (s >= a && s < a + size) {
+                byte len = vD[x];
+                char* to = text_top;
+                if ((word)text_end - (word)to < len + 2) return false;
+                to[0] = len;
+                to[1] = NONE;
+                to += 2;
+                set_text(x, to);
+                for (byte i = 0; i < len; i++) to[i] = s[i];
+                text_top = to + len;
+            }
+        }
+    p_hi[k] = 0;
+    shift(a + size, -size);
+    return true;
+}
+
+// Take a file out of memory that isn't running, the one loaded first. idle: nor will be returned to
+static bool evict_one(bool idle) {
+    byte best = 0;
+    for (byte k = files_stay; k < files_n; k++) {
+        if (p_hi[k] == 0 || k == part) continue;
+        if (idle) {
+            byte c = 0;
+            while (c < calls && f_part[c] != k) c++;
+            if (c < calls) continue;
+        }
+        if (best == 0 || loaded_at(k) < loaded_at(best)) best = k;
+    }
+    return best && evict(best);
+}
+
+// Make this much room behind the texts. what_for: a text, a file that is loaded for the first time, or one that was
+// here before. Then rather put the table on the disk than throw code away that is needed again and again.
+bool give_back();
+enum { FOR_TEXT, FOR_FILE, FOR_FILE_AGAIN };
+__noinline bool make_room(word need, byte what_for) {
+    byte way = what_for == FOR_FILE_AGAIN ? 0 : 1;
+    for (;;) {
+        collect();
+        if (stopped) return false;
+        if ((word)text_end - (word)text_top >= need) return true;
+        bool done = false;
+        if (way == 1) done = evict_one(true);
+        else if (way == 3) done = evict_one(false);
+        else if (way == 4) {                            // the caller: it is loaded again afterwards
+            if (what_for != FOR_TEXT && part && p_hi[part]) evict(part);
+        } else if (way == 5) { error(ERR_MEMORY); return false; }
+        else give_back();
+        if (!done) way++;
+    }
+}
+#pragma optimize(pop)
+
 bool give_back();
 // Room for a text of len characters. Every other text may move: look up addresses afterwards.
 char* new_text(byte len) {
     word need = len + 2;
-    if ((word)text_end - (word)text_top < need) {
-        collect();
-        if ((word)text_end - (word)text_top < need) {
-            if (give_back()) collect();
-            if ((word)text_end - (word)text_top < need) { error(ERR_MEMORY); return text_start; }
-        }
-    }
+    if ((word)text_end - (word)text_top < need && !make_room(need, FOR_TEXT)) return text_start;
     char* s = text_top;
     s[0] = len;
     s[1] = NONE;
@@ -648,18 +777,29 @@ __noinline void copy_cell(byte to, byte from) {
     v0[to] = v0[from]; v1[to] = v1[from]; v2[to] = v2[from]; v3[to] = v3[from];
 }
 
+void go_far(word offset);
+word stay_end;                          // the offset where the p-code ends that stays in memory
+word target;                            // where enter() or leave() want to go on: go_there() must follow. (It can load a file,
+                                        // and so in the end call run(). Apart from them, that costs them no time)
+// Go on at this offset of the p-code. After an error, ip stays at QUIT
+__noinline void go_there() {
+    if (stopped) return;
+    if (!part && target < stay_end) ip = pcode + target; else go_far(target);
+}
 static void enter(word offset, byte args, byte kind) {
     if (calls == MAX_CALLS || sp > STACK_CELLS - 16) { error(ERR_CALLS); return; }
     byte c = calls++;
-    f_lo[c] = (word)ip & 255;
-    f_hi[c] = (word)ip >> 8;
+    word from = ip - base;
+    f_lo[c] = (byte)from;
+    f_hi[c] = from >> 8;
+    f_part[c] = part;
     f_saves[c] = saves;
     f_vtop[c] = vtop;
     f_args[c] = sp - args;
     f_kind[c] = kind;
     f_nargs[c] = args;
     f_base[c] = fbase;                  // (an expression such as VALID uses those of its procedure)
-    ip = base + offset;
+    target = offset;
 }
 
 // PARAMETERS: the arguments are still on the stack, from f_args on
@@ -702,7 +842,7 @@ static bool leave(bool has) {
     fbase = f_base[c];
     if (get_depth > c) end_gets();                      // GETs or a LOCATE with LOCALs that are gone
     if (locate_depth > c) locate_at = locate_depth = 0;
-    ip = (const byte*)(f_lo[c] | (f_hi[c] << 8));
+    target = f_lo[c] | (f_hi[c] << 8);
     return kind == 2;
 }
 
@@ -719,7 +859,7 @@ static void make_locals(byte n, byte params, byte args) {
 }
 
 __noinline void vm_enter(byte proc, byte args, byte kind) {
-    const byte* p = base + 10 + 4 * (word)proc;
+    const byte* p = pcode + 10 + 4 * (word)proc;
     enter(*(const word*)p, args, kind);
     if (!stopped) make_locals(p[2], p[3], args);
 }
@@ -733,24 +873,29 @@ static byte local(byte n) {
 void run();
 // Call a p-code function from the runtime (a VALID, a key): its arguments are on the stack, where
 // it leaves its result.
-// Each takes some of the small stack, so there is a limit.
+// Each takes some of both small stacks, so there is a limit: 8 deep for the stack of the 6502. How much of Oscar64's own
+// stack is left is measured (its pointer is at $23): from one run() to the next takes 105 bytes at most, for SEEK.
 byte nested;
 static const byte MAX_NESTED = 8;
+static const word STACK_NEED = 112;
+extern void StackStart;
 __noinline void run_nested() {
     if (stopped) return;
-    if (nested == MAX_NESTED) { error(ERR_CALLS); return; }
+    if (nested == MAX_NESTED || *(volatile word*)0x23 < (word)&StackStart + STACK_NEED) { error(ERR_CALLS); return; }
     nested++;
     run();
     nested--;
 }
 void vm_call(byte proc, byte args) {
     vm_enter(proc, args, 2);
+    go_there();
     run_nested();
 }
 
 // The same for an expression of the program (VALID): it ends with RET
 void vm_call_at(word offset) {
     enter(offset, 0, 2);
+    go_there();
     run_nested();
 }
 
@@ -771,33 +916,77 @@ __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it
 static const byte LFN_PART = 5;
 void release_index();
 
-// Load a part, if it isn't in memory. The border is light meanwhile.
-__noinline bool load_part(byte p) {
-    if (part_now == p) return true;
+// Read a file that must begin with this word: how much there is behind it, or 0. The border is light meanwhile.
+__noinline word read_file(const char* name, word first, char* to, word size) {
     release_index();                                // (a 1541 can have three files open)
-    part_now = PART_NONE;
     byte border = vic.color_border;
     vic.color_border = LIGHT_BLUE;
-    bool ok = false;
-    krnio_setnam(p == PART_OPEN ? "KETCH.OPEN" : p == PART_SAVE ? "KETCH.SAVE" : "KETCH.BIG");
+    word n = 0, w;
+    krnio_setnam(name);
     if (krnio_open(LFN_PART, device, 0)) {
-        word at;
-        if (Dbf::serial_read(LFN_PART, (char*)&at, 2) == 2 && at == SLOT_START) {
-            Dbf::serial_read(LFN_PART, (char*)SLOT_START, SLOT_END - SLOT_START);
-            ok = krnio_pstatus[LFN_PART] == KRNIO_EOF;
-            for (byte i = 0; i < sizeof(stamp); i++)
-                if (((const char*)SLOT_START)[i] != stamp[i]) ok = false;
+        if (Dbf::serial_read(LFN_PART, (char*)&w, 2) == 2 && w == first) {
+            n = Dbf::serial_read(LFN_PART, to, size);
+            if (krnio_pstatus[LFN_PART] != KRNIO_EOF) n = 0;
         }
         krnio_close(LFN_PART);
     }
     vic.color_border = border;
-    if (ok) part_now = p;
-    return ok;
+    return n;
+}
+
+// Load a part, if it isn't in memory
+__noinline bool load_part(byte p) {
+    if (part_now == p) return true;
+    part_now = PART_NONE;
+    if (!read_file(p == PART_OPEN ? "KETCH.OPEN" : p == PART_SAVE ? "KETCH.SAVE" : "KETCH.BIG", SLOT_START, (char*)SLOT_START,
+                   SLOT_END - SLOT_START)) return false;
+    for (byte i = 0; i < sizeof(stamp); i++)
+        if (((const char*)SLOT_START)[i] != stamp[i]) return false;
+    part_now = p;
+    return true;
 }
 __noinline bool use_part(byte p) {
     if (load_part(p)) return true;
     error(ERR_PART);
     return false;
+}
+
+#pragma optimize(push)
+#pragma optimize(size, outline)
+// Load source file k behind the others
+word file_stamp;                        // the first two bytes of its files belong to this program
+__noinline bool load_file(byte k) {
+    word size = f_start[k + 1] - f_start[k];
+    if (!make_room(size, p_seen[k] ? FOR_FILE_AGAIN : FOR_FILE)) return false;
+    p_seen[k] = true;
+    char* at = text_start;
+    shift(at, size);
+    char name[14];
+    word p = source_files[k].lines;
+    byte n = far(p);
+    for (byte i = 0; i < n; i++) name[i] = far(++p);
+    name[n] = '.'; name[n + 1] = 'K'; name[n + 2] = 'P'; name[n + 3] = 0;
+    if (read_file(name, file_stamp + k, at, size) == size) {
+        set_address(k, at);
+        return true;
+    }
+    shift(at + size, -size);
+    error(ERR_PART);
+    return false;
+}
+#pragma optimize(pop)
+// Go to another file, and load it if it isn't there
+__noinline void go_far(word offset) {
+    const byte* b = pcode;
+    byte k = part_at(offset);
+    if (k < files_stay) k = 0;
+    else {
+        if (p_hi[k] == 0 && !load_file(k)) return;
+        b = (const byte*)loaded_at(k) - f_start[k];
+    }
+    part = k;
+    base = b;
+    ip = b + offset;
 }
 
 #pragma optimize(push)
@@ -1701,13 +1890,15 @@ void run() {
             sp--;
             break;
         }
-        case 32: ip += 2; vm_enter(ip[-2], ip[-1], 1); break;
-        case 33: ip += 2; vm_enter(ip[-2], ip[-1], 0); break;
+        case 32: ip += 2; vm_enter(ip[-2], ip[-1], 1); go_there(); break;
+        case 33: ip += 2; vm_enter(ip[-2], ip[-1], 0); go_there(); break;
         case 34:
         case 35: {                                      // RET, RETN
             bool has = ip[-1] == 34;
             if (!calls) { stopped = true; ip = halt; return; }
-            if (leave(has)) return;
+            bool nested_call = leave(has);
+            go_there();
+            if (nested_call) return;
             break;
         }
         case 36: ip += 2; function(ip[-2], ip[-1]); break;
@@ -1839,6 +2030,7 @@ void run() {
             if (!locate_at) { error(ERR_LOCATE); break; }
             enter(locate_at, 0, 1);
             fbase = locate_base;
+            go_there();
             break;
         case 75: sp--; is_found = v0[sp] != 0; break;   // SETFOUND
         case 76: pack(); break;
@@ -1901,9 +2093,23 @@ __export byte font_there = 0;           // (not cleared by RUN: the font is stil
 // What is only needed at the start: in KETCH.OPEN, which is in memory then
 #pragma code(p1code)
 __noinline void start_up() {
-    base = (const byte*)*(volatile word*)(header + 8);
+    base = pcode;
     far_from = *(const word*)(base + 6);
     names_at = *(const word*)(base + 8);
+    const byte* h = base + 10 + 4 * (word)base[3];
+    files_n = h[0];
+    files_stay = h[1];
+    file_stamp = *(const word*)(h + 2);
+    source_files = (const SourceFile*)(h + 4);
+    // A small table is only kept in memory as a whole if the biggest file fits beside it
+    for (byte k = 0; k < MAX_FILES; k++) { p_hi[k] = 0; p_seen[k] = false; }
+    for (byte k = 0; k <= files_n; k++) f_start[k] = source_files[k].start;
+    stay_end = f_start[files_stay];
+    text_room = 1024;
+    for (byte k = files_stay; k < files_n; k++) {
+        word size = f_start[k + 1] - f_start[k] + 512;
+        if (size > text_room) text_room = size;
+    }
     text_start = (char*)base + far_from;                // what is behind is moved away
     text_top = text_start;
     text_end = (char*)TEXT_END;
@@ -1949,13 +2155,13 @@ int main() {
     *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
     mmap_trampoline();                                  // interrupts are safe from here on
     // At a second RUN another part can be in the slot. Without this one nothing works
-    base = (const byte*)*(volatile word*)(header + 8);
+    pcode = (const byte*)*(volatile word*)(header + 8);
     if (!load_part(PART_OPEN)) goto back;
     start_up();
-    if (base[0] != 'K' || base[1] != 'P' || base[2] != VERSION) {
+    if (pcode[0] != 'K' || pcode[1] != 'P' || pcode[2] != VERSION) {
         print("Wrong p-code version\r");
     } else {
-        ip = base + *(const word*)(base + 10);
+        ip = pcode + *(const word*)(pcode + 10);
 #ifdef COUNT
         executed = 0;
 #endif
@@ -1988,8 +2194,8 @@ back:
     }
     // Back to BASIC. It must start again, because its memory was used. The program is still there:
     // tell BASIC where it ends, so that RUN works again (not if it goes up to BASIC's own end).
-    word end = (word)text_start;
-    bool keep = text_start && end < 0x9e00;
+    word end = (word)pcode + far_from;
+    bool keep = far_from && end < 0x9e00;
     *(volatile byte*)0xfb = (byte)end;
     *(volatile byte*)0xfc = end >> 8;
     *(volatile byte*)0xfd = keep;

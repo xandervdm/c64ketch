@@ -22,14 +22,15 @@ def check(what, ok, more=''):
         print('FAIL', what, more)
 
 
-def play(name, source, keys, disk, end='back to BASIC', more=()):
+def play(name, source, keys, disk, end='back to BASIC', more=(), find=lambda name: None):
     """Returns the screens at every {SNAP}, and the files on the disk afterwards"""
-    p = ketch.Compiler(source).compile()
+    c = ketch.Compiler(source, find)
+    p = c.compile()
     for i in range(1, 20):                      # (none left from an earlier run; empty: not made)
         path = os.path.join(run.OUT, '%s.%d' % (name, i))
         if os.path.exists(path):
             open(path, 'wb').close()
-    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more)
+    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts)
     check(name + ' ends', how.startswith(end), how)
     shots = []
     for i in range(1, keys.count('{SNAP}') + 1):
@@ -60,7 +61,7 @@ s, f = play('customer', source,
             '{RET}{RET}{SNAP}'
             't{SNAP} '                                 # Total (a letter chooses)
             'fzeil{RET}{SNAP}{RET}Jan{RET}{RET}{CLR}Drachten{STOP}'      # Find by the first letters, change
-            'fqqq{RET}{SNAP} ' 'b{SNAP}   {STOP}{SNAP} ', disk)
+            'fqqq{RET}{SNAP} ' 'b{SNAP}   {STOP}{SNAP} ', disk, find=ketch.finder(os.path.join(ROOT, 'samples/customer.prg')))
 new = table(f['CUSTOMER.DBF'])
 check('menu', '40 customers in the file' in s[0])
 check('empty name', 'Please type a name' in s[1])
@@ -243,6 +244,21 @@ check('own LOCALs in READ', '90 91 92 93 60 ab 2' in words, words)
 check('GETs of a procedure that has ended', 'nothing left 13' in words, words)
 check('MENU TO', 'Third 2 ' in words and 'Fifth 2 ' in words, words)
 check('COUNT and SUM', '%d %.2f' % (sum(b > 1000 for b in v), sum(b for b, r in zip(v, old) if r['LASTNAME'].strip() == 'Smith')) in words, words)
+
+# ---- A file of the program that isn't on the disk, or belongs to another version of it ----
+def one(name):
+    return '? "in the file"' if name == 'PIECE' else None
+
+
+s, f = play('missing', 'USE customer\nREPLACE city WITH "Here"\n? "before"\nDO piece', '{SNAP} ', disk, find=one)
+check('in the file', 'in the file' in s[0], s[0])
+other = ketch.Compiler('DO piece\n? 1', one)
+other.compile()
+for what, more in ('not there', []), ('of another one', other.parts):
+    c = ketch.Compiler('USE customer\nREPLACE city WITH "Here"\n? "before"\nDO piece', one)
+    text, how = run.run_pcode('missing', c.compile(), '-dTEXT_ONLY', disk=disk + more)
+    check(what, 'Error in line 4: A file of the program' in text and how.startswith('back'), text + how)
+    check(what + ': saved', table(files(os.path.join(run.OUT, 'missing.d64'))['CUSTOMER.DBF'])[0]['CITY'].strip() == 'Here')
 
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30

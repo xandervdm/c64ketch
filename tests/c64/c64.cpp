@@ -252,6 +252,7 @@ static u8 drive_read(int sa) {
         return c;
     }
     Channel& c = ch[sa];
+    if (!c.kind) { ram[0x90] = 0x42; return 13; }       // (never opened, as when a file isn't there: the drive says nothing)
     if (!c.kind || c.kind == 'W' || c.at >= c.data.size()) {
         if (c.kind != '#') finish("read after the end of a file: a real 1541 can hang here");
         ram[0x90] = 0x42; return 13;

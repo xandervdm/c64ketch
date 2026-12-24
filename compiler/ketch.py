@@ -5,6 +5,7 @@
     python3 compiler/ketch.py hello.prg -o NAME     another name
         -p    write only the p-code
         -l    also list the p-code
+        -d    also make a disk: python3 compiler/ketch.py my.prg -d customer.dbf ... makes build/my.d64
         -w    warn when a procedure changes a variable that it has not declared
 
 HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
@@ -12,11 +13,37 @@ to bottom, and writes p-code at the same time (docs/PCODE.md); jumps forward are
 It keeps no tree of the program, so that a compiler on the C64 itself could work the same way.
 docs/LANGUAGE.md tells what it understands.
 """
-import os, re, sys
+import os, re, sys, zlib
 
-VERSION = 6
+VERSION = 7
+MAX_FILES = 32          # as in runtime/ketch.cpp
 TEXT_END = 0xb800       # as in runtime/ketch.cpp
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# The errors while a program runs, in the order of ERR_... in runtime/ketch.cpp. They go to $D000 with the line table
+MESSAGES = [
+    '',
+    'wrong type',
+    'no such variable',
+    'number too big',
+    'division by zero',
+    'text longer than 255',
+    'out of memory',
+    'too many variables',
+    'too many calls inside each other',
+    'wrong arguments',
+    'bad p-code',
+    '',
+    'bad file name',
+    'no table is open',
+    'not on the screen',
+    'too many GETs or PROMPTs',
+    'no such field',
+    'not a key for an index',
+    'no index is open',
+    'A file of the program (KETCH.... or .KP) is not on this disk, or of another version',
+    'CONTINUE without LOCATE',
+]
 
 # name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.
 FUNCTIONS = {
@@ -51,7 +78,9 @@ LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC'''.split() + sorted(LATER)
 
 
 class Error(Exception):
-    pass
+    def __init__(self, text, file=''):
+        super().__init__(text)
+        self.file = file                # '': the main program
 
 
 TOKEN = re.compile(r'''\s*(?:
@@ -112,11 +141,15 @@ def read_source(text):
 
 
 class Compiler:
-    def __init__(self, text):
-        self.source = text
+    def __init__(self, text, find=lambda name: None):
+        """find(name): the text of name.prg, or None: for DO name and SET PROCEDURE TO name"""
+        self.source, self.find = text, find
         self.code = bytearray()
         self.names = {}                 # variable -> number
-        self.lines = []                 # (offset in the code, line)
+        self.lines = []                 # (offset in the code, line), for this file
+        self.files = []                 # the source files: dict(name, start: offset in the code, lines, disk: on the disk?)
+        self.memory_files = []          # SET PROCEDURE TO: still to be compiled
+        self.functions = set()          # called as NAME()
         self.blocks = []                # open IF, DO ...
         self.procs = {'': 0}            # name -> number; '' is the main program
         self.starts = {0: 0}            # number -> offset
@@ -191,7 +224,7 @@ class Compiler:
         """For the warnings: this procedure changes a variable that it hasn't declared"""
         name = name[:10]
         if self.proc and name not in self.declared and name not in self.locals and name not in self.statics:
-            self.loose.setdefault((self.proc, name), self.line)
+            self.loose.setdefault((self.proc, name), (self.files[-1]['name'], self.line))
 
     def proc_no(self, name):
         name = name[:10]
@@ -199,7 +232,7 @@ class Compiler:
             if len(self.procs) == 255:
                 raise Error('more than 254 procedures')
             self.procs[name] = len(self.procs)
-            self.proc_line[name] = self.line
+            self.proc_line[name] = self.files[-1]['name'], self.line
         return self.procs[name]
 
     def number(self, text):
@@ -389,7 +422,7 @@ class Compiler:
             self.emit('FUNC', FUNCTION_NO[name], n)
             return
         if name[:10] not in self.own:
-            raise Error('no function ' + name + '()')
+            self.functions.add(name[:10])               # (it can be in a file that comes later)
         n = self.arguments(paren_end)
         self.expect(')')
         self.emit('CALL', self.proc_no(name), n)
@@ -400,33 +433,73 @@ class Compiler:
         if self.peek()[0] != 'end':
             raise Error('not expected here: ' + self.peek()[1])
 
+    def defined(self, text):
+        """The names of the procedures and functions in a source"""
+        found = (re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:\([^)]*\)\s*)?(?:&&.*)?$', line, re.I) for _, line in read_source(text))
+        return {m[1].upper()[:10] for m in found if m}
+
     def compile(self):
-        # Which functions the source has itself: so NAME(...) can be checked at once
-        self.own = set()
-        for _, line in read_source(self.source):
-            m = re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:\([^)]*\)\s*)?(?:&&.*)?$', line, re.I)
-            if m:
-                self.own.add(m[1].upper()[:10])
+        """Returns what goes into the program; self.parts are the files for the disk: (name, contents)"""
+        self.own = self.defined(self.source)            # so that a function can have the name of a built-in one
+        self.compile_file('', self.source, False)
+        done = set()
+        while self.memory_files:
+            name, text = self.memory_files.pop(0)
+            if name not in done:
+                done.add(name)
+                self.compile_file(name, text, False)
+        # What is called and isn't there must be a file: it is loaded from the disk when it is called
+        while True:
+            missing = [name for name, n in self.procs.items() if n not in self.starts]
+            if not missing:
+                return self.link()
+            name = missing[0]
+            text = self.find(name)
+            if text is None:
+                file, line = self.proc_line[name]
+                raise Error('line %d: no %s' % (line, 'function %s()' % name if name in self.functions else 'procedure ' + name), file)
+            self.own |= self.defined(text)
+            self.compile_file(name, text, True)
+            if self.memory_files:
+                raise Error('SET PROCEDURE only works in the main program', name)
+            if self.procs[name] not in self.starts:
+                raise Error('there is no PROCEDURE %s in it' % name, name)
+
+    def compile_file(self, name, text, disk):
+        """A file on the disk can begin without PROCEDURE: then that code is the procedure with its name"""
+        if len(self.files) == MAX_FILES:
+            raise Error('more than %d files' % MAX_FILES)
+        self.lines = []
+        self.files.append(dict(name=name, start=len(self.code), lines=self.lines, disk=disk))
+        self.bare = True                                # no statement yet. False: there is one; None: a PROCEDURE has begun
+        if name:
+            self.begin_proc(name if disk else '')
+            if disk:
+                self.starts[self.proc_no(name)] = len(self.code)
         self.line = 0
-        done = False
-        for self.line, line in read_source(self.source):
+        for self.line, line in read_source(text):
             try:
                 self.toks, self.i, self.depth = tokenize(line), 0, 0
                 if not self.toks:
                     continue
                 before = len(self.code)
+                heading = (self.word('PROCEDURE') or self.word('FUNCTION')) and self.peek(1)[0] == 'name'
+                if self.bare and not heading:
+                    if name and not disk:
+                        raise Error('a file for SET PROCEDURE must begin with PROCEDURE or FUNCTION')
+                    self.bare = False
                 self.statement()
                 if len(self.code) > before:
                     self.lines.append((before, self.line))
             except Error as e:
-                raise Error('line %d: %s' % (self.line, e))
+                raise Error('line %d: %s' % (self.line, e), name)
         if self.blocks:
-            raise Error('line %d: %s is never closed' % (self.blocks[-1]['line'], self.blocks[-1]['kind']))
+            raise Error('line %d: %s is never closed' % (self.blocks[-1]['line'], self.blocks[-1]['kind']), name)
+        if self.bare and name and not disk:
+            return
         self.end_proc()
-        for name, n in self.procs.items():
-            if n not in self.starts:
-                raise Error('line %d: no procedure %s' % (self.proc_line[name], name))
-        return self.link()
+        if disk:
+            self.emit('QUIT')                           # (never reached: evict() in the runtime wants 2 bytes that are no text)
 
     def begin_proc(self, name):
         self.proc = name
@@ -439,8 +512,8 @@ class Compiler:
         self.frames[self.procs[self.proc]] = (self.n_locals, self.n_params)
 
     def warnings(self):
-        return ['line %d: %s changes %s, which it has not declared' % (line, proc, name)
-                for (proc, name), line in self.loose.items() if name not in self.publics]
+        return ['%sline %d: %s changes %s, which it has not declared' % (file and file.lower() + '.prg, ', line, proc, name)
+                for (proc, name), (file, line) in self.loose.items() if name not in self.publics]
 
     def statement(self):
         kind, v = self.peek()
@@ -748,7 +821,12 @@ class Compiler:
         name = self.take_name()[:10]
         if not self.proc and not self.code and 'MAIN' in self.own:
             self.emit('DO', self.proc_no('MAIN'), 0)    # nothing before the first procedure: begin with Main()
-        self.end_proc()
+        if self.bare and self.files[-1]['name']:        # nothing before it: the file has no code without a name
+            if self.files[-1]['disk']:
+                del self.starts[self.procs[self.proc]]
+        else:
+            self.end_proc()
+        self.bare = None
         n = self.proc_no(name)
         if n in self.starts:
             raise Error('there is a %s already' % name)
@@ -884,9 +962,10 @@ class Compiler:
         """Go over an expression, to come back to it"""
         keep = len(self.code)
         names, procs = dict(self.names), dict(self.procs)
+        functions = set(self.functions)
         self.expr()
         del self.code[keep:]
-        self.names, self.procs = names, procs
+        self.names, self.procs, self.functions = names, procs, functions
 
     def do_read(self):
         self.emit('READ')
@@ -989,6 +1068,17 @@ class Compiler:
             at = self.aside(self.expr)
             self.outside = ''
             self.emit('FILTER', *at.to_bytes(2, 'little'))
+        elif self.words('PROCEDURE'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            if self.peek()[0] != 'end':
+                name = self.take_name()[:10]
+                text = self.find(name)
+                if text is None:
+                    raise Error('no file %s.prg' % name.lower())
+                if name not in [n for n, _ in self.memory_files]:
+                    self.memory_files.append((name, text))
+                    self.own |= self.defined(text)
         elif self.words('DATE'):
             order = {'BRITISH': 0, 'FRENCH': 0, 'AMERICAN': 1, 'ANSI': 2}
             name = self.take_name()
@@ -1297,7 +1387,7 @@ class Compiler:
     def link(self):
         """Header, code and line table. Addresses were counted from the start of the code."""
         n = len(self.procs)
-        head = 10 + 4 * n
+        head = self.head = 10 + 4 * n + 4 + 4 * (len(self.files) + 1)
         code = bytearray(self.code)
         i = 0
         while i < len(code):
@@ -1318,8 +1408,45 @@ class Compiler:
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
             i += 1 + size
             self.listing.append((start + head, op, bytes(code[start + 1:i])))
-        table, pc, line = bytearray(), 0, 0
-        for at, ln in sorted(self.lines):
+        # The code that stays in memory comes first. The line tables and the names of the variables go to $D000
+        disk = [f for f in self.files if f['disk']]
+        end = disk[0]['start'] if disk else len(code)
+        names = bytes((len(self.names),)) + b''.join(bytes((len(x),)) + x.encode() for x in self.names)
+        tables = [bytes((len(f['name']),)) + f['name'].encode() + self.line_table(f, head) for f in self.files]
+        messages = b''.join(bytes((len(m),)) + m.encode() for m in MESSAGES)
+        self.no_lines = []
+        for k in reversed(range(1, len(tables))):       # too much? Then errors in some files tell no line
+            if len(messages) + sum(map(len, tables)) + len(names) <= 0xc00:
+                break
+            tables[k] = tables[k][:1 + tables[k][0]] + b'\0\0'
+            self.no_lines.append(self.files[k]['name'])
+        self.moved = len(messages) + sum(map(len, tables)) + len(names)
+        if self.moved > 0xc00:
+            raise Error('too many statements or names')          # (the memory from $D000 to $DBFF)
+        lines = head + end
+        out = b'KP' + bytes((VERSION, n))
+        for w in (lines + self.moved, lines, lines + self.moved - len(names)):
+            out += w.to_bytes(2, 'little')
+        for i in range(n):
+            out += (self.starts[i] + head).to_bytes(2, 'little') + bytes(self.frames[i])
+        stamp = zlib.crc32(code + bytes(tables[0]) + names) & 0xffff
+        out += bytes((len(self.files), len(self.files) - len(disk))) + stamp.to_bytes(2, 'little')
+        at = lines + len(messages)
+        for f, t in zip(self.files + [dict(start=len(code))], tables + [b'']):
+            if f['start'] + head > 0xffff:
+                raise Error('more than 64 KB of p-code')
+            out += (f['start'] + head).to_bytes(2, 'little') + at.to_bytes(2, 'little')
+            at += len(t)
+        self.parts = []
+        for k, f in enumerate(self.files):
+            if f['disk']:
+                to = self.files[k + 1]['start'] if k + 1 < len(self.files) else len(code)
+                self.parts.append((f['name'] + '.KP', ((stamp + k) & 0xffff).to_bytes(2, 'little') + code[f['start']:to]))
+        return bytes(out + code[:end] + messages + b''.join(tables) + names)
+
+    def line_table(self, f, head):
+        table, pc, line = bytearray(), f['start'] + head, 0
+        for at, ln in sorted(f['lines']):
             a, b = at + head - pc, ln - line
             if b < 0 or (not a and not b):
                 continue
@@ -1329,24 +1456,13 @@ class Compiler:
                 a, b = a - min(a, 255), b - min(b, 255)
             if a or b:
                 table += bytes((a, b))
-        table += b'\0\0'
-        names = bytes((len(self.names),)) + b''.join(bytes((len(x),)) + x.encode() for x in self.names)
-        lines = head + len(code)
-        out = b'KP' + bytes((VERSION, n))
-        for w in (lines + len(table) + len(names), lines, lines + len(table)):
-            out += w.to_bytes(2, 'little')
-        for i in range(n):
-            out += (self.starts[i] + head).to_bytes(2, 'little') + bytes(self.frames[i])
-        if len(table) + len(names) > 0xc00:
-            raise Error('too many statements or names')          # (the memory from $D000 to $DBFF)
-        self.moved = len(table) + len(names)
-        return bytes(out + code + table + names)
+        return bytes(table + b'\0\0')
 
     def list(self):
         names = {n: s for s, n in self.names.items()}
         procs = {n: s or 'main' for s, n in self.procs.items()}
-        head = 10 + 4 * len(self.procs)
-        at_line = {a + head: l for a, l in self.lines}
+        head = self.head
+        at_line = {a + head: l for f in self.files for a, l in f['lines']}
         for at, op, args in self.listing:
             if op in ('VAR', 'STORE', 'PRIVATE', 'PUBLIC', 'REF', 'ADDI', 'REPLACE', 'INDEX', 'ONCE', 'OPT'):
                 s = ' '.join([names[args[0]]] + [str(x) for x in args[1:]])
@@ -1375,19 +1491,31 @@ def join_runtime(pcode, runtime):
     prg[at + 8:at + 10] = where.to_bytes(2, 'little')
     left = TEXT_END - where - len(pcode)
     if left < len(font):
-        raise Error('the program is %d bytes too big' % (len(font) - left))
+        raise Error('the program is %d bytes too big: put some procedures in files of their own (docs/LANGUAGE.md)' % (len(font) - left))
     return bytes(prg + pcode + font), len(prg), left
+
+
+def finder(source):
+    """For Compiler(): finds NAME.prg in the folder of the source, whatever the capitals"""
+    folder = os.path.dirname(os.path.abspath(source))
+
+    def find(name):
+        for f in sorted(os.listdir(folder)):
+            if f.upper() == name + '.PRG' and f != os.path.basename(source):
+                return open(os.path.join(folder, f), encoding='utf-8').read()
+    return find
 
 
 def main():
     args = sys.argv[1:]
     out = args.pop(args.index('-o') + 1) if '-o' in args[:-1] else None
     files = [a for a in args if not a.startswith('-')]
-    if len(files) != 1:
+    if not files or (len(files) > 1 and '-d' not in args):
         sys.exit(__doc__)
     name = os.path.splitext(os.path.basename(files[0]))[0]
+    build = os.path.join(ROOT, 'build')
     try:
-        c = Compiler(open(files[0], encoding='utf-8').read())
+        c = Compiler(open(files[0], encoding='utf-8').read(), finder(files[0]))
         pcode = c.compile()
         if '-w' in args:
             for w in c.warnings():
@@ -1395,16 +1523,33 @@ def main():
         if '-l' in args:
             c.list()
         only = '-p' in args
-        out = out or os.path.join(ROOT, 'build', name + ('.pco' if only else '.c64.prg'))
-        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        out = out or os.path.join(build, name + ('.pco' if only else '.c64.prg'))
+        folder = os.path.dirname(os.path.abspath(out))
+        os.makedirs(folder, exist_ok=True)
         if only:
             data = pcode
         else:
-            data, size, left = join_runtime(pcode, os.path.join(ROOT, 'build', 'ketch-rt.prg'))
+            data, size, left = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
         open(out, 'wb').write(data)
         print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + c.moved)))
+        for n, data in c.parts:
+            open(os.path.join(folder, n.lower()), 'wb').write(data)
+            print('    %s: %d bytes, loaded when it is called' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2))
+        for n in c.no_lines:
+            print('    the program is long: errors in %s will not tell the line' % n)
+        if '-d' in args:
+            sys.path.insert(0, os.path.join(ROOT, 'tools'))
+            import disk
+            on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
+            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'save', 'big')]
+            on += [(os.path.basename(f), f) for f in files[1:]]
+            image = os.path.join(build, name + '.d64')
+            data = disk.image([(n, open(f, 'rb').read()) for n, f in on])
+            open(image, 'wb').write(data)
+            print('%s: %s' % (os.path.relpath(image), ', '.join(n.lower() for n, _ in on)))
     except (Error, OSError) as e:
-        sys.exit('%s: %s' % (files[0], e))
+        file = getattr(e, 'file', '')
+        sys.exit('%s: %s' % (os.path.join(os.path.dirname(files[0]), file.lower() + '.prg') if file else files[0], e))
 
 
 if __name__ == '__main__':

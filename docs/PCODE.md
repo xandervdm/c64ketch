@@ -17,15 +17,24 @@ All words are little endian. Offsets count from the first byte of the p-code.
 | 6 | word | offset of the line table |
 | 8 | word | offset of the names |
 | 10 | 4 bytes each | the procedures: word where it starts, byte number of LOCALs, byte how many of them are parameters. Number 0 is the main program |
-| | | code |
-| | | line table: for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
+| then | byte | number of source files; the main program is the first |
+| | byte | how many of them stay in memory; these come first |
+| | word | a check number, for the files on the disk |
+| | 4 bytes each | the source files: word where its code starts, word offset of its line table. One more at the end, for where the last one ends |
+| | | code of the files that stay in memory |
+| | | the texts of the errors, each with its length in front |
+| | | line tables, one for each source file, which begins with its name (length in front; empty for the main program): for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
 | | | names: how many, then each with its length in front. `USE` looks here which names are fields |
 
 Behind it `ketch.py` puts the font (1 KB). At the start the runtime moves the font, the line table and the
-names to the RAM under the I/O chips; the line table and the names can have 3 KB together. From there on
+names to the RAM under the I/O chips; the error texts, line tables and names can have 3 KB together. From there on
 texts are written.
 
 The line table is only read to tell the line of an error, so it takes memory but no time.
+
+**Files on the disk.** The code of the other source files is in NAME.KP: a word, the check number + the number of the file, then the
+code. Offsets count on through all files, as if their code stood behind each other, so an offset also tells the file. The code itself has no
+addresses, only offsets: it runs at any place. Its texts have none either; `evict()` copies those that a variable still has.
 
 ## Values
 

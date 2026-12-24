@@ -90,12 +90,12 @@ def show(r):
 
 
 def main():
-    rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 4
+    rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 5
     rng = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 64)
     bad = total = 0
     for n in range(rounds):
         lines, want = [], []
-        while len(lines) < 350:
+        while len(lines) < 280:
             a, b, op = number(rng), number(rng), rng.choice('+-*/%<=>')
             text = '%s %s %s' % (a.v, op, b.v if b.v >= 0 else '(%s)' % b.v)
             if op in '<=>':

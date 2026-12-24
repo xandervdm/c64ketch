@@ -61,10 +61,13 @@ def image(files, title='KETCH'):
             put(*places[i], link + p)
         entries.append(b'\x82' + bytes(places[0]) + name.upper().encode()[:16].ljust(16, b'\xa0') + bytes(9)
                        + len(parts).to_bytes(2, 'little'))
-    if len(entries) > 8:
-        sys.exit('more than 8 files')
-    put(18, 1, b'\0\xff' + b'\0\0'.join(entries))
     free[18].discard(0)
+    dirs = [1 + 3 * k % 18 for k in range(18)]          # 1 4 7 ... are free; no more than 6 blocks: 48 files
+    if len(entries) > 48:
+        sys.exit('more than 48 files')
+    for k in range(0, max(len(entries), 1), 8):
+        more = len(entries) > k + 8
+        put(18, dirs[k // 8], bytes((18, dirs[k // 8 + 1]) if more else (0, 255)) + b'\0\0'.join(entries[k:k + 8]))
     bam = bytearray(b'\x12\x01\x41\0')
     for t in range(1, 36):
         bam += bytes((len(free[t]),)) + sum(1 << s for s in free[t]).to_bytes(3, 'little')
