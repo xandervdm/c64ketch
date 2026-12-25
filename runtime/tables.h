@@ -377,26 +377,8 @@ static void skip_records(int n) {
 
 // The number in s (n characters) goes to cell x. Blanks around it are allowed. False: no number
 static bool parse_number(const char* s, byte n, byte x) {
-    byte i = 0, dec = 0, digits = 0;
-    while (i < n && s[i] == ' ') i++;
-    while (n > i && s[n - 1] == ' ') n--;
-    bool neg = false, point = false;
-    if (i < n && (s[i] == '-' || s[i] == '+')) { neg = s[i] == '-'; i++; }
-    long v = 0;
-    for (; i < n; i++) {
-        char c = s[i];
-        if (c == '.' && !point) { point = true; continue; }
-        if (c < '0' || c > '9') return false;
-        digits++;
-        if (point && dec == MAX_DEC) continue;
-        if (v >= BIG10) return false;
-        v = (v << 3) + (v << 1) + (c - '0');
-        if (point) dec++;
-    }
-    vT[x] = 'N';
-    set(x, neg ? -v : v);
-    vD[x] = (dec << 4) | dec;
-    return true;
+    while (n && s[n - 1] == ' ') n--;
+    return scan_number(s, n, x) == n;
 }
 
 // YYYYMMDD <-> a date in cell x: a long, 0 for an empty one
@@ -405,18 +387,16 @@ static void parse_ymd(const char* s, byte x) {
     for (byte i = 0; i < 8; i++) {
         byte c = s[i] - '0';
         if (c > 9) { v = 0; break; }
-        v = (v << 3) + (v << 1) + c;
+        v = ten(v, c);
     }
     vT[x] = 'D';
     vD[x] = 0;
     set(x, v);
 }
 static void ymd_text(byte x, char* to) {
-    unsigned long v = get(x);
-    byte i = 8;
+    cell_digits(x);
+    for (byte i = 0; i < 8; i++) to[i] = get(x) ? digits[i + 2] : ' ';
     to[8] = 0;
-    if (!v) { while (i) to[--i] = ' '; return; }
-    while (i) { to[--i] = '0' + (byte)(v % 10); v /= 10; }
 }
 
 // The value of field d, which is at s, goes to cell x. x must be sp or higher, or hold no text that is needed.

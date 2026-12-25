@@ -31,43 +31,43 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9540, , , {code, data})
+#pragma region(main, 0x0880, 0x8f80, , , {code, data})
 // THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9540
-#define SLOT_END   0xa1f0
+#define SLOT_START 0x8f80
+#define SLOT_END   0x9c30
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9540, 0xa1f0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8f80, 0x9c30, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9540, 0xa1f0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8f80, 0x9c30, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9540, 0xa1f0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8f80, 0x9c30, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9540, 0xa1f0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x8f80, 0x9c30, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9540, 0xa1f0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x8f80, 0x9c30, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9540, 0xa1f0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x8f80, 0x9c30, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -507,27 +507,525 @@ inline byte max8(byte a, byte b) { return a > b ? a : b; }
 #pragma optimize(size, outline)
 static const long BIG10 = 214748364;            // more than this can't be multiplied by 10
 
-// v without its last n digits, rounded once: one digit after another would make 0.12 of 0.1149
-static long drop_digits(long v, byte n) {
-    if (!n) return v;
-    bool neg = v < 0;
-    unsigned long u = neg ? -v : v;
-    while (n > 1) { u /= 10; n--; }
-    u = (u + 5) / 10;
-    return neg ? -(long)u : (long)u;
+// ---- Calculating ----
+// In assembler, because that is 40% smaller. It works on zero page, at $76-$8F: Oscar64 doesn't see what a jsr inside
+// __asm changes, so its own places can't be used. (tools/checkcalls.py looks if these are still free.)
+//     $7A-$7D  Q, and $7E-$81  R behind it: together 64 bits for a product, or Q the quotient and R the rest
+//     $86-$89  M, the other number      $8E  its lowest bit: the result is negative
+//     $8D  the cell for the result      $76-$79, $82-$85, $8A-$8C, $8F: for a moment
+// The numbers are made positive first. The ldx and ldy that seem to do nothing tell Oscar64 that X and Y change.
+static const byte MAX_DEC = 6;
+byte num_dec;                           // the decimals of the result (below 0 too, while dividing)
+
+// QR * 2
+__asm num_shl {
+        asl $7A
+        rol $7B
+        rol $7C
+        rol $7D
+        rol $7E
+        rol $7F
+        rol $80
+        rol $81
+        rts
+}
+// The four bytes at x on zero page, with the other sign
+__asm num_neg {
+        ldy #4
+        sec
+    w1: lda #0
+        sbc $00, x
+        sta $00, x
+        inx
+        dey
+        bne w1
+        rts
+}
+// Cell y to x on zero page, positive
+__asm num_abs {
+        lda v0, y
+        sta $00, x
+        lda v1, y
+        sta $01, x
+        lda v2, y
+        sta $02, x
+        lda v3, y
+        sta $03, x
+        bpl w1
+        inc $8E
+        jmp num_neg
+    w1: rts
+}
+// Q = cell y, R = 0. The result will go there too
+__asm num_first {
+        lda #0
+        sta $8E
+        sta $7E
+        sta $7F
+        sta $80
+        sta $81
+        sty $8D
+        ldx #$7a
+        jmp num_abs
+}
+// Q = rx, M = ry, R = 0
+__asm num_load {
+        ldy rx
+        jsr num_first
+        ldy ry
+        ldx #$86
+        jmp num_abs
+}
+// The cell = Q with its sign. A: 1, all is well, or 0: too big
+__asm num_put {
+        lda $7D
+        bmi w9
+        lsr $8E
+        bcc w1
+        ldx #$7a
+        jsr num_neg
+    w1: ldx $8D
+        lda $7A
+        sta v0, x
+        lda $7B
+        sta v1, x
+        lda $7C
+        sta v2, x
+        lda $7D
+        sta v3, x
+        lda #1
+        rts
+    w9: lda #0
+        rts
+}
+// If R >= M: R = R - M, and carry set
+__asm num_sub {
+        sec
+        lda $7E
+        sbc $86
+        sta $8A
+        lda $7F
+        sbc $87
+        sta $8B
+        lda $80
+        sbc $88
+        sta $8C
+        lda $81
+        sbc $89
+        bcc w1
+        sta $81
+        lda $8C
+        sta $80
+        lda $8B
+        sta $7F
+        lda $8A
+        sta $7E
+    w1: rts
+}
+// Q = Q / M, R = the rest (R must be 0)
+__asm num_div {
+        ldx #32
+    w1: lda $7D                     // 0 in front takes no time (but for the last byte)
+        bne w3
+        lda $7C
+        sta $7D
+        lda $7B
+        sta $7C
+        lda $7A
+        sta $7B
+        lda #0
+        sta $7A
+        txa
+        sec
+        sbc #8
+        tax
+        cmp #9
+        bcs w1
+    w3: asl $7A
+        rol $7B
+        rol $7C
+        rol $7D
+        rol $7E
+        rol $7F
+        rol $80
+        rol $81
+        jsr num_sub
+        bcc w2
+        inc $7A
+    w2: dex
+        bne w3
+        rts
+}
+// QR = QR / 10, A = the rest: a digit
+__asm num_ten {
+        ldx #64
+        lda $7E
+        ora $7F
+        ora $80
+        ora $81
+        bne w2
+        ldx #3                      // only 32 bits: half the work
+    w1: lda $7A, x
+        sta $7E, x
+        lda #0
+        sta $7A, x
+        dex
+        bpl w1
+        ldx #32
+    w2: lda #0
+    w3: jsr num_shl
+        rol
+        cmp #10
+        bcc w4
+        sbc #10
+        inc $7A
+    w4: dex
+        bne w3
+        rts
+}
+// Q = Q + 1
+__asm num_inc {
+        inc $7A
+        bne w1
+        inc $7B
+        bne w1
+        inc $7C
+        bne w1
+        inc $7D
+    w1: rts
+}
+
+// Carry clear: Q < 2147483xx, whose lowest byte is A. With $CC: 214748364, $CD: one more
+__asm num_fits {
+        sta $8A
+        lda $7A
+        cmp $8A
+        lda $7B
+        sbc #$cc
+        lda $7C
+        sbc #$cc
+        lda $7D
+        sbc #$0c
+        rts
+}
+// Q = Q without its last $8B digits; a last one of $8C (5) or more: one up
+__asm num_cut {
+    w1: jsr num_ten
+        dec $8B
+        bne w1
+        cmp $8C
+        bcc w2
+        jmp num_inc
+    w2: rts
+}
+// $8B times Q = Q * 10, as long as it fits; what is left of $8B
+__asm num_up {
+    w1: lda $8B
+        beq w9
+        lda #$cd
+        jsr num_fits
+        bcs w9
+        ldx #3
+    w2: lda $7A, x
+        sta $76, x
+        dex
+        bpl w2
+        jsr num_shl
+        jsr num_shl
+        ldx #0
+        ldy #4
+        clc
+    w3: lda $7A, x
+        adc $76, x
+        sta $7A, x
+        inx
+        dey
+        bne w3
+        jsr num_shl
+        dec $8B
+        bpl w1
+    w9: rts
+}
+
+static const byte SPARE = 255;          // a cell that nobody uses
+char digits[10];
+static const unsigned long POWERS[10] = { 1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1 };
+// Q to digits[], ten of them
+__asm num_digits {
+        ldy #0
+        ldx #0
+    w1: lda #48
+        sta digits, x
+    w2: sec                         // how many times does this power of ten go in it?
+        lda $7A
+        sbc POWERS, y
+        sta $8A
+        lda $7B
+        sbc POWERS + 1, y
+        sta $8B
+        lda $7C
+        sbc POWERS + 2, y
+        sta $8C
+        lda $7D
+        sbc POWERS + 3, y
+        bcc w3
+        sta $7D
+        lda $8C
+        sta $7C
+        lda $8B
+        sta $7B
+        lda $8A
+        sta $7A
+        inc digits, x
+        bne w2
+    w3: iny
+        iny
+        iny
+        iny
+        inx
+        cpx #10
+        bne w1
+        rts
+}
+
+// Leave out the last n digits of the number in cell x. half: 5 rounds (once: one digit after another would make 0.12
+// of 0.1149), 10 cuts off. (The parameters are on zero page too: they must be taken first)
+__noinline void cell_drop(byte x, byte n, byte half) {
+    if (!n) return;
+    __asm volatile {
+        lda n
+        ldy x
+        ldx half
+        sta $8B
+        stx $8C
+        jsr num_first
+        jsr num_cut
+        jsr num_put
+    }
+}
+// The number in cell x * 10, n times. Returns how many times it did not fit any more
+__noinline byte cell_up(byte x, byte n) {
+    return (byte)__asm volatile {
+        ldx #0
+        lda n
+        ldy x
+        sta $8B
+        jsr num_first
+        jsr num_up
+        jsr num_put
+        lda $8B
+        sta accu
+    };
+}
+// The number in cell x, without its sign and point, in digits[]
+__noinline void cell_digits(byte x) {
+    __asm volatile {
+        ldx #0
+        ldy x
+        jsr num_first
+        jsr num_digits
+    }
+}
+
+// rx = rx * ry. The product can have 64 bits; decimals are left out (rounded once) until it fits. A: see num_put
+__asm num_multiply {
+        jsr num_load
+        ldy #4                      // bit after bit of Q goes out to the right, the product comes in from the left
+    w0: ldx #8
+        lda $7A
+        bne w1
+        ldx #1                      // a 0: 8 bits at once
+        lda $7B
+        sta $7A
+        lda $7C
+        sta $7B
+        lda $7D
+        sta $7C
+        lda $7E
+        sta $7D
+        lda $7F
+        sta $7E
+        lda $80
+        sta $7F
+        lda $81
+        sta $80
+        stx $81
+        dec $81
+        beq w8
+    w1: lsr
+        bcc w7
+        clc
+        lda $7E
+        adc $86
+        sta $7E
+        lda $7F
+        adc $87
+        sta $7F
+        lda $80
+        adc $88
+        sta $80
+        lda $81
+        adc $89
+        sta $81
+    w7: ror $81
+        ror $80
+        ror $7F
+        ror $7E
+        ror $7D
+        ror $7C
+        ror $7B
+        ror $7A
+        lda $7A
+    w8: dex
+        bne w1
+        dey
+        bne w0
+        sty $8F                     // the last digit left out
+    w3: lda $7E
+        ora $7F
+        ora $80
+        ora $81
+        bne w4
+        lda $7D
+        bmi w4
+        lda num_dec
+        cmp #7                      // MAX_DEC + 1
+        bcc w5
+    w4: lda num_dec
+        beq w9                      // (A = 0)
+        dec num_dec
+        jsr num_ten
+        sta $8F
+        jmp w3
+    w5: lda $8F
+        cmp #5
+        bcc w6
+        jsr num_inc
+    w6: jmp num_put
+    w9: rts
+}
+
+// $7E,x = $7E,x + $76,x + carry: R + $76-$79, or $82-$85 + Q
+__asm num_add {
+        lda $7E, x
+        adc $76, x
+        sta $7E, x
+        lda $7F, x
+        adc $77, x
+        sta $7F, x
+        lda $80, x
+        adc $78, x
+        sta $80, x
+        lda $81, x
+        adc $79, x
+        sta $81, x
+        rts
+}
+// rx = rx / ry, with decimals until nothing is left: at least 2, at most 6. A: as num_put, or 2: ry is 0
+__asm num_divide {
+        jsr num_load
+        lda $86
+        ora $87
+        ora $88
+        ora $89
+        bne w1
+        lda #2
+        rts
+    w1: jsr num_div
+    w2: lda num_dec
+        bmi w3
+        cmp #6                      // MAX_DEC
+        bcs w8
+        cmp #2
+        bcc w3
+        lda $7E
+        ora $7F
+        ora $80
+        ora $81
+        beq w8
+    w3: lda #$cc                    // is there room for a digit more?
+        jsr num_fits
+        bcc w4
+        lda num_dec
+        bpl w8
+        lda #0
+        rts
+    w4: ldx #3
+    w5: lda $7E, x
+        sta $76, x
+        lda #0
+        sta $7E, x
+        sta $82, x
+        dex
+        bpl w5
+        ldy #4                      // the rest * 10 / M is the next digit. 10 is 1010: double, add, double, double, add,
+    w6: asl $7E                     // double. The same is done with Q, in $82, and each M that goes out is a 1 in it
+        rol $7F
+        rol $80
+        rol $81
+        jsr num_sub
+        rol $82
+        rol $83
+        rol $84
+        rol $85
+        tya
+        lsr
+        bcs w7
+        ldx #0
+        jsr num_add
+        jsr num_sub
+        ldx #4
+        jsr num_add
+    w7: dey
+        bne w6
+        ldx #3
+    w0: lda $82, x
+        sta $7A, x
+        dex
+        bpl w0
+        inc num_dec
+        jmp w2
+    w8: asl $7E                     // half of M or more is left: one up
+        rol $7F
+        rol $80
+        rol $81
+        jsr num_sub
+        bcc w9
+        jsr num_inc
+    w9: jmp num_put
+}
+// rx = the rest of rx / ry, with the sign of rx
+__asm num_modulo {
+        jsr num_load
+        lda $86
+        ora $87
+        ora $88
+        ora $89
+        beq w9
+        jsr num_div
+        ldx #3
+    w1: lda $7E, x
+        sta $7A, x
+        dex
+        bpl w1
+        ldx rx
+        lda v3, x
+        asl
+        lda #0
+        rol
+        sta $8E
+        jmp num_put
+    w9: lda #2
+        rts
 }
 
 // Give two cells the same number of decimals; lo has fewer of them than hi
 __noinline void align_cells(byte lo, byte hi) {
-    byte dl = dec_of(lo), dh = dec_of(hi);
-    long v = get(lo);
-    while (dl < dh && v <= BIG10 && v >= -BIG10) { v = (v << 3) + (v << 1); dl++; }
-    set(lo, v);
-    if (dl < dh) {                              // no room: round the other one
-        set(hi, drop_digits(get(hi), dh - dl));
-        vD[hi] = (vD[hi] & 0xf0) | dl;
-    }
-    vD[lo] = (vD[lo] & 0xf0) | dl;
+    byte d = dec_of(hi), left = cell_up(lo, d - dec_of(lo));
+    d -= left;
+    cell_drop(hi, left, 5);                     // no room: round the other one
+    vD[hi] = (vD[hi] & 0xf0) | d;
+    vD[lo] = (vD[lo] & 0xf0) | d;
 }
 // The same for rx and ry. (Not with "lo = ry; hi = rx;" in an if: Oscar64 forgot the second one.)
 void align() {
@@ -704,138 +1202,55 @@ static void add_sub(bool minus) {
 // (Slow anyway: small rather than fast, up to the comparisons)
 #pragma optimize(push)
 #pragma optimize(size, outline)
-// rx = rx * ry. The product can have 64 bits; decimals are left out (rounded) until it fits.
-byte pr[8];
-static const byte MAX_DEC = 6;
-void multiply() {
+// *, / and %: which = 0, 1, 2
+__noinline static void mul_div(byte which) {
     if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
-    byte dec = dec_of(rx) + dec_of(ry), show = show_of(rx) + show_of(ry);
-    long a = get(rx), b = get(ry);
-    bool neg = false;
-    if (a < 0) { a = -a; neg = !neg; }
-    if (b < 0) { b = -b; neg = !neg; }
-    unsigned long v;
-    bool done = false;
-    if (!((unsigned long)a >> 16) && !((unsigned long)b >> 16)) {   // most numbers are small
-        v = (unsigned long)(word)a * (word)b;
-        done = (long)v >= 0;
-    }
-    if (!done) {
-        for (byte i = 0; i < 8; i++) pr[i] = 0;
-        unsigned long y = b;
-        for (byte i = 0; i < 4; i++) {              // one byte of b at a time, as on paper
-            byte m = (byte)y;
-            y >>= 8;
-            unsigned long x = a;
-            word carry = 0;
-            for (byte j = 0; j < 4; j++) {
-                carry += (word)((byte)x * (word)m);     // at most 255 * 255 + 255 + 255
-                word t = pr[i + j];
-                carry += t;
-                pr[i + j] = (byte)carry;
-                carry >>= 8;
-                x >>= 8;
-            }
-            pr[i + 4] = (byte)carry;
+    byte dx = dec_of(rx), dy = dec_of(ry), show = show_of(rx), other = show_of(ry), good;
+    if (!which) {
+        num_dec = dx + dy;
+        show += other;
+        good = (byte)__asm volatile { ldx #0
+                ldy #0
+                jsr num_multiply
+            sta accu };
+        if (show > num_dec) show = num_dec;
+    } else {
+        if (other > show) show = other;
+        if (which == 1) {
+            num_dec = dx - dy;
+            if (show < 2) show = 2;
+            good = (byte)__asm volatile { ldx #0
+                ldy #0
+                jsr num_divide
+                sta accu };
+        } else {
+            if (dx != dy) align();
+            num_dec = dec_of(rx);
+            good = (byte)__asm volatile { ldx #0
+                ldy #0
+                jsr num_modulo
+                sta accu };
         }
-        byte last = 0;                              // the last digit left out
-        while (dec > MAX_DEC || (pr[4] | pr[5] | pr[6] | pr[7] | (pr[3] & 0x80))) {
-            if (!dec) { error(ERR_BIG); return; }
-            word r = 0;                             // divide all of it by 10
-            for (byte i = 8; i-- > 0;) {
-                r = (r << 8) | pr[i];
-                pr[i] = (byte)(r / 10);
-                r %= 10;
-            }
-            dec--;
-            last = (byte)r;
-        }
-        if (last >= 5) { byte i = 0; while (++pr[i] == 0) i++; }
-        if (pr[3] & 0x80) { error(ERR_BIG); return; }       // (2147483647.5 and a little more)
-        v = ((unsigned long)(word)(pr[2] | (pr[3] << 8)) << 16) | (word)(pr[0] | (pr[1] << 8));
     }
-    if (dec > MAX_DEC) { v = drop_digits(v, dec - MAX_DEC); dec = MAX_DEC; }
-    if (show > dec) show = dec;
-    set(rx, neg ? -(long)v : (long)v);
-    vD[rx] = (show << 4) | dec;
-}
-
-// rx = rx / ry, to 6 decimals if they fit. Two are shown, as with Clipper's SET DECIMALS TO 2.
-void divide() {
-    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
-    long a = get(rx), b = get(ry);
-    if (!b) { error(ERR_ZERO); return; }
-    bool neg = false;
-    if (a < 0) { a = -a; neg = !neg; }
-    if (b < 0) { b = -b; neg = !neg; }
-    unsigned long d = b, q = (unsigned long)a / d, r = (unsigned long)a % d;
-    sbyte dec = dec_of(rx);
-    dec -= dec_of(ry);
-    while (dec < (sbyte)MAX_DEC && (r || dec < 2)) {
-        if (q >= (unsigned long)BIG10) {
-            if (dec >= 0) break;
-            error(ERR_BIG);
-            return;
-        }
-        unsigned long s = 0;                        // the next digit of r * 10 / d
-        byte n = 0;
-        for (byte i = 0; i < 10; i++) {
-            s += r;
-            if (s >= d) { s -= d; n++; }
-        }
-        r = s;
-        q = (q << 3) + (q << 1) + n;
-        dec++;
-    }
-    if (r >= d - r) q++;
-    byte show = max8(show_of(rx), show_of(ry));
-    if (show < 2) show = 2;
-    set(rx, neg ? -(long)q : (long)q);
-    vD[rx] = (show << 4) | (byte)dec;
-}
-
-// rx = rx % ry
-static void modulo() {
-    if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
-    if (vD[rx] != vD[ry]) {
-        byte show = max8(show_of(rx), show_of(ry));
-        align();
-        vD[rx] = (show << 4) | dec_of(rx);
-    }
-    long b = get(ry);
-    if (!b) { error(ERR_ZERO); return; }
-    set(rx, get(rx) % b);
+    if (good != 1) { error(good ? ERR_ZERO : ERR_BIG); return; }
+    vD[rx] = (show << 4) | num_dec;
 }
 
 // The number in cell x as a text with dec decimals, in num[]; returns its length
-char num[20];
+char num[24];
+void copy_cell(byte to, byte from);
 byte format(byte x, byte dec) {
-    long v = get(x);
-    byte have = dec_of(x);
-    if (have > dec) { v = drop_digits(v, have - dec); have = dec; }
-    bool neg = v < 0;
-    unsigned long u = neg ? -v : v;
-    char t[20];
-    byte n = 0;
-    for (byte i = have; i < dec; i++) t[n++] = '0';
-    byte point = dec;
-    while (u || n <= dec) {
-        if (n == point && dec) t[n++] = '.';
-        // (n counts the point, so from there on n > dec)
-        if (!(u >> 16)) {
-            word w = (word)u;
-            t[n++] = '0' + w % 10;
-            u = w / 10;
-        } else {
-            t[n++] = '0' + (byte)(u % 10);
-            u /= 10;
-        }
-        if (!u && n > dec) break;
-        if (!dec && !u) break;
+    byte have = dec_of(x), n = 0, i = 0;
+    copy_cell(SPARE, x);
+    if (have > dec) { cell_drop(SPARE, have - dec, 5); have = dec; }
+    if (v3[SPARE] & 0x80) num[n++] = '-';
+    cell_digits(SPARE);
+    while (i < 9 - have && digits[i] == '0') i++;       // (one stays in front of the point)
+    byte all = 10 + dec - have;                         // (0 behind it, where the number has fewer decimals)
+    for (; i < all; i++) {
+        if (dec && i == (byte)(all - dec)) num[n++] = '.';
+        num[n++] = i < 10 ? digits[i] : '0';
     }
-    if (dec && t[n - 1] == '.') t[n++] = '0';
-    if (neg) t[n++] = '-';
-    for (byte i = 0; i < n; i++) num[i] = t[n - 1 - i];
     num[n] = 0;
     return n;
 }
@@ -1195,6 +1610,32 @@ __noinline void go_far(word offset) {
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
+// v * 10 + a digit
+__noinline static long ten(long v, byte c) { return (v << 3) + (v << 1) + c; }
+
+// The number at the beginning of a text of n characters goes to cell x. Returns where it ends, or 255: too big.
+// Decimals for which there is no room are left out
+__noinline static byte scan_number(const char* s, byte n, byte x) {
+    byte i = 0, dec = 0;
+    while (i < n && s[i] == ' ') i++;
+    bool neg = false, point = false, full = false;
+    if (i < n && (s[i] == '-' || s[i] == '+')) { neg = s[i] == '-'; i++; }
+    long v = 0;
+    for (; i < n; i++) {
+        char c = s[i];
+        if (c == '.' && !point) { point = true; continue; }
+        if (c < '0' || c > '9') break;
+        if (dec == MAX_DEC || v >= BIG10) full = true;
+        if (full) { if (point) continue; return 255; }
+        v = ten(v, c - '0');
+        if (point) dec++;
+    }
+    vT[x] = 'N';
+    set(x, neg ? -v : v);
+    vD[x] = (dec << 4) | dec;
+    return i;
+}
+
 #include "tables.h"
 const char* disk_message() { return tab.last_status(); }
 void release_index() { index.release(); }
@@ -1219,9 +1660,9 @@ byte arg_n;                             // arguments of the function that KETCH.
 int int_of(byte x) {
     if (vT[x] != 'N') { error(ERR_TYPE); return 0; }
     if (!vD[x]) return v0[x] | (v1[x] << 8);
-    long v = get(x);
-    for (byte d = dec_of(x); d; d--) v /= 10;
-    return (int)v;
+    copy_cell(SPARE, x);
+    cell_drop(SPARE, dec_of(x), 10);
+    return v0[SPARE] | (v1[SPARE] << 8);
 }
 static void set_int(byte x, int v) { vT[x] = 'N'; vD[x] = 0; set(x, v); }
 
@@ -1302,7 +1743,7 @@ __noinline static void small_function(byte f, byte x) {
         int m = int_of(x + 1);
         byte d = dec_of(x);
         if (m >= 0 && m < d) {
-            set(x, drop_digits(get(x), d - (byte)m));
+            cell_drop(x, d - (byte)m, 5);
             vD[x] = (byte)m * 17;
         }
         return;
@@ -1312,7 +1753,7 @@ __noinline static void small_function(byte f, byte x) {
     else if (get(x)) {                          // counted from a Sunday long ago
         vT[sp] = 'D';
         set(sp, 19000107);
-        m = ((int)(days_between(sp, x) % 7) + 7) % 7 + 1;
+        m = (byte)((unsigned long)(days_between(sp, x) + 700000) % 7) + 1;
     }
     set_int(x, m);
 }
@@ -1366,12 +1807,8 @@ static void function(byte f, byte n) {
     }
     case F_INT: {
         if (vT[x] != 'N') { error(ERR_TYPE); return; }
-        if (vD[x]) {
-            long v = get(x);
-            for (byte d = dec_of(x); d; d--) v /= 10;
-            set(x, v);
-            vD[x] = 0;
-        }
+        cell_drop(x, dec_of(x), 10);
+        vD[x] = 0;
         break;
     }
     case F_UPPER:
@@ -1440,27 +1877,9 @@ static void function(byte f, byte n) {
     case F_PCOUNT:
         set_int(x, calls ? f_nargs[calls - 1] : 0);
         break;
-    case F_VAL: {
-        const char* s = text_of(x);
-        byte i = 0, dec = 0;
-        while (i < len && s[i] == ' ') i++;
-        bool neg = false, point = false;
-        if (i < len && (s[i] == '-' || s[i] == '+')) { neg = s[i] == '-'; i++; }
-        long v = 0;
-        for (; i < len; i++) {
-            char c = s[i];
-            if (c == '.' && !point) { point = true; continue; }
-            if (c < '0' || c > '9') break;
-            if (point && dec == MAX_DEC) continue;
-            if (v >= BIG10) { if (point) continue; error(ERR_BIG); return; }
-            v = (v << 3) + (v << 1) + (c - '0');
-            if (point) dec++;
-        }
-        vT[x] = 'N';
-        set(x, neg ? -v : v);
-        vD[x] = (dec << 4) | dec;
+    case F_VAL:
+        if (scan_number(text_of(x), len, x) == 255) error(ERR_BIG);
         break;
-    }
     case F_ABS: {
         if (vT[x] != 'N') { error(ERR_TYPE); return; }
         long v = get(x);
@@ -2163,9 +2582,9 @@ void run() {
             sp--;
             break;
         case 18: ry = sp - 1; rx = sp - 2; add_sub(true); sp--; break;
-        case 19: ry = sp - 1; rx = sp - 2; multiply(); sp--; break;
-        case 20: ry = sp - 1; rx = sp - 2; divide(); sp--; break;
-        case 21: ry = sp - 1; rx = sp - 2; modulo(); sp--; break;
+        case 19: ry = sp - 1; rx = sp - 2; mul_div(0); sp--; break;
+        case 20: ry = sp - 1; rx = sp - 2; mul_div(1); sp--; break;
+        case 21: ry = sp - 1; rx = sp - 2; mul_div(2); sp--; break;
         case 22:                                        // NEG
             if (vT[sp - 1] != 'N') { error(ERR_TYPE); break; }
             set(sp - 1, -get(sp - 1));

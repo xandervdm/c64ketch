@@ -323,10 +323,8 @@ static bool take_line(byte i) {
     case 'N': {
         if (!parse_number(line, n, x)) return false;
         byte dec = g_dec[i], have = dec_of(x);
-        long v = get(x);
-        if (have > dec) v = drop_digits(v, have - dec);
-        while (have < dec) { if (v > BIG10 || v < -BIG10) return false; v = (v << 3) + (v << 1); have++; }
-        set(x, v);
+        if (have > dec) cell_drop(x, have - dec, 5);
+        else if (cell_up(x, dec - have)) return false;
         vD[x] = (dec << 4) | dec;
         if (format(x, dec) > g_len[i]) return false;
         break;

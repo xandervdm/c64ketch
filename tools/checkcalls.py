@@ -53,5 +53,16 @@ for l in lines:
     if inside(at) and not inside(to) and what.split('@')[0] in LOADERS:
         bad += 1
         print('%s, in the slot, calls %s' % (name, what))
+# Is the zero page of the calculations (ketch.cpp) still free? Oscar64's own variables have a name with a capital there.
+# (Building a big index never calculates)
+name = ''
+for l in lines:
+    m = re.match(r'(\S+): ; ', l)
+    if m:
+        name = m[1]
+    m = re.match(r'(?:\w+:)?[0-9a-f]{4} : [0-9a-f]{2} (7[6-9a-f]|8[0-9a-f]) __ \w{3} \(?[TS]\d+\b', l)
+    if m and name != 'Dbf::Index::build_big':
+        bad += 1
+        print('%s uses $%s, where the calculations are' % (name, m[1]))
 print('%d calls, %d bad calls' % (n, bad))
 sys.exit(bad != 0)

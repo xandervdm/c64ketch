@@ -141,7 +141,7 @@ def main():
                 values = [rng.choice(('', '-')) + '%.*f' % (rng.randrange(3), rng.random() * 10 ** rng.randrange(6)) for _ in range(rng.randint(1, 14))]
                 order = sorted(values, key=Dec)
             else:
-                values = ['"%s"' % ''.join(rng.choice('abAB z') for _ in range(rng.randrange(5))) for _ in range(rng.randint(1, 14))]
+                values = ['"%s"' % ''.join(rng.choice('abAB z') for _ in range(rng.randrange(5))).rstrip() for _ in range(rng.randint(1, 14))]
                 order = sorted(values, key=lambda v: v.strip('"').ljust(9, '\0'))
             lines.append('DECLARE %s[%d]' % (name, len(values)))
             lines += ['%s[%d] = %s' % (name, i + 1, v if v[0] != '-' else '(%s)' % v) for i, v in enumerate(values)]
