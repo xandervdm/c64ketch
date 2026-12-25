@@ -137,6 +137,7 @@
 #pragma section(dbf_bcode, 0)
 // (Ketch) parse_date(), in the RAM under the I/O chips: it is called with the chips and the ROMs switched off
 #pragma section(dbf_rcode, 0)
+extern void DbfStateStart, DbfStateEnd;
 #pragma section(dbf_bdata, 0)
 
 // Changed records of a table held in RAM are remembered in a bitmap so that
@@ -154,6 +155,12 @@
 // Entries of a big (paged) index read at a time
 #ifndef DBF_INDEX_WINDOW
 #define DBF_INDEX_WINDOW 64
+#endif
+
+// (Ketch) How many places in a file are remembered for jumping on a 1541; each takes 2 bytes: at the end of the work
+// buffer of a table on the disk, and where the notes of a paged index come when it is saved
+#ifndef DBF_BLOCK_MAP
+#define DBF_BLOCK_MAP    64
 #endif
 
 // Name of the temporary file used while saving to the same drive
@@ -198,6 +205,15 @@ struct Reader {
     unsigned long pos;     // offset of the next byte the channel returns
     byte          ch;
     bool          is_open;
+    // (Ketch) For jumping in a file on a 1541, see jump() in dbf.cpp. True: the channel is a buffer with one block of it
+    bool          blocks;
+    byte          next_t, next_s;       // track and sector of the block after the one in the buffer
+    byte          left;                 // bytes in the buffer that were not read yet
+    word          block;                // its number in the file, 0xFFFF: none yet
+    byte          jumps;                // JUMP_...
+    // Where some blocks are: number 0, step, 2 * step ... First all tracks (0: not known yet), then all sectors.
+    byte          step;
+    byte*         map;                  // DBF_BLOCK_MAP * 2 bytes
 };
 
 // The channel must have been opened with krnio_open(). These two are the only way in and out for
@@ -253,69 +269,79 @@ Error check_field(const FieldDesc& f);
 // Bytes per record of a field list, including the deletion flag.
 unsigned record_length(const FieldDesc* fields, byte n);
 
+// (Ketch) ALL OF Table AND Index IS STATIC: there is one of each, at fixed places, which makes the code a third smaller
+// and faster. For more tables the program copies the section dbf_state (all but fields and rec_buf) away and back.
+#pragma section(dbf_state, 0, DbfStateStart, DbfStateEnd, bss)
+// The two big things: not in that section, because usually only a part of them is in use. (And not in a class they could
+// inherit from: then Oscar64 doesn't find the functions of this namespace any more in static methods.)
+extern FieldDesc fields[DBF_MAX_FIELDS];
+extern char      rec_buf[DBF_MAX_RECORD];       // the current record: byte 0 is the deletion flag ('*' = deleted)
+
+#pragma bss(dbf_state)
 // One open table. All of its memory is inside the object, apart from the work buffer; there is no
 // malloc(). Records are numbered from 0 here (the program shows them from 1, like dBASE).
 class Table {
 public:
-    Header      hdr;               // hdr.record_count includes records added since opening
-    byte        num_fields;
+    static Header      hdr;               // hdr.record_count includes records added since opening
+    static byte        num_fields;
 
-    Table();
+    static void init();
 
     // Memory for the RAM copy of a small table, or the change slots of a big
     // one. Call after open() (and again after save(), which keeps the buffer
     // but may change the number of records). If the whole table fits it is
     // loaded into the buffer now. Fails with ERR_RANGE if there are unsaved
     // changes.
-    Error attach_work_buffer(char* buf, unsigned size);
+    static Error attach_work_buffer(char* buf, unsigned size);
     // (Ketch) Move the buffer with all that is in it to another place; they may overlap
-    void  move_work_buffer(char* to);
+    static void  move_work_buffer(char* to);
     // (Ketch) The program has moved the buffer itself, by d bytes
-    void  buffer_moved(word d);
+    static void  buffer_moved(word d);
     // (Ketch) The object has been copied away: make it one without a table
-    void  forget();
+    static void  forget();
+    static void  forget_places();              // (Ketch) where the blocks of the file are
 
-    Error open(const char* filename, byte device = 8);
-    void  close();
+    static Error open(const char* filename, byte device = 8);
+    static void  close();
 
-    bool  is_open() const;
-    word  record_count() const;
-    byte  field_count() const;
-    word  current_record() const;
-    bool  fast_seek() const;            // drive supports the P command
-    bool  cached() const;               // whole table is in RAM
-    const FieldDesc& field(byte idx) const;
-    int   find_field(const char* name) const;   // case-insensitive, -1 if none
-    const char* name() const;
-    byte  device() const;
+    static bool  is_open();
+    static word  record_count();
+    static byte  field_count();
+    static word  current_record();
+    static bool  fast_seek();            // drive supports the P command
+    static bool  cached();               // whole table is in RAM
+    static const FieldDesc& field(byte idx);
+    static int   find_field(const char* name);   // case-insensitive, -1 if none
+    static const char* name();
+    static byte  device();
 
     // ---- Reading ----
     // Load record 'rec_no' (0-based) into rec_buf. ERR_FILE if it can't be read:
     // rec_buf then holds no record.
-    Error read_record(word rec_no);
+    static Error read_record(word rec_no);
     // Forget rec_buf so the next read_record() reloads it (e.g. to undo edits).
-    void  invalidate();
-    bool  is_deleted() const;
+    static void  invalidate();
+    static bool  is_deleted();
 
     // Copy a field from rec_buf to 'out' (needs length+1 bytes).
     // Character fields lose trailing blanks, numeric fields leading blanks.
-    void  get_field(byte idx, char* out) const;
+    static void  get_field(byte idx, char* out);
     // Format a field for display/editing: dates as DD/MM/YYYY, logicals as Y/N.
-    void  format_field(byte idx, char* out) const;
+    static void  format_field(byte idx, char* out);
 
     // ---- Editing (changes rec_buf; write_record() keeps them) ----
     // Store text as typed by the user (the format_field() form) into rec_buf.
     // Numbers are checked and right aligned with the field's decimals,
     // dates are DD/MM/YYYY (or empty), logicals Y/N/T/F (or empty).
-    Error set_field_text(byte idx, const char* text);
-    void  set_deleted(bool deleted);
+    static Error set_field_text(byte idx, const char* text);
+    static void  set_deleted(bool deleted);
     // Start a new, empty record in rec_buf (current_record() == NEW_RECORD).
-    void  new_record();
+    static void  new_record();
     // Keep rec_buf as the current record, or append it if it is a new one.
     // ERR_FULL when the work buffer has no room: save() first.
-    Error write_record();
-    bool  modified() const;             // unsaved changes exist
-    word  changes_left() const;         // how many more records can be changed/added
+    static Error write_record();
+    static bool  modified();             // unsaved changes exist
+    static word  changes_left();         // how many more records can be changed/added
 
     // ---- Saving ----
     // Write the table with all changes. dest_device 0 = the same drive (via a
@@ -323,15 +349,15 @@ public:
     // (re)written on that drive and the table continues from there.
     // pack = true leaves out records marked as deleted.
     // On success the table is re-opened (record numbers may change after a pack).
-    Error save(byte dest_device = 0, bool pack = false);
+    static Error save(byte dest_device = 0, bool pack = false);
     // After a successful save(): true if the file was updated in place.
-    bool  saved_in_place() const;
+    static bool  saved_in_place();
 
     // ---- Structure ----
     // Write a new, empty table 'filename' on 'device' (fails if the file
     // exists). date: year since 1900, month, day for the header. Closes this
     // table first; open() the new file afterwards.
-    Error create(const char* filename, byte device, const FieldDesc* fields, byte n,
+    static Error create(const char* filename, byte device, const FieldDesc* fields, byte n,
                  const byte* date);
     // Rewrite the open table with new fields. from[i] is the number of the
     // current field whose values new field i takes (converted to its type and
@@ -341,204 +367,207 @@ public:
     // first and only then replaces the original. 'buf' must hold a record of
     // the new structure; 'progress' (required; it may do nothing) is called now and then.
     // On success the table is closed: open() it again.
-    Error restructure(const FieldDesc* fields, const byte* from, byte n, char* buf,
+    static Error restructure(const FieldDesc* fields, const byte* from, byte n, char* buf,
                       word* lost, void (*progress)(word done, word total));
 
     // ---- Drive helpers ----
     // Read the drive's status message (e.g. "62,FILE NOT FOUND,00,00").
     // Returns the numeric error code (0 = OK, 255 = device not present).
-    byte  drive_status(char* msg, byte maxlen);
+    static byte  drive_status(char* msg, byte maxlen);
     // The most recent status message read by the library.
-    const char* last_status() const;
+    static const char* last_status();
     // Send a DOS command (e.g. "S0:NAME") on the table's drive; returns the error code.
-    byte  dos_command(const char* cmd);
+    static byte  dos_command(const char* cmd);
 
     // Low-level reading of the table file, and of other files on its drive
     // (with the P command where the drive has it, else by reading forward or
     // re-opening).
-    Error seek(unsigned long pos);
-    void  read_bytes(char* dst, word n);
-    Error seek_on(Reader& r, unsigned long pos);
-    void  read_on(Reader& r, char* dst, word n);
-    void  close_on(Reader& r);
+    static Error seek(unsigned long pos);
+    static void  read_bytes(char* dst, word n);
+    static Error seek_on(Reader& r, unsigned long pos);
+    static void  read_on(Reader& r, char* dst, word n);
+    static void  close_on(Reader& r);
+    static bool  can_jump(Reader& r);          // (Ketch) going back in this file is quick
     // Close the table file's channel (re-opened when next needed), e.g. to
     // leave the drive's channels free for other files.
-    void  park();
+    static void  park();
 
     // Unsaved changes (used by Index::prepare_save): the next changed record
     // after 'after' (0xFFFF: the first) of those on disk, 0xFFFF if none;
     // where a record's current contents are; whether changes went untracked.
-    word  next_change(word after) const;
-    const char* record_source(word r) const;
-    word  next_change2(word after) const;           // (Ketch: the same, in another part)
-    const char* record_source2(word r) const;
-    bool          change_overflow;
+    static word  next_change(word after);
+    static const char* record_source(word r);
+    static word  next_change2(word after);           // (Ketch: the same, in another part)
+    static const char* record_source2(word r);
+    static bool          change_overflow;
     // Set when the drive gave less than was asked for: what is missing is
     // blank and must not be written back. Reset it before a longer job; the
     // reason is in last_status(). (read_record() returns ERR_FILE then.)
-    bool          read_failed;
+    static bool          read_failed;
 
     // Records read ahead (see read_ahead_on()): how many there are, and room for how many
-    word          ahead_n, ahead_max;
-    char*         ahead_buf;
+    static word          ahead_n, ahead_max;
+    static char*         ahead_buf;
 
 private:
     // ---- Private: the state of the table ----
     // open() succeeded and close() wasn't called
-    bool          opened;
+    static bool          opened;
     // the drive understood the P command, see try_position()
-    bool          can_position;
+    static bool          can_position;
     // drive number, 8 to 11
-    byte          dev;
+    static byte          dev;
     // number of the record in rec_buf; NO_RECORD or NEW_RECORD if it is none from the table
-    word          cur_rec;
-    word          disk_count;  // records in the file on disk
-    Reader        data;        // the table file
+    static word          cur_rec;
+    static word          disk_count;  // records in the file on disk
+    static Reader        data;        // the table file
     // the program's memory, see attach_work_buffer(), and its size in bytes
-    char*         work_buf;
-    unsigned      work_size;
+    static char*         work_buf;
+    static unsigned      work_size;
     // true: work_buf holds the whole table. False: change slots, and records read ahead
-    bool          in_cache;
-    word          ahead_first;          // number of the first record read ahead
+    static bool          in_cache;
+    static word          ahead_first;          // number of the first record read ahead
     // something was changed since the last save
-    bool          dirty;
-    word          slot_count;  // change slots in use (when not cached)
+    static bool          dirty;
+    static word          slot_count;  // change slots in use (when not cached)
     // and how many there is room for
-    word          slot_max;
+    static word          slot_max;
     // the file's name (at most 16 characters on a Commodore disk), and the drive's last message
-    char          fname[17];
-    char          status[40];
-    byte          changed[DBF_CHANGE_BITS / 8];   // records changed in RAM (cached tables)
+    static char          fname[17];
+    static char          status[40];
+    static byte          changed[DBF_CHANGE_BITS / 8];   // records changed in RAM (cached tables)
     // how the last save() went, for saved_in_place()
-    bool          last_in_place;
+    static bool          last_in_place;
     // save_in_place() has one block of the file in the drive's buffer. Which one: track and sector
     // (blk_t, blk_s) and its number in the file (blk_idx, from 0); nxt_t, nxt_s: the block after
     // it; blk_dirty: the buffer was changed and not written back yet.
     // in-place save state
-    byte          blk_t, blk_s, nxt_t, nxt_s;
-    word          blk_idx;
-    bool          blk_dirty;
+    static byte          blk_t, blk_s, nxt_t, nxt_s;
+    static word          blk_idx;
+    static bool          blk_dirty;
 
     // What these do is described above each one in dbf.cpp.
-    bool  open_on(Reader& r);
-    bool  try_position(Reader& r, unsigned long pos);
-    char* slot_data(word slot) const;
-    void  read_ahead_on();
-    int   find_slot(word rec_no) const;
-    bool  fetch(word first, word cnt, char* to);
-    byte  read_status_on(byte lfn);
-    byte  command_on(byte lfn, const char* cmd);
-    Error write_file(byte lfn, bool pack);
-    byte  scratch_on(byte lfn, const char* file);
-    void  clear_changes();
-    bool  write_header(const FieldDesc* fields, byte n, unsigned long count, const byte* date);
-    byte  save_in_place();
-    bool  blk_command(const char* op, byte a, byte b, bool two);
-    bool  blk_load(byte t, byte s);
-    bool  blk_flush();
-    bool  blk_goto(word idx);
-    bool  blk_patch(unsigned long pos, const char* src, word n);
+    static bool  open_file();
+    static bool  open_on(Reader& r);
+    static bool  try_position(unsigned long pos);
+    static bool  buffer_channel();
+    static bool  get_block(byte t, byte s, word number);
+    static void  find_start();
+    static bool  jump(unsigned long pos);
+    static char* slot_data(word slot);
+    static void  read_ahead_on();
+    static int   find_slot(word rec_no);
+    static bool  fetch(word first, word cnt, char* to);
+    static byte  read_status_on(byte lfn);
+    static byte  command_on(byte lfn, const char* cmd);
+    static Error write_file(byte lfn, bool pack);
+    static byte  scratch_on(byte lfn, const char* file);
+    static void  clear_changes();
+    static bool  write_header(const FieldDesc* fields, byte n, unsigned long count, const byte* date);
+    static byte  save_in_place();
+    static bool  blk_command(char op, byte a, byte b);
+    static bool  blk_load(byte t, byte s);
+    static bool  blk_flush();
+    static bool  blk_goto(word idx);
+    static bool  blk_patch(unsigned long pos, const char* src, word n);
 
-public:
-    // (Ketch: these two are the last ones, so that the state of a table can be copied away without the part of
-    // them that isn't used.)
-    FieldDesc   fields[DBF_MAX_FIELDS];
-    // Current record: byte 0 is the deletion flag ('*' = deleted)
-    char        rec_buf[DBF_MAX_RECORD];
 };
 
 // (Ketch) Several tables on one drive share its command channel. It stays open until the program calls this
 void close_command();
 
+#pragma bss(dbf_state)
 // The records of a table in the order of one field. It is a list of IndexEntry, sorted by key: to
 // find a value, look in the middle, and go on with the half it must be in. 5,000 entries take 13
 // steps that way.
 class Index {
 public:
     // 'storage' must hold 'cap' entries (12 bytes each with the default key length)
-    Index(IndexEntry* storage = nullptr, word cap = 0);
+    static void init();
     // Use different memory (the index is emptied). paged = false: the whole
     // index is kept in 'cap' entries (the records plus room for added ones).
     // paged = true, for big tables: the index stays in its file; the storage
     // holds a window of DBF_INDEX_WINDOW entries, and room for noting the
     // records changed when saving (cap - DBF_INDEX_WINDOW of them, at most
     // 6 * DBF_INDEX_WINDOW).
-    void  set_storage(IndexEntry* storage, word cap, bool paged = false);
-    word  max_entries() const;
-    void  storage_moved(word d);        // (Ketch) as Table::buffer_moved()
-    bool  paged() const;
+    static void  set_storage(IndexEntry* storage, word cap, bool paged = false);
+    static word  max_entries();
+    static void  storage_moved(word d);        // (Ketch) as Table::buffer_moved()
+    static bool  paged();
 
     // Build an index in RAM over field 'field_idx' and write it to 'filename'. ERR_FULL if
     // the table has more records than the capacity. ERR_FILE if the file can't be written:
     // the index in RAM is all right then, if count() is the number of records.
-    Error build_file(Table& t, byte field_idx, const char* filename);
+    static Error build_file(Table& t, byte field_idx, const char* filename);
     // The same for a paged index ('filename' must stay valid: it is read later). Parts of
     // the index are sorted in 'tmp' (as large as possible; it may be the memory of the index
     // and of the table's work buffer, if there are no unsaved changes) and merged through
     // temporary files. 'progress' (required; it may do nothing) gets pass 0 while the
     // records are read, then the merge passes; total can be 0 there. True: stop.
     // This is in dbf_scode, everything else about indexes in dbf_fcode or resident.
-    Error build_big(Table& t, byte field_idx, const char* filename, char* tmp,
+    static Error build_big(Table& t, byte field_idx, const char* filename, char* tmp,
                     unsigned tmp_size, bool (*progress)(byte pass, word done, word total));
     // Paged: call before saving the table (on the same drive, not packing):
     // notes the records added or whose key changed. ERR_FULL if there are too
     // many: build_file() again after saving instead.
-    Error prepare_save(Table& t);
+    static Error prepare_save(Table& t);
     // In RAM: write the index. Paged: after the table was saved, merge what
     // prepare_save() noted into the file.
     // (Ketch: in RAM only write_ram(), paged only save_big(): they are in different parts)
-    Error save_big(Table& t, const char* filename);
-    Error write_ram(Table& t, const char* filename);
+    static Error save_big(Table& t, const char* filename);
+    static Error write_ram(Table& t, const char* filename);
     // Load a saved index; ERR_STALE if it does not belong to the table's
     // current state. Paged: only the file's header is read.
-    Error load(Table& t, const char* filename);
+    static Error load(Table& t, const char* filename);
     // Re-file record 'rec_no' after it changed or was added. Its current
     // contents must be in t.rec_buf. (Paged: until the next save, records
     // keep their place and added ones are listed after the others.)
-    Error update(Table& t, word rec_no);
-    void  clear();
+    static Error update(Table& t, word rec_no);
+    static void  clear();
     // Close the index file's channel (paged), e.g. before other files are used
-    void  release();
+    static void  release();
 
-    word  count() const;
-    byte  field() const;
-    word  rec_no(word pos);             // table record number of index position 'pos'
+    static word  count();
+    static byte  field();
+    static word  rec_no(word pos);             // table record number of index position 'pos'
     // First index position whose key starts with 'prefix' (case-insensitive),
     // or the position where it would be inserted if not found.
-    word  find(const char* prefix, bool& exact);
+    static word  find(const char* prefix, bool& exact);
     // The same for the value the indexed field has in t.rec_buf (numbers,
     // dates: put it there with new_record() and set_field_text()).
-    word  find_value(Table& t, bool& exact);
+    static word  find_value(Table& t, bool& exact);
     // Index position of a given table record, or count() if none.
-    word  position_of(word rec_no);
+    static word  position_of(word rec_no);
 
 private:
-    IndexEntry* entries;    // RAM: the index; paged: the window, then the notes
+    static IndexEntry* entries;    // RAM: the index; paged: the window, then the notes
     // how many entries fit in the storage
-    word        capacity;
-    word        n;          // entries (paged: in the file)
+    static word        capacity;
+    static word        n;          // entries (paged: in the file)
     // the field, and whether the index is paged
-    byte        fld;
-    bool        pg;
+    static byte        fld;
+    static bool        pg;
     // paged
     // the table (for its drive), and the index file
-    Table*      tab;
-    Reader      file;
-    word        base;       // records when the file was written; higher ones are added
+    static Table*      tab;
+    static Reader      file;
+    static word        base;       // records when the file was written; higher ones are added
     // the window holds win_n entries of the file, from number win_first
-    word        win_first, win_n;
-    word        nd;         // notes: changed or added records with their new keys
+    static word        win_first, win_n;
+    static word        nd;         // notes: changed or added records with their new keys
 
-    bool  in_ram(word p) const;
-    void  begin(Table& t, byte f, const char* filename);
-    byte  key_span(Table& t, word& off) const;
-    void  make_key(const char* src, byte klen, char* key) const;
-    void  original_key(word rec, char* key);
-    void  load_window(word p);
-    void  key_at(word p, char* key);
-    word  lower_bound(const char* key, byte len);
-    Error merge(Table& t, const char* filename);
+    static bool  in_ram(word p);
+    static void  begin(Table& t, byte f, const char* filename);
+    static byte  key_span(word& off);
+    static void  make_key(const char* src, byte klen, char* key);
+    static void  original_key(word rec, char* key);
+    static void  load_window(word p);
+    static void  no_window();
+    static void  key_at(word p, char* key);
+    static word  lower_bound(const char* key, byte len);
+    static Error merge(Table& t, const char* filename);
 };
+#pragma bss(bss)
 
 } // namespace Dbf
 

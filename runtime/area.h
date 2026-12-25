@@ -13,9 +13,15 @@ struct Area {
     byte m_locate_base, m_locate_depth;     // the LOCALs it uses, and the number of calls while they are there
     word m_ipos;                  // the place in the index
 };                              // (all 0 for an area without a table)
+#pragma bss(dbf_state)
 Area now;                       // the selected area
-// These two belong to it, but Oscar64 makes faster and smaller code for objects of their own
-Dbf::Index index(nullptr, 0);
+#pragma bss(bss)
+// Where that section is. Volatile, so that Oscar64 knows nothing about it: else it doesn't see that writing there changes these
+// variables, and keeps old values or puts new ones there too early.
+char* volatile state_memory = (char*)&DbfStateStart;
+#define STATE_SIZE ((word)&DbfStateEnd - (word)&DbfStateStart)
+// The table and its index. (All their variables are static, in the same section: what SELECT copies)
+Dbf::Index index;
 Dbf::Table tab;
 
 // The rest of the runtime uses these names. (Not the same ones: Oscar64 would go on replacing them for ever)

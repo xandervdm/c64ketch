@@ -158,7 +158,7 @@ def one(seed, count, steps):
     p = ketch.Compiler('\n'.join(src)).compile()
     name = 'index%d' % seed
     text, how = run.run_pcode(name, p, '-dTEXT_ONLY', disk=[('test.dbf', data)],
-                             more=('-sd',) if seed % 2 else ())        # (a 1541, or a drive like an SD2IEC)
+                             more=((), ('-sd',), ('-folder',))[seed // 3 % 3])   # (a 1541, one like an SD2IEC, a folder in VICE)
     got = [' '.join(l.split()) for l in text.replace('Press a key', '').split('\n') if l.strip()]
     if got != want or not how.startswith('back to BASIC'):
         steps_ = [l for l in src[2:]]

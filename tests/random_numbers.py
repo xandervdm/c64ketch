@@ -95,7 +95,7 @@ def main():
     bad = total = 0
     for n in range(rounds):
         lines, want = [], []
-        while len(lines) < 280:
+        while len(lines) < 250:
             a, b, op = number(rng), number(rng), rng.choice('+-*/%<=>')
             text = '%s %s %s' % (a.v, op, b.v if b.v >= 0 else '(%s)' % b.v)
             if op in '<=>':

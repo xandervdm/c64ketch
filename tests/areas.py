@@ -52,7 +52,7 @@ def one(seed):
         try:
             p = c.compile()
             text, how = run.run_pcode(name, p, '-dTEXT_ONLY', disk=[(n + '.dbf', m[0]) for n, m in zip(names, made)],
-                                      more=('-max', '3000') + (('-sd',) if seed % 2 else ()))
+                                      more=('-max', '3000') + ((), ('-sd',), ('-folder',))[seed % 3])
         except ketch.Error as e:
             return 'big', str(e)
         if 'out of memory' in text:

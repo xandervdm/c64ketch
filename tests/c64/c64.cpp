@@ -1,6 +1,6 @@
 // c64.cpp - a C64 just real enough to test Ketch programs. No ROMs, no VICE.
 //
-//     c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd] [-again] [-max SECONDS]
+//     c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd|-folder] [-again] [-max SECONDS]
 //
 // Runs the program from its SYS line. Simulated: a 6502 with its cycles and the
 // interrupt 60 times a second, the memory switched by
@@ -9,6 +9,7 @@
 // cycles (some 6%), sound, and the time a drive needs, unless -1541 is given: then every byte
 // costs what it does on a stock 1541, roughly. -again: RUN a second time when it ends.
 // -sd: a drive like an SD2IEC: no block commands, so tables are saved as new files; P works.
+// -folder: like a folder of the PC in VICE: that neither.
 //
 // KEYS: text, with {RET} {UP} {DOWN} {LEFT} {RIGHT} {DEL} {STOP} {F1} ... and {SNAP}, which writes
 // the memory to OUT.1, OUT.2 ... At the end: OUT.mem, OUT.d64 (the disk as it is then), and on
@@ -27,7 +28,7 @@ typedef uint8_t u8; typedef uint16_t u16;
 static u8 ram[65536], io[4096];
 static u16 pc; static u8 A, X, Y, S = 0xff, P = 0x30;
 static uint64_t cycles, next_jiffy = 16421, max_cycles = 985248ull * 600;
-static bool slow_drive, again, sd_drive;
+static bool slow_drive, again, sd_drive, folder;
 static string out_name;
 static int snaps;
 
@@ -180,7 +181,7 @@ static void do_command(string c) {
         return;
     }
     if (sd_drive) {                                 // SD2IEC: no blocks, but P (position) in any file
-        if (c[0] == 'P' && c.size() >= 6) {
+        if (c[0] == 'P' && c.size() >= 6 && !folder) {
             Channel& f = ch[c[1] & 15];
             f.at = (u8)c[2] | (u8)c[3] << 8 | (u8)c[4] << 16;
             if (f.kind != 'R' || f.at > f.data.size()) say("30,SYNTAX ERROR,00,00");
@@ -444,7 +445,7 @@ static void read_keys(const char* s) {
 }
 
 int main(int n, char** v) {
-    if (n < 5) { fprintf(stderr, "c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd] [-again] [-max SECONDS]\n"); return 2; }
+    if (n < 5) { fprintf(stderr, "c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd|-folder] [-again] [-max SECONDS]\n"); return 2; }
     srand(64);
     for (auto& b : ram) b = rand() >> 7;
     ram[0] = 0x2f; ram[1] = 0x37; ram[0xba] = 8; ram[0xa0] = ram[0xa1] = ram[0xa2] = 0; ram[0xc6] = 0;
@@ -461,7 +462,7 @@ int main(int n, char** v) {
     }
     read_keys(v[3]);
     out_name = v[4];
-    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
+    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
     if (slow_drive) printf("LOAD about %d seconds\n", (int)(size / 400));
     pc = 2061; push(0xe3); push(0x85);              // (RTS goes back to BASIC)
     for (;;) {

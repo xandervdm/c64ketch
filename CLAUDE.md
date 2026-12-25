@@ -17,28 +17,32 @@ there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
 Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a table; 3. one index with SEEK, small
 tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
 WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC;
-7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field).
-Next: quick SEEK in a table on a 1541. Date arithmetic is missing too. Memory is short: see below.
-On a 1541 SEEK in a big index is slow, because the file is read from its beginning. Idea: note track and
-sector of its blocks once, and read them with U1.
+7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
+9. jumping in files on a 1541. Next: date arithmetic, SET RELATION? Memory is short: see below.
 
 ## Memory
 
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
-    $0880-$8CBF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $8CC0-$9F5F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
-    $9F60-$B9FF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
-    $BA00-$C0FF  cells, bind[]        $C100-$CBFF  table object, variables, stack
+    $0880-$8F7F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8F80-$A11F  the slot: KETCH.OPEN, KETCH.SAVE or KETCH.BIG (tools/pack.py tells what is free)
+    $A120-$BAFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $BB00-$C1FF  cells, bind[]   $C200-$C32F  state of the selected table (dbf_state)   $C330-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
 
 LOADED CODE. `go_far()` loads a file, `make_room()` decides what must go, `evict()` and `shift()` move the rest. Code can move or
 disappear at every `new_text()`, not only at a call: `ip` and `base` are then changed too. The runtime keeps offsets, never
 addresses in the p-code; only cells can have the address of a text in it. After `enter()` or `leave()`: `go_there()`.
 
-WORK AREAS. The selected table is always in the same variables: `now` (area.h), `index`, `tab`. `select_area()` copies them below the
+WORK AREAS. The selected table is always in the same variables: section dbf_state (`now` in area.h, all of `Dbf::Table` and
+`Dbf::Index`: their members are static), and `Dbf::fields`, `Dbf::rec_buf`. `select_area()` copies them below the
 records of the table and brings in others. So a function that calls something with `select_area()` in it (`give_back()`, so also
 `new_text()`!) finds the same table back, but the memory of tables, `text_end` and the state of the others can have moved. Only the
 lowest one can change its size: `to_bottom()` first. `open()` reads the fields again: `reopen()` puts `name_no` back.
+
+JUMPING ON A 1541 (dbf.cpp, `jump()`). `find_start()` finds the first block of a file in the directory; then it follows the links with U1 and notes
+64 places (`Reader.map`, at the end of the work buffer, or behind the window of a paged index). Drives with the P command don't need it, and what
+can do neither (a folder in VICE) still reads from the start. The Reader in use is copied to `rd`. A file that is written
+anew: `new_file()`.
 
 CODE AT $D000. `IN_RAM(call)` switches the I/O chips and ROMs off. Code there (section ram_code, dbf_rcode) only computes and moves
 memory; `tools/checkcalls.py` knows what may call it (RAM) and what it may call (RAM_USES). It is nearly full.
@@ -93,7 +97,10 @@ A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed
 - `for (; p != end; p++) *to++ = *p;` over more than 256 bytes wrote the second page over the first: `memcpy()`.
 - `#define x now.x` is replaced for ever: give the member another name.
 - The order of variables in memory isn't that of the source, not even in a section of their own.
-- Methods of an object that is a global of its own are smaller and faster than those of a member of a struct.
+- Static members and methods (one object only) made the table library 15% smaller than normal ones. They are defined by the class itself, not
+  again in the .cpp. A class that inherits can't call functions of its namespace from static methods.
+- It doesn't see that `memcpy()`/`memset()` to a section changes the variables in it, and moves their loads and stores across the call. Take
+  the address from a volatile pointer, and put what comes before and after in functions of their own (`select_area()`).
 - `#pragma align(x, n)` must come after the declaration of x.
 - `return a = f(x);` isn't understood: two statements. `gets` is taken by stdio.h.
 

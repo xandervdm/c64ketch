@@ -1,6 +1,6 @@
 // tables.h - USE, SKIP, REPLACE ...: the open tables, with lib/dbf. Part of ketch.cpp.
 //
-// WHERE CHANGES ARE. REPLACE changes the record in memory (tab.rec_buf). Leaving the record keeps
+// WHERE CHANGES ARE. REPLACE changes the record in memory (Dbf::rec_buf). Leaving the record keeps
 // it in the work buffer. The disk is written by COMMIT, CLOSE, USE and QUIT, when the work buffer is
 // full, and after an error in the program.
 //
@@ -10,13 +10,13 @@
 // that is hidden this way is in fld_hide[]; bind_of() finds the right place.
 
 // WORK AREAS. Nearly all of this file knows one table: that of the selected area. Its state is in the variables of
-// area.h: now, index and tab. SELECT copies them to a place below the records of the table (state_size), and brings
+// the section dbf_state (now in area.h, and those of the library). SELECT copies them to a place below the records of the table (state_size), and brings
 // in those of the other area: see select_area(). `customer->name` reads from there, without SELECT.
 static const byte MAX_AREAS = 6;
 static const byte NO_ALIAS = 255;
 byte area;                              // the selected one, from 0
 byte a_alias[MAX_AREAS];                // number of the name, or NO_ALIAS
-word a_state[MAX_AREAS], a_record[MAX_AREAS];   // how long that is: tab with its fields, the record
+word a_record[MAX_AREAS], a_fields[MAX_AREAS];  // how long two parts of its state are
 word a_size[MAX_AREAS];                 // bytes for state, records and index (not right for the selected one). 0: no table
 char* a_end[MAX_AREAS];                 // and where they end (also)
 
@@ -106,6 +106,7 @@ __noinline static void lend(word for_index) {
 static void keep_record() {
     if (!rec_dirty) return;
     rec_dirty = false;
+    if (!use_part(PART_SAVE)) return;           // (it is there since may_change())
     if (tab.write_record() != Dbf::OK) { disk_error(); return; }
     if (idx_open && !index.paged() && key_changed) {
         index.update(tab, rec - 1);             // (there is room: see append_blank())
@@ -164,7 +165,7 @@ static void close_index() {
 // The fields of this area hide variables, or no longer
 static void hide_fields(bool hide) {
     for (byte i = 0; i < fields_n; i++) {
-        byte s = tab.fields[i].name_no;
+        byte s = Dbf::fields[i].name_no;
         fld_name[i] = s;
         if (s == 255) continue;
         if (hide) { fld_hide[i] = bind[s]; bind[s] = 0; } else bind[s] = fld_hide[i];
@@ -191,7 +192,7 @@ static void close_table() {
     clear_area();
 }
 
-// Copy the state of this area to its place, or back: four pieces, one behind the other
+// Copy the state of this area to its place, or back: three pieces, one behind the other
 #pragma code(ram_code)
 static char* state_at;
 static bool state_back;
@@ -203,10 +204,9 @@ __noinline static void copy_piece(char* here, word n) {
 __noinline static void copy_state_(byte k, bool back) {
     state_back = back;
     state_at = a_end[k] - a_size[k];
-    copy_piece(tab.rec_buf, a_record[k]);
-    copy_piece((char*)&now, sizeof(now));
-    copy_piece((char*)&index, sizeof(index));
-    copy_piece((char*)&tab, a_state[k]);        // (up to the last field; the record is behind that)
+    copy_piece(Dbf::rec_buf, a_record[k]);
+    copy_piece((char*)Dbf::fields, a_fields[k]);
+    copy_piece(state_memory, STATE_SIZE);
 }
 #pragma code(code)
 __noinline static void copy_state(byte k, bool back) { IN_RAM(copy_state_(k, back)); }
@@ -214,9 +214,9 @@ __noinline static void copy_state(byte k, bool back) { IN_RAM(copy_state_(k, bac
 // Room for the state of this area below its table. (Not before there is a second table)
 static bool state_room() {
     if (!fields_n || state_size) return true;
-    a_state[area] = (word)(tab.fields + fields_n) - (word)&tab;
+    a_fields[area] = fields_n * (word)sizeof(Dbf::FieldDesc);
     a_record[area] = tab.hdr.record_bytes;
-    word n = a_state[area] + a_record[area] + sizeof(now) + sizeof(index);
+    word n = a_fields[area] + a_record[area] + STATE_SIZE;
     if (!make_room(n, FOR_FILE)) return false;
     to_bottom();
     state_size = n;
@@ -224,29 +224,40 @@ static bool state_room() {
     return true;
 }
 
-// SELECT: put the state of this area away, and get that of area k
-__noinline static void select_area(byte k) {
-    if (k == area) return;
-    keep_record();
-    if (stopped || !state_room()) return;
-    if (fields_n) {
-        hide_fields(false);
-        tab.park();                             // (a 1541 can have three files open)
-        index.release();
-        if (locate_depth) locate_at = locate_depth = 0;         // (its LOCALs can be gone when we come back)
-        a_size[area] = state_size + tab_size + idx_size;
-        a_end[area] = area_end;
-        copy_state(area, false);
-    }
-    area = k;
-    if (!a_size[k]) { clear_area(); return; }
+// Before the state is copied away
+__noinline static void leave_area() {
+    hide_fields(false);
+    tab.park();                             // (a 1541 can have three files open)
+    index.release();
+    if (locate_depth) locate_at = locate_depth = 0;         // (its LOCALs can be gone when we come back)
+    a_size[area] = state_size + tab_size + idx_size;
+    a_end[area] = area_end;
+}
+// After that of area k was brought in
+__noinline static void enter_area(byte k) {
     char* end = a_end[k];
-    copy_state(k, true);
     word d = end - area_end;                    // its memory has moved?
     area_end = end;
     tab.buffer_moved(d);
     index.storage_moved(d);
     hide_fields(true);
+}
+
+// SELECT: put the state of this area away, and get that of area k.
+// (In steps that are functions of their own: Oscar64 doesn't see that memcpy() changes these variables, and would
+// use what it knew before, or write something too early or too late.)
+__noinline static void select_area(byte k) {
+    if (k == area) return;
+    keep_record();
+    if (stopped || !state_room()) return;
+    if (fields_n) {
+        leave_area();
+        copy_state(area, false);
+    }
+    area = k;
+    if (!a_size[k]) { clear_area(); return; }
+    copy_state(k, true);
+    enter_area(k);
 }
 
 // The area with this alias (from 250 on: the letters F to A), or 255
@@ -438,7 +449,7 @@ static void value_of(const Dbf::FieldDesc& d, const char* s, byte x) {
         error(ERR_TYPE);
     }
 }
-static void field_value(byte f, byte x) { value_of(tab.fields[f], tab.rec_buf + tab.fields[f].offset, x); }
+static void field_value(byte f, byte x) { value_of(Dbf::fields[f], Dbf::rec_buf + Dbf::fields[f].offset, x); }
 
 // alias->name, on top of the stack
 static void alias_value(byte alias, byte s) {
@@ -447,14 +458,13 @@ static void alias_value(byte alias, byte s) {
     // Make room for a long text now: later that could move the state of the other table
     if ((word)text_end - (word)text_top < 257 && !make_room(257, FOR_TEXT)) return;
     // Where its fields and its record are: here, or where they were copied to
-    const Dbf::FieldDesc* f = tab.fields;
-    const char* r = tab.rec_buf;
+    const Dbf::FieldDesc* f = Dbf::fields;
+    const char* r = Dbf::rec_buf;
     byte n = fields_n;
     if (k != area) {
         r = a_end[k] - a_size[k];
-        const char* t = r + a_record[k] + sizeof(now) + sizeof(index);         // (tab)
-        n = ((const Dbf::Table*)t)->num_fields;
-        f = ((const Dbf::Table*)t)->fields;
+        n = a_fields[k] / sizeof(Dbf::FieldDesc);
+        f = (const Dbf::FieldDesc*)(r + a_record[k]);
     }
     while (n--) {
         if (f->name_no == s) {
@@ -478,8 +488,8 @@ static bool may_change() {
 
 // The value in cell x into field f of the record in memory
 static void put_field(byte f, byte x) {
-    const Dbf::FieldDesc& d = tab.fields[f];
-    char* to = tab.rec_buf + tab.fields[f].offset;
+    const Dbf::FieldDesc& d = Dbf::fields[f];
+    char* to = Dbf::rec_buf + Dbf::fields[f].offset;
     byte len = d.length;
     if (vT[x] != d.type) { error(ERR_TYPE); return; }
     switch (d.type) {
@@ -606,7 +616,7 @@ static void use_table(byte x) {
     if (stopped) return;
     // Which names of the program are fields?
     fields_n = tab.field_count();
-    for (byte i = 0; i < fields_n; i++) tab.fields[i].name_no = 255;
+    for (byte i = 0; i < fields_n; i++) Dbf::fields[i].name_no = 255;
     a_size[area] = 1;
     word p = names_at;
     byte names = far(p++);
@@ -615,11 +625,11 @@ static void use_table(byte x) {
         char nm[10];
         for (byte i = 0; i < len; i++) nm[i] = far(p++);
         for (byte i = 0; i < fields_n; i++) {
-            const char* f = tab.fields[i].name;
+            const char* f = Dbf::fields[i].name;
             byte j = 0;
             while (j < len && f[j] == nm[j]) j++;
             if (j == len && !f[j]) {
-                tab.fields[i].name_no = k;
+                Dbf::fields[i].name_no = k;
                 break;
             }
         }
@@ -650,9 +660,9 @@ static bool build_small(byte f) {
 static byte index_on(byte s, byte how, byte x) {
     byte f = field_of(s);
     if (f == 255) { error(ERR_NOFIELD); return 255; }
-    char t = tab.fields[f].type;
+    char t = Dbf::fields[f].type;
     // The keys of the library are in capitals, so for a text it must be UPPER(). Numbers: 10 places
-    if (how != (t == 'C' ? 1 : t == 'D' && how == 2 ? 2 : 0) || t == 'L' || t == 'M' || (t == 'N' && tab.fields[f].length > 10)) {
+    if (how != (t == 'C' ? 1 : t == 'D' && how == 2 ? 2 : 0) || t == 'L' || t == 'M' || (t == 'N' && Dbf::fields[f].length > 10)) {
         error(ERR_INDEX_KEY);
         return 255;
     }
@@ -732,7 +742,7 @@ static void reopen() {
     byte i = 0;
     do { name[i] = tab.name()[i]; } while (name[i++]);
     if (use_part(PART_OPEN)) open_table(name);
-    for (i = 0; i < fields_n; i++) tab.fields[i].name_no = fld_name[i];     // (the fields were read again)
+    for (i = 0; i < fields_n; i++) Dbf::fields[i].name_no = fld_name[i];     // (the fields were read again)
 }
 
 // COMMIT: everything to the disk, the index too
@@ -844,12 +854,12 @@ static void seek(byte x) {
     if (stopped) return;
     at_bof = false;
     byte f = index.field();
-    char t = tab.fields[f].type;
+    char t = Dbf::fields[f].type;
     if (vT[x] != t) { error(ERR_TYPE); return; }
     bool exact = false;
     word p, count = tab.record_count();
     char key[DBF_KEY_LEN + 1];
-    byte n = vD[x], len = tab.fields[f].length;
+    byte n = vD[x], len = Dbf::fields[f].length;
     if (t == 'C') {
         const char* s = text_of(x);
         while (n > len && s[n - 1] == ' ') n--;                 // (blanks after the end don't count)
@@ -869,7 +879,7 @@ static void seek(byte x) {
         put_field(f, x);
         if (stopped) return;
         n = len;
-        for (byte i = 0; i < n; i++) key[i] = (tab.rec_buf + tab.fields[f].offset)[i];
+        for (byte i = 0; i < n; i++) key[i] = (Dbf::rec_buf + Dbf::fields[f].offset)[i];
         p = index.find_value(tab, exact);
         tab.invalidate();
     }
@@ -880,7 +890,7 @@ static void seek(byte x) {
             go_place(p);
             if (stopped) return;
             if (rec > count) { exact = false; break; }
-            const char* r = tab.rec_buf + tab.fields[f].offset;
+            const char* r = Dbf::rec_buf + Dbf::fields[f].offset;
             const char* s = t == 'C' ? text_of(x) : key;
             byte i = 0;
             while (i < n) {

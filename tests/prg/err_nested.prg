@@ -7,7 +7,6 @@ GO TOP
 ? "back"
 FUNCTION Rec
 n = n + 1
-? n
 IF n < 60
 SKIP
 ENDIF

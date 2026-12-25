@@ -275,6 +275,29 @@ for drive in [], ['-sd']:
     check('open for each customer', ('Smith            {:8,.2f}').format(smith) in s[1], s[1])
     check('nothing changed', f['ORDERS.DBF'] == orders)
 
+# ---- Jumping in a table on a 1541: seconds, not minutes ----
+big = run.shorten.first(open(os.path.join(ROOT, 'samples/big.dbf'), 'rb').read(), 1000)
+text, how = run.run_pcode('jump', ketch.Compiler('''USE big
+INDEX ON UPPER(name) TO names
+SET ORDER TO 0
+GO 900
+t = SECONDS()
+GO 500
+? RECNO(), name, SECONDS() - t
+SET ORDER TO 1
+SEEK "JONES"
+FOR i = 1 TO 4
+   t = SECONDS()
+   SEEK SUBSTR("SMITHJONESWILSOBROWN", i * 5 - 4, 5)
+   ? RECNO(), name, SECONDS() - t
+NEXT
+''').compile(), '-dTEXT_ONLY', disk=[('big.dbf', big)], more=('-1541', '-max', '9000'))
+rows = table(big)
+got = [l.split() for l in text.split('\n') if l.strip()[:1].isdigit()]
+check('jumps right', len(got) == 5 and all(' '.join(l[1:-1]) == rows[int(l[0]) - 1]['NAME'].strip() for l in got)
+      and [l[1].upper().strip(',') for l in got[1:]] == ['SMITH', 'JONES', 'WILSON', 'BROWN'], text + how)
+check('jumps quickly', len(got) == 5 and float(got[0][-1]) < 3 and all(float(l[-1]) < 12 for l in got), text)
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

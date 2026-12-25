@@ -2,13 +2,15 @@
 
 static const byte MAX_GETS = 24, MAX_PROMPTS = 16;
 static const byte GET_FG = BLACK, GET_BG = LIGHT_GREY;
+#pragma bss(low)
 byte g_pic[MAX_GETS];                   // the cell with the PICTURE, or 0
 byte g_base[MAX_GETS];                  // the LOCALs of its procedure
-byte get_depth;                         // the number of calls while those LOCALs are there
 byte g_cell[MAX_GETS];                  // the cell of a LOCAL, or 0: a name
 byte g_width[MAX_GETS];                 // characters shown: less than g_len with @S
 byte g_name[MAX_GETS], g_row[MAX_GETS], g_col[MAX_GETS], g_type[MAX_GETS], g_len[MAX_GETS], g_dec[MAX_GETS];
+#pragma bss(bss)
 word g_valid[MAX_GETS];                 // offset of the VALID expression, or 0
+byte get_depth;                         // the number of calls while the LOCALs of the GETs are there
 byte get_n;
 byte p_row[MAX_PROMPTS], p_col[MAX_PROMPTS], p_len[MAX_PROMPTS];
 char p_first[MAX_PROMPTS];
@@ -183,7 +185,7 @@ static void add_get(byte s, word valid, byte how) {
     else if (t == 'D') len = 10;
     else if (t == 'N') { dec = show_of(x); len = width_of(dec); }
     else if (t != 'L') { error(ERR_TYPE); return; }
-    if (t == 'N' && f != 255) { len = tab.fields[f].length; dec = tab.fields[f].decimals; }
+    if (t == 'N' && f != 255) { len = Dbf::fields[f].length; dec = Dbf::fields[f].decimals; }
     if (pic_n && (t == 'C' || t == 'N')) {
         len = pic_n;
         dec = pic_decimals();

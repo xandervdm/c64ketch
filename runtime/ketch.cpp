@@ -27,40 +27,41 @@
 using namespace Soft80;
 
 #define VERSION   8
-#define TEXT_END  0xba00        // texts end here, the areas below begin
+#define TEXT_END  0xbb00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8cc0, , , {code, data})
+#pragma region(main, 0x0880, 0x8f80, , , {code, data})
 // THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
 // indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
 // in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8cc0
-#define SLOT_END   0x9f60
+#define SLOT_START 0x8f80
+#define SLOT_END   0xa120
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8cc0, 0x9f60, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8f80, 0xa120, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8cc0, 0x9f60, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8f80, 0xa120, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8cc0, 0x9f60, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8f80, 0xa120, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
 #pragma section(tape, 0, , , bss)
 #pragma region(tape, 0x0334, 0x0400, , , {tape})
 #pragma section(cells, 0, , , bss)
-#pragma region(cells, 0xba00, 0xc100, , , {cells})
-#pragma region(vars, 0xc100, 0xcc00, , , {bss, heap, stack})
+#pragma region(cells, 0xbb00, 0xc200, , , {cells})
+#pragma region(state, 0xc200, 0xc330, , , {dbf_state})
+#pragma region(vars, 0xc330, 0xcc00, , , {bss, heap, stack})
 // $CC00 colours, $D000-$DBFF code under the I/O chips (see IN_RAM), and the line table and names if there is room;
 // $DC00 font, $E000 picture
 #pragma overlay(ketchram, 4)
@@ -76,7 +77,7 @@ extern void RamDataEnd;
 // of the same name without it to call it.
 #define IN_RAM(call) { char old = mmap_set(MMAP_RAM); call; mmap_set(old); }
 #pragma heapsize(0)
-#pragma stacksize(768)
+#pragma stacksize(660)
 
 // ---- The cells ---------------------------------------------------------------------
 #pragma bss(cells)
@@ -105,7 +106,8 @@ bool stopped;                           // QUIT, or an error
 // Names that a procedure has hidden, to be put back when it returns
 byte saves;
 #pragma bss(low)
-byte save_name[256], save_cell[256];
+static const byte MAX_SAVES = 128;
+byte save_name[MAX_SAVES], save_cell[MAX_SAVES];
 #pragma bss(bss)
 // Calls that are still going on
 static const byte MAX_CALLS = 32;
@@ -822,7 +824,7 @@ static byte make_private(byte s) {
     byte c = *b;
     if (calls && c >= f_vtop[calls - 1] && c < vtop) return c;     // it made this one itself
     if (!calls && c >= STACK_CELLS && c < vtop) return c;
-    if (vtop == ptop || saves == 255) { error(ERR_CELLS); return STACK_CELLS; }
+    if (vtop == ptop || saves == MAX_SAVES) { error(ERR_CELLS); return STACK_CELLS; }
     save_name[saves] = s;
     save_cell[saves] = c;
     saves++;
@@ -870,7 +872,7 @@ static void parameters() {
         byte s = *ip++;
         if (i < nargs && vT[from + i] == 'R') {
             // the same cell as the caller's variable: changing it changes that
-            if (saves == 255) { error(ERR_CELLS); return; }
+            if (saves == MAX_SAVES) { error(ERR_CELLS); return; }
             save_name[saves] = s;
             byte* b = bind_of(s);
             save_cell[saves] = *b;
@@ -2236,12 +2238,20 @@ __noinline void start_up() {
 }
 #pragma code(code)
 
+// (A function of its own: see select_area())
+__noinline void init_tables() {
+    tab.init();
+    index.init();
+}
+
 int main() {
     device = *(volatile byte*)0xba;
     if (device < 8) device = 8;
     *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
     mmap_trampoline();                                  // interrupts are safe from here on
     // At a second RUN another part can be in the slot. Without this one nothing works
+    memset(state_memory, 0, STATE_SIZE);       // (only the section "bss" is clear by itself)
+    init_tables();
     pcode = (const byte*)*(volatile word*)(header + 8);
     if (!load_part(PART_OPEN)) goto back;
     start_up();
