@@ -140,6 +140,7 @@
 #pragma section(dbf_mdata, 0)
 #pragma section(dbf_wcode, 0)
 #pragma section(dbf_wdata, 0)
+#pragma section(dbf_pcode, 0)
 // (Ketch) parse_date(), in the RAM under the I/O chips: it is called with the chips and the ROMs switched off
 #pragma section(dbf_rcode, 0)
 extern void DbfStateStart, DbfStateEnd;
@@ -486,6 +487,7 @@ private:
 
 // (Ketch) Several tables on one drive share its command channel. It stays open until the program calls this
 void close_command();
+void command_ready(byte dev);
 
 #pragma bss(dbf_state)
 // The records of a table in the order of one field. It is a list of IndexEntry, sorted by key: to

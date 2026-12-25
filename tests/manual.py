@@ -54,7 +54,7 @@ new = re.sub(r'```ketch\n(.*?)```(\n```output\n(.*?)```)?', example, text, flags
 if '-w' in sys.argv:
     open(PATH, 'w', encoding='utf-8').write(new)
 
-table = text[text.index('## 14 All functions'):]
+table = text[text.index('## 15 All functions'):]
 claims = re.findall(r'\| `([^`]+)` is ([^|]+?) \|', table)
 source = ''.join('? %s == %s\n' % (a, b if b[0] == '"' or b[0] in '-.0123456789' else '"?"') for a, b in claims)
 got = go('n = 1\n' + source).split()
@@ -67,7 +67,7 @@ for f in ketch.FUNCTIONS:
     if f[0] != '(' and '`%s(' % f not in table:
         bad += 1
         print('not in the manual: %s()' % f)
-part = text[text.index('## 13 All'):text.index('## 14 All')]
+part = text[text.index('## 14 All'):text.index('## 15 All')]
 for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE'}:
     if not re.search(r'\b%s\b' % k, part):
         bad += 1

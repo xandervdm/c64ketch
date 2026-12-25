@@ -31,38 +31,43 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x91c0, , , {code, data})
-// THE SLOT. Five parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
-// writes new files, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
+#pragma region(main, 0x0880, 0x9370, , , {code, data})
+// THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
+// writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x91c0
-#define SLOT_END   0x9e70
+#define SLOT_START 0x9370
+#define SLOT_END   0xa020
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x91c0, 0x9e70, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9370, 0xa020, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x91c0, 0x9e70, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9370, 0xa020, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x91c0, 0x9e70, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9370, 0xa020, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x91c0, 0x9e70, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9370, 0xa020, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x91c0, 0x9e70, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9370, 0xa020, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma overlay(ketchprint, 7)
+#pragma section(p6stamp, 0)
+#pragma section(p6code, 0)
+#pragma section(p6data, 0)
+#pragma region(part6, 0x9370, 0xa020, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -157,7 +162,7 @@ const SourceFile* source_files;         // (one more than there are: where the l
 unsigned long executed;
 #endif
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS };
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER };
 #pragma data(ram_data)
 static const char messages[] =              // in the order of ERR_...
     "\0"
@@ -183,10 +188,39 @@ static const char messages[] =              // in the order of ERR_...
     "CONTINUE without LOCATE\0"
     "SELECT: at most 6 tables\0"
     "no table with this alias is open\0"
+    "no printer\0"
     ;
 #pragma data(data)
 
 // ---- Output ------------------------------------------------------------------------
+
+// Where the output goes: SET sets out_set, and ?, @ ... SAY and the like set route from it
+enum { OUT_QUIET = 1, OUT_PRINT = 2, OUT_DEVICE = 4 };      // SET CONSOLE OFF, PRINT ON, DEVICE TO PRINT
+enum { TO_SCREEN = 1, TO_PRINTER = 2 };
+byte out_set, route;
+
+// The line that is being printed stands in the RAM under the KERNAL, behind the picture (see printer.h)
+#define PR_LINE ((volatile char*)0xff40)
+static const byte PR_MAX = 160;
+byte pr_row, pr_col;                    // PROW() and PCOL()
+byte pr_len;                            // characters in the line
+byte pr_dev;                            // 4 or 5, 0: a file, with its name at $FFE0
+bool pr_open;
+bool pr_lead;                           // ISPRINTER() has sent the first blank of the next line already
+byte pr_down;                           // 1: the paper is a line further than pr_row
+// (what print_part() does: from 128 on, because below that are SET and the numbers of functions)
+enum { PR_NEXT = 128, PR_AT, PR_EJECT, PR_FILE, PR_LPT1, PR_LPT2, PR_END };
+void print_part(byte what, byte x);
+
+__noinline void to_printer(char c) {
+    if (c == 13) { print_part(PR_NEXT, 0); return; }
+    if (pr_col >= PR_MAX) return;
+    PR_LINE[pr_col++] = c;
+    if (pr_col > pr_len) pr_len = pr_col;
+}
+
+// As SET CONSOLE and SET PRINT say
+__noinline void console() { route = (out_set & OUT_QUIET ? 0 : TO_SCREEN) | (out_set & OUT_PRINT); }
 
 // ASCII to PETSCII: upper and lower case change places
 // (TEXT_ONLY: for the tests, what the program prints goes to the KERNAL)
@@ -202,6 +236,11 @@ void put(char c) {
 #else
 void put(char c) { Console::putc(c); }
 #endif
+// To the screen and/or the printer. (error() must not use this: it would call itself, which costs 900 bytes)
+__noinline void put_out(char c) {
+    if (route & TO_PRINTER) to_printer(c);
+    if (route & TO_SCREEN) put(c);
+}
 void print(const char* s) { while (char c = *s) { put(c); s++; } }
 
 void print_word(word n) {
@@ -1068,9 +1107,11 @@ __export const char stamp3[] = STAMP;
 __export const char stamp4[] = STAMP;
 #pragma data(p5stamp)
 __export const char stamp5[] = STAMP;
+#pragma data(p6stamp)
+__export const char stamp6[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -1099,7 +1140,7 @@ __noinline bool load_part(byte p) {
     part_now = PART_NONE;
     char name[12];
     memcpy(name, "KETCH.", 6);
-    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGE" - 5 + p * 5, 5);
+    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINT" - 5 + p * 5, 5);
     name[11] = 0;
     if (!read_file(name, SLOT_START, (char*)SLOT_START, SLOT_END - SLOT_START)) return false;
     for (byte i = 0; i < sizeof(stamp); i++)
@@ -1164,7 +1205,7 @@ void release_index() { index.release(); }
 enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
-       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE };
+       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -1442,6 +1483,7 @@ static void function(byte f, byte n) {
     case F_MIN:
     case F_ROUND: small_function(f, x); break;
     case F_FILE: if (use_part(PART_MERGE)) set_logical(x, file_there(x)); break;
+    case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER: print_part(f, x); break;
     case F_SELECT:
         set_int(x, area + 1);
         break;
@@ -1490,6 +1532,8 @@ char line[84];                          // what is printed or edited
 #pragma bss(bss)
 #include "pictures.h"
 #include "forms.h"
+#include "printer.h"
+__noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printing(what, x); }
 
 
 // ---- The interpreter ---------------------------------------------------------------
@@ -1504,7 +1548,7 @@ char line[84];                          // what is printed or edited
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[88 * 2];                  // (more than there are)
+byte FAST_OPS[92 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2110,8 +2154,8 @@ void run() {
         }
         case 36: ip += 2; function(ip[-2], ip[-1]); break;
         case 37: sp--; show(sp); break;
-        case 38: put(13); break;
-        case 39: put(' '); break;
+        case 38: console(); put_out(13); break;
+        case 39: put_out(' '); break;
         case 40: sp--; break;
         case 41: {                                      // ADDI
             byte s = *ip++, n = *ip++;
@@ -2146,16 +2190,29 @@ void run() {
             break;
         }
         // The screen
+        at:
         case 45: {                                      // AT: row, column
             sp -= 2;
             byte r = place(sp, 25), c = place(sp + 1, 80);
             if (!stopped) Console::gotoxy(c, r);
+            route = TO_SCREEN;
             break;
         }
+        case 88: {                                      // PRINTER: see printing()
+            byte b = *ip++;
+            print_part(b, sp);
+            break;
+        }
+        case 89:                                        // SAYAT: AT for SAY, which can go to the printer
+            if (!(out_set & OUT_DEVICE)) goto at;
+            print_part(PR_AT, sp);
+            break;
+        case 90: if (*ip++) route = TO_SCREEN; else console(); break;      // ROUTE: 0 as for ?, 1 the screen
         case 46: {                                      // GET
             byte s = *ip++;
             word valid = *(const word*)ip;
             ip += 3;
+            if (out_set & OUT_DEVICE) { if (ip[-1] & 1) sp--; break; }
             add_get(s, valid, ip[-1]);
             break;
         }
@@ -2361,7 +2418,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 88; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 92; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;
@@ -2374,6 +2431,9 @@ __noinline void start_up() {
     }
     byte i = 0;
     do { bind[i] = 0; i++; } while (i);                 // (only the section "bss" is clear by itself)
+    pr_dev = 4;
+    route = TO_SCREEN;
+    for (byte i = 0; i < PR_MAX; i++) PR_LINE[i] = ' ';
     sp = 0;
     vtop = STACK_CELLS;
     ptop = NONE;
@@ -2412,6 +2472,7 @@ int main() {
 #endif
         // QUIT, the end or an error: changes are saved in every case
         stopped = false;
+        if (pr_len || pr_open) { print_part(PR_END, 0); stopped = false; }
         all_areas(DO_CLOSE);
         Dbf::close_command();
     }

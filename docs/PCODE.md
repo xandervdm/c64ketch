@@ -81,14 +81,14 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 35 | RETN | return without a value |
 | 36 | FUNC b, b | built-in function, number of arguments |
 | 37 | PRINT | pop and show |
-| 38 | NL | new line |
+| 38 | NL | new line, and PRINT goes where SET CONSOLE and SET PRINT say |
 | 39 | SPC | one space |
 | 40 | POP | |
 | 41 | ADDI s, b | variable = variable + b |
 | 42 | DUP | |
 | 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
 | 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
-| 45 | AT | pop column and row: the cursor goes there |
+| 45 | AT | pop column and row: the cursor goes there, and PRINT to the screen |
 | 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs |
 | 47 | READ | |
 | 48 | BOX b | pop two corners; b = 1: double lines |
@@ -124,6 +124,9 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 85 | SELECT | pop the number of an area; 0: the first without a table |
 | 86 | ALIAS a | the table of this area has alias a |
 | 87 | CLOSEALL | |
+| 88 | PRINTER b | below 16: SET, 1 CONSOLE OFF, 2 PRINT, 4 DEVICE, + 8 for on; 130 EJECT, 131 SET PRINTER TO (pop the name), 132 and 133 the printer, device 4 or 5 |
+| 89 | SAYAT | AT for a SAY: with SET DEVICE TO PRINT it is a place on paper |
+| 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes
 the loop. It keeps numbers in LOCALs without a name.

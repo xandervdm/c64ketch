@@ -26,5 +26,8 @@ IF Ask("Save this order (Y/N)?", "YN") = "Y"
    REPLACE number WITH no, name WITH customer->lastname, day WITH date, amount WITH total, paid WITH .F., ;
            customer->balance WITH customer->balance + total
    COMMIT
+   IF Ask("Print the invoice (Y/N)?", "YN") = "Y"
+      DO Invoice WITH no
+   ENDIF
 ENDIF
 RETURN

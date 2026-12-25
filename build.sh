@@ -2,6 +2,7 @@
 #   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, build/big.d64
 #   ./build.sh run          ... then start the customer program in VICE
 #   ./build.sh run hello    ... or hello, orders, bench, big
+#   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 cd "$(dirname "$0")"
 OSCAR64=${OSCAR64:-oscar64}
@@ -17,13 +18,13 @@ mkdir -p build
 python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
-PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg"
+PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg"
 for p in samples/customer samples/hello samples/orders samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
 KP=
-for p in newone find browse neworder payment overdue total months house; do KP="$KP $p.kp=build/$p.kp"; done
+for p in newone find change showorders stillopen browse neworder invoice payment overdue printdue printto total months house; do KP="$KP $p.kp=build/$p.kp"; done
 python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.dbf=samples/customer.dbf \
     orders.dbf=samples/orders.dbf $KP $PARTS \
     hello=build/hello.c64.prg bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
@@ -39,5 +40,12 @@ if [ "$1" = "run" ]; then
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done
     # (-joydev2 0: else VICE can use keys such as the space bar as a joystick)
-    "$X64SC" +saveres -joydev2 0 -autostart "$PWD/build/$DISK.d64:$P" >/dev/null 2>&1 &
+    set -- "$3"
+    # (the whole path: VICE can start in another folder)
+    if [ "$1" = "print" ]; then
+        set -- -busdevice4 -devicebackend4 1 -pr4drv ascii -pr4output text -pr4txtdev 0 -prtxtdev1 "$PWD/build/printer.txt"
+    else
+        set --
+    fi
+    "$X64SC" +saveres "$@" -joydev2 0 -autostart "$PWD/build/$DISK.d64:$P" >/dev/null 2>&1 &
 fi

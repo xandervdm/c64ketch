@@ -169,6 +169,14 @@ void close_command() {
     if (command_open) krnio_close(DBF_LFN_CMD);
     command_open = false;
 }
+// (for a program that wants to use the channel before there is a table)
+#pragma code(dbf_pcode)
+void command_ready(byte dev) {
+    if (command_open) return;
+    krnio_setnam("");
+    command_open = krnio_open(DBF_LFN_CMD, dev, 15);
+}
+#pragma code(code)
 
 // ---- The file that is used now ------------------------------------------------
 // (Ketch) Its Reader is kept here, at a fixed place, which makes the code for it much smaller and faster.

@@ -31,7 +31,7 @@ FUNCTIONS = {
     'COL': (0, 0), 'FOUND': (0, 0),
     'TRANSFORM': (2, 2), '(RANGE)': (3, 3), 'SELECT': (0, 0),
     'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2), 'ROUND': (2, 2),
-    'FILE': (1, 1),
+    'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
@@ -40,19 +40,19 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
-       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL').split()
+       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE DECLARE
-DIR DISPLAY EJECT ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
+DIR DISPLAY ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
 RELEASE RENAME REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -524,6 +524,8 @@ class Compiler:
             self.i += 1
             if v == '?':
                 self.emit('NL')
+            else:
+                self.emit('ROUTE', 0)
             if self.peek()[0] != 'end':
                 self.expr()
                 self.emit('PRINT')
@@ -887,7 +889,7 @@ class Compiler:
                 self.number('79')
             self.emit('CLEARBOX')
             return
-        self.emit('AT')
+        self.emit('SAYAT' if self.word('SAY') else 'AT')
         if self.words('PROMPT'):
             self.expr()
             if self.word('MESSAGE'):
@@ -988,6 +990,7 @@ class Compiler:
         self.store(v)
 
     def do_wait(self):
+        self.emit('ROUTE', 1)
         if self.peek()[0] != 'end':
             self.expr()
         else:
@@ -1104,6 +1107,29 @@ class Compiler:
                 if name not in [n for n, _ in self.memory_files]:
                     self.memory_files.append((name, text))
                     self.own |= self.defined(text)
+        elif self.words('DEVICE'):
+            to = self.words('TO')
+            printer = self.word('PRINT')
+            if not to or not self.words('PRINT', 'SCREEN'):
+                raise Error('SET DEVICE TO PRINT or SCREEN expected')
+            self.emit('PRINTER', 12 if printer else 4)
+        elif self.word('PRINT') or self.word('CONSOLE'):
+            printer = self.word('PRINT')
+            self.i += 1
+            on = self.word('ON')
+            if not self.words('ON', 'OFF'):
+                raise Error('ON or OFF expected')
+            self.emit('PRINTER', (10 if on else 2) if printer else (1 if on else 9))
+        elif self.words('PRINTER'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            port = self.peek()[1]
+            if self.peek()[0] == 'end' or (port in ('PRN', 'LPT1', 'LPT2') and self.peek(1)[0] == 'end'):
+                self.i = len(self.toks)
+                self.emit('PRINTER', 133 if port == 'LPT2' else 132)
+            else:
+                self.file()
+                self.emit('PRINTER', 131)
         elif self.words('DATE'):
             order = {'BRITISH': 0, 'FRENCH': 0, 'AMERICAN': 1, 'ANSI': 2}
             name = self.take_name()
@@ -1119,6 +1145,9 @@ class Compiler:
             self.emit('SETTING', which, on)
         else:
             raise Error('SET %s is not there yet' % self.peek()[1])
+
+    def do_eject(self):
+        self.emit('PRINTER', 130)
 
     def do_close(self):
         if self.words('INDEX'):
@@ -1428,7 +1457,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
             if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):
@@ -1567,7 +1596,7 @@ def main():
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
             on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
-            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge')]
+            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge', 'print')]
             on += [(os.path.basename(f), f) for f in files[1:]]
             image = os.path.join(build, name + '.d64')
             data = disk.image([(n, open(f, 'rb').read()) for n, f in on])

@@ -8,8 +8,8 @@ The same for the code at $D000 (ketchram): only what switches the I/O chips off 
 that needs them or the KERNAL."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'function', 'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
-LOADERS = {'keep_record', 'go_record', 'go_place', 'select_area', 'all_areas', 'make_room', 'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
+ALLOWED = {'print_part', 'function', 'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
+LOADERS = {'print_part', 'to_printer', 'put', 'print', 'out_text', 'show', 'keep_record', 'go_record', 'go_place', 'select_area', 'all_areas', 'make_room', 'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
 RAM = {'add_sub', 'date_sum', 'days_between', 'small_function', 'run', 'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
 RAM_USES = {'get', 'load32', 'set', '__mul32', '__divmod32', '__divmod', '__mul16', 'Dbf::put2', 'cell_lives', 'text_of', 'loaded_at', 'set_address', 'memmove', 'memcpy', '__mul16', '__mul16by8', 'Dbf::Table::buffer_moved', 'Dbf::Index::storage_moved'}

@@ -24,21 +24,22 @@ ENDIF
 
 DO WHILE .T.
    DO Title WITH "CUSTOMERS AND ORDERS"
-   @ 4, 24 TO 16, 55
+   @ 4, 24 TO 17, 55
    @ 5, 30 PROMPT "New customer"
    @ 6, 30 PROMPT "Find a customer"
    @ 7, 30 PROMPT "Browse"
    @ 8, 30 PROMPT "Enter an order"
-   @ 9, 30 PROMPT "Payments"
-   @ 10, 30 PROMPT "Overdue orders"
-   @ 11, 30 PROMPT "Totals"
-   @ 12, 30 PROMPT "Months"
-   @ 13, 30 PROMPT "Housekeeping"
-   @ 15, 30 PROMPT "Leave"
+   @ 9, 30 PROMPT "Invoice"
+   @ 10, 30 PROMPT "Payments"
+   @ 11, 30 PROMPT "Overdue orders"
+   @ 12, 30 PROMPT "Totals"
+   @ 13, 30 PROMPT "Months"
+   @ 14, 30 PROMPT "Housekeeping"
+   @ 16, 30 PROMPT "Leave"
    SELECT orders
-   @ 18, 24 SAY LTRIM(STR(LASTREC())) + " orders in the file"
+   @ 19, 24 SAY LTRIM(STR(LASTREC())) + " orders in the file"
    SELECT customer
-   @ 17, 24 SAY LTRIM(STR(LASTREC())) + " customers in the file"
+   @ 18, 24 SAY LTRIM(STR(LASTREC())) + " customers in the file"
    MENU TO choice
    DO CASE
    CASE choice = 1
@@ -50,14 +51,16 @@ DO WHILE .T.
    CASE choice = 4
       DO NewOrder
    CASE choice = 5
-      DO Payment
+      DO Invoice WITH 0
    CASE choice = 6
-      DO Overdue
+      DO Payment
    CASE choice = 7
-      DO Total
+      DO Overdue
    CASE choice = 8
-      DO Months
+      DO Total
    CASE choice = 9
+      DO Months
+   CASE choice = 10
       DO House
    OTHERWISE
       EXIT

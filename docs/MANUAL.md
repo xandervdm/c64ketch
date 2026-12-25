@@ -16,10 +16,11 @@ Every example here is compiled by the tests, and those that show a result have b
 [8 Many records at once](#8-many-records-at-once) ·
 [9 More than one table](#9-more-than-one-table) ·
 [10 Dates](#10-dates) ·
-[11 Bigger programs](#11-bigger-programs) ·
-[12 When something goes wrong](#12-when-something-goes-wrong) ·
-[13 All statements](#13-all-statements) ·
-[14 All functions](#14-all-functions)
+[11 Printing](#11-printing) ·
+[12 Bigger programs](#12-bigger-programs) ·
+[13 When something goes wrong](#13-when-something-goes-wrong) ·
+[14 All statements](#14-all-statements) ·
+[15 All functions](#15-all-functions)
 
 ---
 
@@ -544,7 +545,71 @@ Still in January
 
 ---
 
-## 11 Bigger programs
+## 11 Printing
+
+There are two ways, and both also work without a printer (see below).
+
+**Line after line**, for lists. After `SET PRINT ON` everything that `?` and `??` show is printed too:
+
+```ketch
+USE customer
+SET CONSOLE OFF                         && not on the screen as well
+SET PRINT ON
+? "CUSTOMERS IN CANADA"
+? REPLICATE("-", 50)
+DO WHILE .NOT. EOF()
+   IF PROW() > 58                       && the page is nearly full
+      EJECT
+   ENDIF
+   IF country = "Canada"
+      ? lastname, city, balance
+   ENDIF
+   SKIP
+ENDDO
+SET PRINT OFF
+SET CONSOLE ON
+EJECT                                   && the last page comes out
+```
+
+**Every text in its place**, for invoices and forms. After `SET DEVICE TO PRINT`, `@ line, column SAY` prints on the page instead of the screen:
+
+```ketch
+SET DEVICE TO PRINT
+@ 4, 8 SAY "INVOICE"
+@ 4, 50 SAY CTOD("25/12/2026")
+@ 10, 8 SAY "Sail cloth"
+@ 10, 50 SAY 299.40 PICTURE "9,999.99"
+SET DEVICE TO SCREEN
+EJECT
+```
+
+- Lines go from 0 to 65 on a page, columns from 0 to 79 on most printers. Going back in a line is fine. Going back to a line above begins a new page.
+- `PROW()` and `PCOL()` tell where you are on the page. `EJECT` goes to the next page, and back to line 0.
+- `?` starts a new line first, so the last line only comes out with the next `?`, an `EJECT`, `SET PRINTER TO`, or the end of the program.
+- `ISPRINTER()` tells whether there is a printer. Without one, printing stops the program with "no printer".
+
+**In a file instead.** `SET PRINTER TO list` puts all that is printed in the file LIST.PRN on the disk, and `SET PRINTER TO` alone closes it and goes back to
+the printer. It is a normal text file for a PC or Mac. One with the same name is replaced.
+
+```ketch
+SET PRINTER TO list
+SET PRINT ON
+? "Hello, file"
+SET PRINT OFF
+SET PRINTER TO
+```
+
+**Which printers?** Ketch prints to device 4, the way Commodore printers understand; `SET PRINTER TO LPT2` is device 5. Interfaces that connect other printers to a C64 work like
+that too, and so do the 1541 Ultimate and VICE. Letters with accents lose them on the printer (ü becomes u), but not in a file.
+A page has 66 lines, the usual American length. `CHR()` below 32 goes to the printer as it is, for the codes in its manual.
+
+In VICE, `./build.sh run customer print` puts what is printed in `build/printer.txt`. VICE writes it when it ends.
+
+`samples/invoice.prg`, `printdue.prg` and `printto.prg` show an invoice, a list with page numbers, and the choice between printer and file.
+
+---
+
+## 12 Bigger programs
 
 Put a procedure in a file of its own, and it is only loaded when it is called. `invoice.prg`:
 
@@ -584,12 +649,12 @@ comfortable, with two 5,000.
 - open all tables first, and the indexes after that: the C64 then loads each part of the runtime once;
 - show a message when something takes more than a few seconds.
 
-**A complete example** is `samples/customer.prg`, with nine more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
-and a day to pay, payments, a list of orders that are too late, totals, a chart of the months, and housekeeping.
+**A complete example** is `samples/customer.prg`, with fourteen more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
+and a day to pay, payments, a list of orders that are too late, invoices and lists on paper, totals, a chart of the months, and housekeeping.
 
 ---
 
-## 12 When something goes wrong
+## 13 When something goes wrong
 
 **The compiler** stops at the first mistake and tells the line. "Not there yet" means that Clipper has it, but Ketch doesn't.
 
@@ -602,7 +667,7 @@ and a day to pay, payments, a list of orders that are too late, totals, a chart 
 | number too big | a result over the limit, or a number that doesn't fit in its field |
 | division by zero | |
 | text longer than 255 | |
-| out of memory | too many tables or too much code at the same time: see chapter 11 |
+| out of memory | too many tables or too much code at the same time: see chapter 12 |
 | too many variables | more than 207 at a time |
 | too many calls inside each other | more than 32: often a procedure that calls itself |
 | no table is open | `USE` is missing, or another work area is selected |
@@ -614,12 +679,13 @@ and a day to pay, payments, a list of orders that are too late, totals, a chart 
 | too many GETs or PROMPTs | more than 24 |
 | CONTINUE without LOCATE | |
 | no table with this alias is open | |
-| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE or a .KP file isn't on the disk, or comes from another build |
+| no printer | it is off, or not device 4: test with `ISPRINTER()` |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
 
-## 13 All statements
+## 14 All statements
 
 `[ ]`: can be left out. `|`: one of these. *scope*: see chapter 8.
 
@@ -645,6 +711,7 @@ and a day to pay, payments, a list of orders that are too late, totals, a chart 
 | `DO name [WITH value, value ...]` | call a procedure |
 | `DO CASE` · `CASE condition` · `OTHERWISE` · `ENDCASE` | choose one of many |
 | `DO WHILE condition` · `ENDDO` | repeat as long as it is true |
+| `EJECT` | go to the next page on the printer |
 | `EXIT` | leave the loop |
 | `FOR name = first TO last [STEP n]` · `NEXT` | repeat and count |
 | `FUNCTION name[(names)]` | begin a function |
@@ -668,12 +735,16 @@ and a day to pay, payments, a list of orders that are too late, totals, a chart 
 | `RETURN [value]` | back to the caller |
 | `SEEK value` | find in the index |
 | `SELECT n`, `SELECT alias` | work with another table |
+| `SET CONSOLE ON`, `OFF` | show what `?` prints on the screen or not |
 | `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI` | how dates look |
 | `SET DELETED ON`, `OFF` | hide deleted records or not |
+| `SET DEVICE TO SCREEN`, `PRINT` | where `@ ... SAY` goes |
 | `SET EXACT ON`, `OFF` | how `=` compares texts |
 | `SET FILTER TO [condition]` | only see some of the records |
 | `SET INDEX TO [name]` | open an index |
 | `SET ORDER TO 0`, `1` | the order of the file, or that of the index |
+| `SET PRINT ON`, `OFF` | print what `?` shows or not |
+| `SET PRINTER TO [name]` | print to a file; without a name to the printer |
 | `SET PROCEDURE TO name` | add the procedures of another file |
 | `SET SOFTSEEK ON`, `OFF` | what `SEEK` does when it finds nothing |
 | `SKIP [n]` | n records further (1); `SKIP -1` goes back |
@@ -687,7 +758,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 
 ---
 
-## 14 All functions
+## 15 All functions
 
 | Function | gives | Example |
 |---|---|---|
@@ -710,6 +781,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
 | `INKEY([seconds])` | the number of the key pressed, or 0 | |
 | `INT(n)` | without decimals | `INT(-2.7)` is -2 |
+| `ISPRINTER()` | is there a printer? | |
 | `LASTKEY()` | the last key; 27 is RUN/STOP, 13 RETURN | |
 | `LASTREC()`, `RECCOUNT()` | the number of records | |
 | `LEFT(text, n)` | the first n characters | `LEFT("Ketch", 3)` is "Ket" |
@@ -720,6 +792,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `MOD(a, b)` | the remainder, as `a % b` | `MOD(17, 5)` is 2 |
 | `MONTH(date)` | 1 to 12 | |
 | `PCOUNT()` | how many values the caller gave | |
+| `PROW()`, `PCOL()` | line and column on the printed page | |
 | `RECNO()` | the number of the record | |
 | `REPLICATE(text, n)` | the text n times | `REPLICATE("-", 5)` is "-----" |
 | `RIGHT(text, n)` | the last n characters | `RIGHT("Ketch", 3)` is "tch" |
@@ -727,6 +800,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `ROW()` | the line of the cursor | |
 | `SECONDS()` | seconds, to measure how long something takes | |
 | `SELECT()` | the number of the work area | |
+| `SETPRC(line, col)` | makes these the new `PROW()` and `PCOL()`, without printing | |
 | `SPACE(n)` | n blanks | |
 | `STR(n [, width [, decimals]])` | the number as text | `STR(7.5, 6, 2)` is "  7.50" |
 | `SUBSTR(text, from [, n])` | a part | `SUBSTR("Ketch", 2, 3)` is "etc" |

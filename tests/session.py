@@ -68,9 +68,9 @@ s, f = play('customer', source,
             'd{SNAP}{RET}l'                             # 11: can't be deleted
             'ftre{RET}n{SNAP}pc{CLR}Trembley{SRET}o{SNAP}{RET}l'  # 12, 13: the orders get the new name too
             'ftan{RET}d{SNAP}l'                         # 14: deleted
-            'ezei{RET}{RET}100{RET}{RET}{SNAP}y'        # 15: an order
+            'ezei{RET}{RET}100{RET}{RET}{SNAP}yyf'        # 15: an order
             'p2001{RET}{SNAP}y2002{RET}{SNAP}{RET}999{RET}{SNAP}{RET}{RET}'   # 16 - 18: payments
-            'o{SNAP}{RET}'                              # 19: overdue
+            'o{SNAP}pp'                                 # 19: overdue
             'm{SNAP}{RET}'                              # 20: months
             'bo{SNAP}{RET}{RET}{SNAP}{RET}'             # 21, 22: browse those that owe money
             'h{SNAP}yy{SNAP}{RET}'                      # 23, 24: housekeeping
@@ -130,6 +130,14 @@ now = table(f['ORDERS.DBF'])
 want = [dict(r, NAME=r['NAME'].replace('Tremblay', 'Trembley')) for r in rows]
 want[0]['PAID'] = 'T'
 want.append(dict(deleted=False, NUMBER='  2025', NAME='Zeilstra'.ljust(16), DAY='20261225', AMOUNT='   121.00', PAID='F'))
+def paper(name):
+    """What the printer got, as normal text; a character that a Commodore printer doesn't know is a mistake"""
+    d = open(os.path.join(run.OUT, name + '.prn'), 'rb').read()
+    return ''.join(chr(c + 32) if 65 <= c <= 90 else chr(c - 128) if 193 <= c <= 218 else '\n' if c == 13 else chr(c) if 32 <= c < 65 or c in (0xa4, 0xdd) else '<%d>' % c for c in d)
+p = paper('customer')
+check('overdue on paper', all('%6s  %s' % (r['NUMBER'].strip(), r['NAME'].replace('Tremblay', 'Trembley')) in p for r in late) and euro(sum(map(cents, late))) in p and p.count('\n') == 66 and '<' not in p, p)
+p = f['INVOICE.PRN'].decode()
+check('invoice in a file', 'INVOICE 2025' in p and 'Jan Zeilstra' in p and '121.00' in p and 'before 24/01/2027.' in p and p.endswith('\r\n\f') and p.count('\r\n') == p.count('\n') == 25, p)
 check('orders', now == want, [(n, w) for n, w in zip(now, want) if n != w])
 
 # ---- tests/prg/tables.prg again, for what it leaves on the disk ----
@@ -326,6 +334,53 @@ for drive in [], ['-sd']:
     check('open for each customer', ('Smith            {:8,.2f}').format(smith) in s[1], s[1])
     check('nothing changed', f['ORDERS.DBF'] == orders)
 
+# ---- Printing: no printer, a file without a table, a full disk ----
+source = '''USE customer
+REPLACE city WITH "Here"
+? ISPRINTER()
+SET PRINT ON
+? "lost"
+? "not reached"
+'''
+s, f = play('noprinter', source, '{SNAP} ', disk, more=('-noprinter',))
+check('no printer', '.F.' in s[0] and 'Error in line 5: no printer' in s[0], s[0])
+check('no printer: saved', table(f['CUSTOMER.DBF'])[0]['CITY'].strip() == 'Here')
+s, f = play('printfile', '''SET PRINTER TO list
+SET CONSOLE OFF
+SET PRINT ON
+? "M" + CHR(129) + "ller", CHR(196) + CHR(179), REPLICATE("x", 200)
+?
+EJECT
+? "two"
+SET PRINTER TO ("other.txt")
+?? "other"
+QUIT
+''', ' ', [('list.prn', b'old')])
+check('printer file', f['LIST.PRN'].decode() == '\r\nM\u00fcller \u2500\u2502 ' + 'x' * 150 + '\r\n\f\r\ntwo\r\n' and f['OTHER.TXT'] == b'other\r\n', f['LIST.PRN'])
+s, f = play('printer', open(os.path.join(ROOT, 'tests/prg/printer.prg')).read(), ' ', disk)
+l = paper('printer').split('\n')
+check('on paper', l[0] == ' ' and l[1] == 'Both         12          3.50 more' and l[2] == 'only on paper 25/12/2026 .T.' and l[5] == '  before  five' and l[7] == '1,234.50'
+      and l[67] == 'next page' and len(l) == 133 and ''.join(l[8:67] + l[68:]) == '', l)
+s, f = play('lead', '''x = ISPRINTER() .AND. ISPRINTER()
+SET DEVICE TO PRINT
+@ 0, 0 SAY "at the edge"
+@ 1, 3 SAY "second"
+x = ISPRINTER()
+@ 2, 2 SAY "third"
+@ 0, 0 SAY "page 2"
+EJECT
+''', ' ', disk)
+check('ISPRINTER() leaves no mark', paper('lead') == ' \nat the edge\n   second\n  third' + '\n' * 63 + 'page 2' + '\n' * 66, paper('lead').split('\n'))
+s, f = play('printfull', '''SET PRINTER TO list
+SET CONSOLE OFF
+SET PRINT ON
+FOR i = 1 TO 200
+   ? REPLICATE("x", 80)
+NEXT
+SET PRINTER TO
+''', '{SNAP} ', [('fill', bytes(254 * 585))])
+check('disk full', '72,DISK FULL' in s[0], s[0])
+
 # ---- Jumping in a table on a 1541: seconds, not minutes ----
 big = run.shorten.first(open(os.path.join(ROOT, 'samples/big.dbf'), 'rb').read(), 1000)
 text, how = run.run_pcode('jump', ketch.Compiler('''USE big
@@ -345,6 +400,28 @@ NEXT
 ''').compile(), '-dTEXT_ONLY', disk=[('big.dbf', big)], more=('-1541', '-max', '9000'))
 rows = table(big)
 got = [l.split() for l in text.split('\n') if l.strip()[:1].isdigit()]
+# (with the index on the disk, two tables and a file for the printer: more files than a 1541 can have open must not happen)
+s, f = play('printbig', '''USE big INDEX names
+SELECT 2
+USE customer
+SET PRINTER TO list
+SET CONSOLE OFF
+SET PRINT ON
+DO WHILE RECNO() <= 6
+   SELECT big
+   SEEK UPPER(customer->lastname)
+   ? RECNO(), name, customer->lastname
+   REPLACE name WITH "Z" FOR RECNO() = customer->(RECNO()) .AND. .F.
+   SELECT customer
+   REPLACE city WITH "printed"
+   COMMIT
+   SKIP
+ENDDO
+'''.replace('   REPLACE name WITH "Z" FOR RECNO() = customer->(RECNO()) .AND. .F.\n', ''), ' ', [(n.lower(), d) for n, d in files(os.path.join(run.OUT, 'jump.d64')).items() if n[:5] != 'KETCH'] + disk, more=('-1541', '-max', '9000'))
+p = [l.split() for l in f['LIST.PRN'].decode('utf-8').split('\r\n')[1:-1]]
+check('printing with big tables', len(p) == 6 and all(a[-1] == r['LASTNAME'].strip() for a, r in zip(p, old))
+      and all(int(a[0]) > 1000 or rows[int(a[0]) - 1]['NAME'].strip().upper().startswith(a[-1].upper()) for a in p), p)
+check('and saving', [r['CITY'].strip() for r in table(f['CUSTOMER.DBF'])[:7]] == ['printed'] * 6 + [old[6]['CITY'].strip()])
 check('jumps right', len(got) == 5 and all(' '.join(l[1:-1]) == rows[int(l[0]) - 1]['NAME'].strip() for l in got)
       and [l[1].upper().strip(',') for l in got[1:]] == ['SMITH', 'JONES', 'WILSON', 'BROWN'], text + how)
 check('jumps quickly', len(got) == 5 and float(got[0][-1]) < 3 and all(float(l[-1]) < 12 for l in got), text)

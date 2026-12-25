@@ -20,6 +20,9 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 `SUM values [scope] TO names`, `AVERAGE values [scope] TO names`, `LOCATE [scope] FOR condition`, `CONTINUE`.
 The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`, `WHILE condition`.
 
+**Printing:** `SET PRINT ON/OFF`, `SET CONSOLE ON/OFF`, `SET DEVICE TO PRINT/SCREEN`, `SET PRINTER TO [name]` (`.PRN`), `SET PRINTER TO LPT1/LPT2` (devices 4 and 5),
+`EJECT`.
+
 **Settings:** `SET DELETED`, `SET EXACT`, `SET SOFTSEEK` (`ON` or `OFF`), `SET FILTER TO [condition]`,
 `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI`.
 
@@ -29,8 +32,8 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ASC AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT LASTKEY LASTREC LEFT LEN
-LOWER LTRIM MAX MIN MOD MONTH PCOUNT RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SPACE STR SUBSTR TRANSFORM TRIM
+**Functions:** `ABS ASC AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
+LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM
 UPPER VAL YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -151,7 +154,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
-- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG and KETCH.MERGE** must be on the disk the program came from. Parts of the runtime are
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE and KETCH.PRINT** must be on the disk the program came from. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX` and `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes. The border is light blue meanwhile.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
@@ -167,4 +170,6 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Limits:** 207 variables at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
+- **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
+  program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
 - `-` between texts, `**` and `&` macros don't exist.

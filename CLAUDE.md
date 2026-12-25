@@ -18,16 +18,18 @@ Done: 1. the engine; 2. menu, form with VALID, REPLACE, COMMIT, a loop over a ta
 tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
 WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC;
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
-9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual. Next: reports, SET RELATION? Memory is short: see below.
+9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
+11. printing. Next: arrays (DECLARE), small macros (&name for a field or variable), SET RELATION, multiply and divide in assembler as a trial. Memory is short: see below.
 
 ## Memory
 
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
-    $0880-$91BF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $91C0-$9E6F  the slot: KETCH.OPEN, INDEX, SAVE, BIG or MERGE (tools/pack.py tells what is free)
-    $9E70-$BAFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$936F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $9370-$A01F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
+    $A020-$BAFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $BB00-$C1FF  cells, bind[]   $C200-$C32F  state of the selected table (dbf_state)   $C330-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
+    $FF40-$FFDF  the line that is being printed   $FFE0  name of the printer file
 
 LOADED CODE. `go_far()` loads a file, `make_room()` decides what must go, `evict()` and `shift()` move the rest. Code can move or
 disappear at every `new_text()`, not only at a call: `ip` and `base` are then changed too. The runtime keeps offsets, never
@@ -51,7 +53,7 @@ THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in th
 with start_up(), which is only needed once.
 Code in the slot must never call commit(), use_part() or anything that can: it would be written over while it
 runs. `tools/checkcalls.py` (in build.sh) looks for that, and for calls from one part to another. A resident function must call
-`use_part()` again after anything that can load another part (append_blank() once forgot that after grow_index()). To move the slot: the regions part1-5, `region(main ...)`
+`use_part()` again after anything that can load another part (append_blank() once forgot that after grow_index()). To move the slot: the regions part1-6, `region(main ...)`
 and SLOT_START/SLOT_END in ketch.cpp. KETCH.SAVE is loaded at the first change, not at COMMIT, so that a missing file
 costs no work. In lib/dbf: `dbf_scode` opens tables (KETCH.OPEN), `dbf_wcode` makes small indexes and writes a table to a new file (KETCH.INDEX),
 `dbf_fcode` saves in place (KETCH.SAVE, the biggest: it decides how big the slot is), `dbf_bcode` makes indexes that stay on the disk (KETCH.BIG),
@@ -59,6 +61,10 @@ costs no work. In lib/dbf: `dbf_scode` opens tables (KETCH.OPEN), `dbf_wcode` ma
 
 The font, line table and names come behind the p-code in the file and are moved at the start; `font_there` stays set, because at a
 second RUN texts have been written over it. Only the section `bss` is cleared at the start: `cells` and `low` hold rubbish. (tests/c64 fills the memory with rubbish to find this.)
+
+PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and
+`print()` are for the screen only: error() uses them, and must not lead to printing, or everything calls itself in Oscar64's eyes (that cost 900 bytes).
+A drive answers for a printer that isn't there until a character is sent; then `$90` must be cleared, or the drive seems gone too. The simulator's printer: `OUT.prn`, `-noprinter`.
 
 ## Before you finish a change
 

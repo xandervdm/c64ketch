@@ -38,8 +38,9 @@ static byte clipper_key(byte k) {
 // n characters at the cursor, which moves on
 static void out_text(const char* s, byte n) {
 #ifdef TEXT_ONLY
-    for (byte i = 0; i < n; i++) put(s[i]);
+    for (byte i = 0; i < n; i++) put_out(s[i]);
 #else
+    if (route != TO_SCREEN) { for (byte i = 0; i < n; i++) put_out(s[i]); return; }
     byte x = Console::wherex(), y = Console::wherey();
     if (x + n < 80) {
         for (byte i = 0; i < n; i++) line[i] = s[i];
@@ -60,7 +61,7 @@ static void show(byte x) {
     } else if (t == 'N') {
         byte dec = show_of(x);
         byte n = format(x, dec), w = width_of(dec);
-        while (w > n) { put(' '); w--; }
+        while (w > n) { put_out(' '); w--; }
         out_text(num, n);
     } else if (t == 'L') {
         out_text(v0[x] ? ".T." : ".F.", 3);
@@ -71,7 +72,7 @@ static void show(byte x) {
         byte n = 0;
         while (out[n]) n++;
         out_text(out, n);
-        while (n++ < 10) put(' ');
+        while (n++ < 10) put_out(' ');
     } else {
         error(ERR_TYPE);
     }
@@ -371,6 +372,7 @@ static void range(byte x) {
         if (!v0[sp]) good = false;
     }
     if (!good) {
+        route = TO_SCREEN;
         Console::gotoxy(40, 0);
         print("Range:");
         for (byte i = 1; i < 3; i++) {

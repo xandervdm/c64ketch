@@ -1,6 +1,6 @@
 // c64.cpp - a C64 just real enough to test Ketch programs. No ROMs, no VICE.
 //
-//     c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd|-folder] [-again] [-max SECONDS]
+//     c64 PROGRAM.prg DISK.d64|- KEYS OUT [-1541|-sd|-folder] [-again] [-noprinter] [-max SECONDS]
 //
 // Runs the program from its SYS line. Simulated: a 6502 with its cycles and the
 // interrupt 60 times a second, the memory switched by
@@ -10,6 +10,8 @@
 // costs what it does on a stock 1541, roughly. -again: RUN a second time when it ends.
 // -sd: a drive like an SD2IEC: no block commands, so tables are saved as new files; P works.
 // -folder: like a folder of the PC in VICE: that neither.
+//
+// Device 4 is a printer; OUT.prn is what it got (not with -noprinter).
 //
 // KEYS: text, with {RET} {UP} {DOWN} {LEFT} {RIGHT} {DEL} {STOP} {F1} ... and {SNAP}, which writes
 // the memory to OUT.1, OUT.2 ... At the end: OUT.mem, OUT.d64 (the disk as it is then), and on
@@ -28,7 +30,8 @@ typedef uint8_t u8; typedef uint16_t u16;
 static u8 ram[65536], io[4096];
 static u16 pc; static u8 A, X, Y, S = 0xff, P = 0x30;
 static uint64_t cycles, next_jiffy = 16421, max_cycles = 985248ull * 600;
-static bool slow_drive, again, sd_drive, folder;
+static bool slow_drive, again, sd_drive, folder, no_printer;
+static string printed;                              // what the printer got
 static string out_name;
 static int snaps;
 
@@ -263,6 +266,10 @@ static u8 drive_read(int sa) {
     else if (c.at == c.data.size()) ram[0x90] = 0x40;
     return v;
 }
+static void print_byte(u8 v) {
+    // The drive answers for a printer that isn't there, until a character is sent
+    if (no_printer) ram[0x90] |= 0x80; else printed += (char)v;
+}
 static void drive_write(int sa, u8 v) {
     if (slow_drive) cycles += 2400;
     if (sa == 15) { command += (char)v; return; }
@@ -300,16 +307,19 @@ static bool kernal() {                              // false: not one we know
         if (files.count(f_lfn) || files.size() >= 10) { P |= 1; A = 2; break; }
         ram[0x90] = 0;
         files[f_lfn] = File{ f_dev, f_sa & 15 };
+        if (f_dev == 4 || f_dev == 5) break;        // (without a name OPEN sends nothing, so it always works)
         if (f_dev != 8 || disk.empty()) { ram[0x90] = 0x80; A = 5; P |= 1; files.erase(f_lfn); break; }
         open_channel(f_sa & 15, fname);
         break;
-    case 0xffc3: if (files.count(A)) { close_channel(files[A].sa); files.erase(A); } break;
+    case 0xffc3: if (files.count(A)) { if (files[A].dev == 8) close_channel(files[A].sa); files.erase(A); } break;
     case 0xffc6: if (files.count(X)) in_lfn = X; else { P |= 1; A = 3; } break;
     case 0xffc9: if (files.count(X)) out_lfn = X; else { P |= 1; A = 3; } break;
     case 0xffcc: clear_channels(); break;
     case 0xffcf: case 0xffa5: A = in_lfn < 0 ? 13 : drive_read(files[in_lfn].sa); break;
-    case 0xffa8: if (out_lfn >= 0) drive_write(files[out_lfn].sa, A); break;
-    case 0xffd2: if (out_lfn >= 0) drive_write(files[out_lfn].sa, A); else putchar(A); break;
+    case 0xffa8: case 0xffd2:
+        if (out_lfn >= 0 && files[out_lfn].dev != 8) print_byte(A);
+        else if (out_lfn >= 0) drive_write(files[out_lfn].sa, A); else if (pc == 0xffd2) putchar(A);
+        break;
     case 0xffb7: A = ram[0x90]; break;
     case 0xffe4: A = getin(); P = (P & ~2) | (A ? 0 : 2); break;
     case 0xffe1: P &= ~2; break;
@@ -330,6 +340,7 @@ static bool kernal() {                              // false: not one we know
 static void finish(const char* why) {
     if (!out_name.empty()) {
         dump(out_name + ".mem");
+        FILE* p = fopen((out_name + ".prn").c_str(), "wb"); fwrite(printed.data(), 1, printed.size(), p); fclose(p);
         if (!disk.empty()) { FILE* f = fopen((out_name + ".d64").c_str(), "wb"); fwrite(&disk[0], 1, disk.size(), f); fclose(f); }
     }
     printf("\nEND %s; %llu cycles, pc %04x\n", why, (unsigned long long)cycles, pc);
@@ -462,7 +473,7 @@ int main(int n, char** v) {
     }
     read_keys(v[3]);
     out_name = v[4];
-    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
+    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-noprinter")) no_printer = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
     if (slow_drive) printf("LOAD about %d seconds\n", (int)(size / 400));
     pc = 2061; push(0xe3); push(0x85);              // (RTS goes back to BASIC)
     for (;;) {
