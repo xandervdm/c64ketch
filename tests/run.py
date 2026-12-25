@@ -48,7 +48,7 @@ def build(*options):
             os.makedirs(d, exist_ok=True)
             shutil.copy(os.path.join(OUT, 'ketch-font.bin'), d)
             f = os.path.join(d, 'ketch-rt.prg')
-            r = subprocess.run([find_oscar(), '-n', '-O2', '-tf=prg', '-i=lib', '-i=runtime', *options, '-o=' + f, 'runtime/ketch.cpp'],
+            r = subprocess.run([find_oscar(), '-n', '-O2', '-Oo', '-tf=prg', '-i=lib', '-i=runtime', *options, '-o=' + f, 'runtime/ketch.cpp'],
                                capture_output=True, cwd=ROOT)
             if r.returncode:
                 sys.exit((r.stdout + r.stderr).decode('latin1')[-3000:])

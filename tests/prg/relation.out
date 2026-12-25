@@ -1,0 +1,21 @@
+      2001 O'Brien          O'Brien          Dublin         .T.
+      2002 Ngata            Ngata            Gisborne       .T.
+      2003 Smith            Smith            Auckland       .T.
+      2004 Dubois           Dubois           Lyon           .T.
+      2005 Ngata            Ngata            Gisborne       .T.
+Ireland          5
+         1 Smith Smith .F. .T.
+Tanaka
+Tanaka
+Dubois Dubois
+[Dubois          ]        420.00
+.F. .T.
+.T. []
+five             2005 Ngata            Gisborne
+two              2002 Ngata            Gisborne
+.T.          0 []
+         0
+O'Brien
+Ngata
+
+Error in line 65: no table with this alias is open

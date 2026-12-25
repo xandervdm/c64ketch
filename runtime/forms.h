@@ -29,10 +29,38 @@ byte kb_n, kb_at;                       // how many keys KEYBOARD pressed, and h
 
 // THE COLOUR MEMORY. A picture doesn't use $D800-$DBE7, but it is there: 4 bits in each byte. So 256 bytes of ours:
 //     0-79  the keys that KEYBOARD pressed       80-151  SET KEY: 24 times a key and where its p-code is
+//     152-181  SET RELATION: see tables.h
 #define COLOURS ((volatile byte*)0xd800)
 static const byte KEYS_MAX = 80, HOT_AT = 80, HOT_END = 80 + 3 * 24;
-static byte nibbles(byte i) { return (COLOURS[i] & 15) | (COLOURS[256 + i] << 4); }
-static void set_nibbles(byte i, byte b) { COLOURS[i] = b; COLOURS[256 + i] = b >> 4; }
+__noinline static byte nibbles(byte i) { return (COLOURS[i] & 15) | (COLOURS[256 + i] << 4); }
+__noinline static void set_nibbles(byte i, byte b) { COLOURS[i] = b; COLOURS[256 + i] = b >> 4; }
+// (In assembler: of "nibbles(i) | nibbles(i + 1) << 8" Oscar64 lost the first half)
+__noinline static word nib_word(byte i) {
+    return __asm {
+        ldx i
+        lda $d901, x
+        asl
+        asl
+        asl
+        asl
+        sta accu + 1
+        lda $d801, x
+        and #15
+        ora accu + 1
+        sta accu + 1
+        lda $d900, x
+        asl
+        asl
+        asl
+        asl
+        sta accu
+        lda $d800, x
+        and #15
+        ora accu
+        sta accu
+    };
+}
+__noinline static void set_nib_word(byte i, word w) { set_nibbles(i, w); set_nibbles(i + 1, w >> 8); }
 
 // The keys have the numbers that INKEY() and LASTKEY() give in Clipper: RUN/STOP is Esc, CLR is End, SHIFT RETURN Ctrl-W.
 // F2 is -1 there: here 255, and so on. (Not those of lib/soft80)
@@ -86,16 +114,16 @@ static void set_key(byte x) {
     if (!i) i = find_hot(0);
     if (!i) error(ERR_GETS);
     if (stopped) return;
-    set_nibbles(i, ip[0] | ip[1] ? k : 0);
-    set_nibbles(i + 1, ip[0]);
-    set_nibbles(i + 2, ip[1]);
+    word to = *(const word*)ip;
+    set_nibbles(i, to ? k : 0);
+    set_nib_word(i + 1, to);
 }
 void vm_call_at(word offset);
 // Is the last key one of SET KEY? Then call its procedure
 __noinline static bool hot_key() {
     byte i = last_key ? find_hot(last_key) : 0;
     if (!i) return false;
-    vm_call_at(nibbles(i + 1) | nibbles(i + 2) << 8);
+    vm_call_at(nib_word(i + 1));
     if (!stopped) sp--;
     return true;
 }

@@ -569,6 +569,71 @@ check('all three saved', all(any(r['CITY'].strip() == 'place %d' % i for r in ta
 s, f = play('three40', text, '{SNAP}  ', [('t%d.dbf' % i, sample) for i in (1, 2, 3)], find=lambda n: part if n == 'PART' else None)
 check('three tables of 40 records and a file', 'part ok' in s[0], s[0])
 
+# ... two tables with 150 or with 400 records, and a small one: an index of 150 moves to the disk when memory is short
+big = open(os.path.join(ROOT, 'samples/big.dbf'), 'rb').read()
+for n in 150, 400:
+    part_of = shorten.first(big, n)
+    text = ''.join('SELECT %d\nUSE t%d\nINDEX ON UPPER(name) TO x%d\n' % (i, i, i) for i in (1, 2, 3))
+    text += """FOR i = 1 TO 3
+   SELECT (i)
+   FOR k = 1 TO 20
+      APPEND BLANK
+      REPLACE name WITH CHR(65 + k) + "-new", amount WITH i * 100 + k
+   NEXT
+   GO 7
+   REPLACE name WITH "aaa first"
+   DELETE NEXT 1
+NEXT
+? "found"
+FOR i = 3 TO 1 STEP -1
+   SELECT (i)
+   SEEK "K-NEW"
+   ? FOUND(), amount
+   GO TOP
+   ?? " ", RECNO()
+   n = 0
+   good = .T.
+   last = ""
+   DO WHILE .NOT. EOF()
+      good = good .AND. LEFT(UPPER(name), 10) >= last
+      last = LEFT(UPPER(name), 10)
+      n = n + 1
+      SKIP
+   ENDDO
+   ?? " ", n, good
+NEXT
+WAIT ""
+"""
+    s, f = play('three%d' % n, text, '{SNAP}  ', [('t%d.dbf' % i, part_of if i < 3 else shorten.first(big, 20)) for i in (1, 2, 3)])
+    got = ' '.join(s[0].split('found')[-1].split())
+    check('three indexes of %d' % n, got.startswith(' '.join('.T. %d.00 7 %d .T.' % (i * 100 + 10, 40 if i == 3 else n + 20) for i in (3, 2, 1))), s[0])
+    check('and saved', all(len(table(f['T%d.DBF' % i])) == (40 if i == 3 else n + 20) and table(f['T%d.DBF' % i])[6]['deleted'] for i in (1, 2, 3)))
+
+# ---- SET RELATION on a drive with jumps and one without: the same as SEEK for every record ----
+for more in ('-1541',), ('-sd',):
+    s, f = play('relation', """USE big
+INDEX ON UPPER(name) TO big
+SELECT 2
+CREATE TABLE list (who C(20), town C(14))
+APPEND FROM big FOR .F.
+SELECT big
+""".replace('APPEND FROM big FOR .F.\n', '') + """FOR i = 1 TO 12
+   GO i * 23
+   n = name
+   SELECT list
+   APPEND BLANK
+   REPLACE who WITH IIF(i = 5, "nobody", n)
+   SELECT big
+NEXT
+SELECT list
+SET RELATION TO UPPER(who) INTO big
+REPLACE ALL town WITH big->city
+COUNT TO c FOR big->(RECNO()) = 0
+""".replace('COUNT TO c FOR big->(RECNO()) = 0\n', ''), ' ', [('big.dbf', shorten.first(big, 300))], more=more + ('-max', '4000'))
+    towns = {r['NAME'].upper(): r['CITY'] for r in reversed(table(shorten.first(big, 300)))}
+    got = table(f['LIST.DBF'])
+    check('relation ' + more[0], len(got) == 12 and all(r['TOWN'] == towns.get(r['WHO'].upper(), ' ' * 14) for r in got) and got[4]['TOWN'].strip() == '', [(r['WHO'], r['TOWN'], towns.get(r['WHO'].upper())) for r in got])
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

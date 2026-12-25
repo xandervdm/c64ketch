@@ -26,58 +26,58 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   11
+#define VERSION   12
 #define TEXT_END  0xbc00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9390, , , {code, data})
+#pragma region(main, 0x0880, 0x9540, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9390
-#define SLOT_END   0xa050
+#define SLOT_START 0x9540
+#define SLOT_END   0xa200
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9390, 0xa050, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9540, 0xa200, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9390, 0xa050, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9540, 0xa200, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9390, 0xa050, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9540, 0xa200, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9390, 0xa050, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9540, 0xa200, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9390, 0xa050, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9540, 0xa200, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9390, 0xa050, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9540, 0xa200, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x9390, 0xa050, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x9540, 0xa200, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x9390, 0xa050, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x9540, 0xa200, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -467,7 +467,7 @@ __noinline bool make_room(word need, byte what_for) {
         else if (way == 4) {                            // the caller: it is loaded again afterwards
             if (what_for != FOR_TEXT && part && p_hi[part]) IN_RAM(evict_(part));
         } else if (way == 5) { error(ERR_MEMORY); return false; }
-        else give_back();
+        else done = give_back();                        // (one table after another, until none can do with less)
         if (!done) way++;
     }
 }
@@ -1494,10 +1494,10 @@ void run();
 // Call a p-code function from the runtime (a VALID, a key): its arguments are on the stack, where
 // it leaves its result.
 // Each takes some of both small stacks, so there is a limit: 8 deep for the stack of the 6502. How much of Oscar64's own
-// stack is left is measured (its pointer is at $23): from one run() to the next takes 105 bytes at most, for SEEK.
+// stack is left is measured (its pointer is at $23): from one run() to the next takes 131 bytes at most: a field of a related table (sync()), SEEK, and its filter.
 byte nested;
 static const byte MAX_NESTED = 8;
-static const word STACK_NEED = 112;
+static const word STACK_NEED = 144;
 extern void StackStart;
 __noinline void run_nested() {
     if (stopped) return;
@@ -2099,7 +2099,7 @@ static void function(byte f, byte n) {
     case F_MAX:
     case F_MIN:
     case F_ROUND: small_function(f, x); break;
-    case F_FILE: if (use_part(PART_MERGE)) set_logical(x, file_there(x)); break;
+    case F_FILE: files(1, FILE_ADIR + 1); break;
     case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER:
     case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS:
         arg_n = n;
@@ -2202,7 +2202,7 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[100 * 2];                  // (more than there are)
+byte FAST_OPS[101 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2906,6 +2906,12 @@ void run() {
         case 53: do inkey(true, 0); while (hot_key() && !stopped); break;      // WAIT
         case 97: keyboard(--sp); break;                 // KEYBOARD
         case 99: files(ip[0], ip[1]); sp -= *ip; ip += 2; break;              // FILES: how many values, what (see files.h)
+        case 100: {                                     // RELATION: none, or one for the area on the stack
+            word w = *(const word*)ip;
+            ip += 2;
+            if (w) relate(--sp, w); else no_relations();
+            break;
+        }
         case 98: set_key(--sp); ip += 2; break;         // SETKEY
         // Tables
         case 54: sp--; do_use(sp); break;
@@ -3117,7 +3123,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 100; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 101; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;

@@ -694,6 +694,34 @@ again, device 4 (`LPT1`) or 5 (`LPT2`).
 
 In the main program: adds the procedures and functions of `name.prg` to those that are always in memory.
 
+### SET RELATION
+
+    SET RELATION TO [value INTO alias [, value INTO alias ...]] [ADDITIVE]
+
+Another open table follows this one: for every record of this table, the other is at the record that belongs to it. The value is looked for in its index, as `SEEK` does; without an
+index it must be the number of a record. If nothing is found the other table is at its end, and its fields are empty.
+
+The alias is a name, or the number of the area. The value can't have `LOCAL` variables in it. `SET RELATION TO` alone ends all relations of this table; with `ADDITIVE` the ones there are stay.
+A table can follow only one other, but that one can follow a third.
+
+The other table is moved when it is used (`alias->field`, or `SELECT alias`), if this table is at another record by then.
+
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SELECT 2
+USE orders
+SET RELATION TO UPPER(name) INTO customer
+GO 3
+? number, name, customer->city
+SKIP
+? number, name, customer->city
+```
+```output
+      2003 Smith            Auckland
+      2004 Dubois           Lyon
+```
+
 ### SET SOFTSEEK
 
     SET SOFTSEEK ON | OFF
@@ -1452,7 +1480,7 @@ Letters and digits give their code: `CHR(INKEY(0))` is the character. For `SET K
 | Procedures and functions | 254 |
 | Calls inside each other | 32 |
 | Files of a program | 100, together 64 KB of p-code (some 4,000 lines) |
-| Tables open | 6, each with one index. Memory is the limit before that: with an index each, three small ones, or two of more than 200 records |
+| Tables open | 6, each with one index. Memory is the limit before that: with an index each, three small ones, or two of more than 200 records and a small one |
 | A table | 65,000 records, 32 fields, 512 characters a record; numbers at most 10 wide |
 | A form | 24 `GET`s; a menu 16 `PROMPT`s |
 | A page | 66 lines, 160 columns (most printers have 80) |

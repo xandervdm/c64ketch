@@ -137,6 +137,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 97 | KEYBOARD | pop a text: the keys that are pressed |
 | 98 | SETKEY w | pop the number of a key: call the p-code at w (it ends with RET) when it is pressed; w = 0: no longer |
 | 99 | FILES n, b | pop n values, and do what b says to files: see FILES in ketch.py and runtime/files.h |
+| 100 | RELATION w | w = 0: this table leads no other any more; else pop the number of an area: it follows this one, with the value that the p-code at w gives |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

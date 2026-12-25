@@ -26,6 +26,8 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 **Files:** `CREATE TABLE name (field type(length, decimals), ...)` (not in Clipper), `CREATE name [FROM structure]`, `COPY STRUCTURE [EXTENDED] TO name`,
 `COPY TO name [FIELDS names] [scope]`, `APPEND FROM name [scope]`, `ERASE file` or `DELETE FILE file`, `RENAME file TO file`, `COPY FILE file TO file`, `ZAP`.
 
+**Relations:** `SET RELATION TO [value INTO alias, ...] [ADDITIVE]`.
+
 **Printing:** `SET PRINT ON/OFF`, `SET CONSOLE ON/OFF`, `SET DEVICE TO PRINT/SCREEN`, `SET PRINTER TO [name]` (`.PRN`), `SET PRINTER TO LPT1/LPT2` (devices 4 and 5),
 `EJECT`.
 
@@ -59,7 +61,9 @@ UPDATED UPPER VAL YEAR`.
 - Don't open the same table twice.
 - **Memory is the limit.** Each table takes 1 to 2 KB besides its index (12 bytes for a record), or all of it for a small one that
   fits. The free memory is told by `ketch.py`. Put big procedures in files of their own.
-  In practice: three tables at the same time, or two with more than 200 records, each with its index.
+  In practice: three tables at the same time, or two with more than 200 records and a small one, each with its index. When memory gets short, a table uses less, and an index of
+  70 to 200 records moves to the disk.
+- `SET RELATION TO value INTO alias, ... [ADDITIVE]`: the other table moves when it is used, not before. A table can follow only one other.
 - **Look up in the small table.** One that is in memory as a whole answers at once. In a table that stays on the disk, SEEK takes a 1541 about
   2 to 5 seconds, the first time a bit more; with 1,000 records or more it is wise to show that something is going on.
 
@@ -165,7 +169,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
 - **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from. Parts of the runtime are
-  loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX` and `FILE()`, KETCH.BIG and KETCH.MERGE
+  loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX`, KETCH.FILES for `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes. The border is light blue meanwhile.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
 - **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly.

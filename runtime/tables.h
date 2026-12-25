@@ -44,7 +44,10 @@ byte fld_hide[DBF_MAX_FIELDS];
 // text_end goes down.
 // ipos is the place of the record in the order of the index, if ipos_ok; else it is looked up
 // when it is needed.
-static const word IDX_RAM = 200, IDX_SPARE = 12, IDX_NOTES = 64;
+// index_cap() decides how many entries it gets (idx_cap), and by that also if it is a big one: that happens from 70 records on
+// too, if there is little memory. Behind the window a big one notes the changes that are saved: as many as the table can hold.
+static const word IDX_RAM = 200, IDX_SPARE = 12, IDX_NOTES = 64, IDX_NOTES_LEAST = 12;
+word idx_cap;
 bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
 
 // Where the cell of name s is noted
@@ -181,8 +184,24 @@ static void clear_area() {
     tab.forget();
 }
 
+// RELATIONS. For each area: the area that leads it + 1 (0: none), where the p-code of its key is, and the record of the other
+// area it was looked up for. Nothing happens when that one moves: only when somebody wants to know something of this area,
+// sync() looks if the other one is at another record now. (In the colour memory, see forms.h)
+static byte nibbles(byte i);
+static void set_nibbles(byte i, byte b);
+static word nib_word(byte i);
+static void set_nib_word(byte i, word w);
+// (6 bytes for the first number of each area, then 6 words, and 6 words more)
+static const byte REL = 152, REL_KEY = 158, REL_LAST = 170;
+// The selected area leads no other one any more
+static void no_relations() {
+    for (byte i = REL; i < REL + MAX_AREAS; i++) if (nibbles(i) == area + 1) set_nibbles(i, 0);
+}
+
 static void close_table() {
     if (!fields_n) return;
+    no_relations();
+    set_nibbles(REL + area, 0);
     commit();
     close_index();
     hide_fields(false);
@@ -271,12 +290,14 @@ static byte find_area(byte alias) {
     return 255;
 }
 
+static void sync(byte k);
 // SELECT n: from 1; 0: the first that is free
 static void do_select(int n) {
     byte k = n - 1;
     if (!n) { k = 0; while (k < MAX_AREAS && a_size[k]) k++; }
     if (n < 0 || n > MAX_AREAS || k == MAX_AREAS) { error(ERR_AREAS); return; }
     select_area(k);
+    sync(k);
 }
 
 // Do something in every area that has a table. For DO_LESS: until one could give memory back, which it returns
@@ -437,6 +458,7 @@ static void field_value(byte f, byte x) { value_of(Dbf::fields[f], Dbf::rec_buf 
 static void alias_value(byte alias, byte s) {
     byte k = find_area(alias);
     if (k == 255) { error(ERR_ALIAS); return; }
+    sync(k);
     // Make room for a long text now: later that could move the state of the other table
     if ((word)text_end - (word)text_top < 257 && !make_room(257, FOR_TEXT)) return;
     // Where its fields and its record are: here, or where they were copied to
@@ -551,6 +573,7 @@ static void delete_record(bool del) {
 
 #define FILE_NAME file_name
 #define INDEX_MEMORY no_index
+#define INDEX_CAP no_cap
 #include "filename.h"
 
 // Give the table its memory: for all of it, if that fits (or if it hardly costs more). It must have no unsaved changes
@@ -651,18 +674,17 @@ static void save_big() {
 // (And because there is room here: opening an index)
 #define FILE_NAME old_name
 #define INDEX_MEMORY old_memory
+#define INDEX_CAP old_cap
 #include "filename.h"
 
-// FILE(): is the file with the name in cell x on the disk?
-static bool file_there(byte x) {
-    char name[17];
-    if (!old_name(x, ".DBF", name)) return false;
-    index.release();                            // (a 1541 can have three files open)
-    krnio_setnam(name);
-    if (!krnio_open(LFN_PART, device, 0)) return false;
-    bool there = Dbf::serial_read(LFN_PART, name, 2) == 2;
-    krnio_close(LFN_PART);
-    return there;
+// An index in memory can stay on the disk from now on, if that makes it smaller. (Everything was saved)
+static bool to_disk() {
+    idx_cap = DBF_INDEX_WINDOW + (tab.cached() ? IDX_NOTES : tab.changes_left() + IDX_NOTES_LEAST);
+    if (idx_cap * sizeof(Dbf::IndexEntry) >= idx_size) return false;
+    old_memory();
+    ipos_ok = false;
+    if (index.load(tab, idx_name) != Dbf::OK) disk_error();
+    return !stopped;
 }
 
 // SET INDEX TO, USE ... INDEX: the name is in cell x. Returns the same as index_on()
@@ -681,6 +703,7 @@ static byte open_index(byte x) {
 
 #define FILE_NAME index_name
 #define INDEX_MEMORY index_memory
+#define INDEX_CAP index_cap
 #include "filename.h"
 
 // Make the index over field f, in memory. (A big one: resident build_index())
@@ -763,8 +786,9 @@ static void commit() {
 
 // See to it that there is room for an index, and load the part that makes it
 static bool index_room(byte p) {
-    word n = tab.record_count();
-    n = (n > IDX_RAM ? DBF_INDEX_WINDOW + IDX_NOTES : n + IDX_SPARE) * sizeof(Dbf::IndexEntry) + 256;
+    if (!use_part(p)) return false;
+    if (p == PART_INDEX) index_cap(); else old_cap();
+    word n = idx_cap * sizeof(Dbf::IndexEntry) + 256;
     if (n > idx_size && !make_room(n - idx_size, FOR_FILE)) return false;       // (the old one, if any, gives its memory)
     return use_part(p);
 }
@@ -798,7 +822,12 @@ static void pack(byte how) {
 // Can this table do with less memory?
 __noinline static bool less_memory() {
     word old = tab_size;
-    if (!fields_n || old <= work_least()) return false;
+    if (!fields_n) return false;
+    if (old <= work_least()) {
+        if (!idx_open || index.paged()) return false;
+        commit();
+        return !stopped && use_part(PART_MERGE) && to_disk();
+    }
     on_disk_only = true;
     commit();
     if (stopped || !use_part(PART_OPEN)) return false;
@@ -904,4 +933,41 @@ static void seek(byte x) {
     if (exact || soft_seek) {
         if (!go_visible(p, false) && !stopped) go_place(count);
     } else go_place(count);
+}
+
+// Area k follows another one: bring it to the record that belongs to that one's now. (That one can follow another too:
+// begin with the first)
+__noinline static void sync(byte k) {
+    byte path[MAX_AREAS], n = 0, home = area;
+    for (;;) {
+        byte p = nibbles(REL + k);
+        if (!p || n == MAX_AREAS) break;
+        path[n++] = k;
+        k = p - 1;
+    }
+    if (!n) return;
+    do {                                        // (k: the one before the last on the path)
+        select_area(k);
+        k = path[--n];
+        byte i = k * 2;
+        if (stopped || nib_word(REL_LAST + i) == rec) continue;
+        set_nib_word(REL_LAST + i, rec);
+        vm_call_at(nib_word(REL_KEY + i));
+        select_area(k);
+        if (stopped) return;
+        if (idx_on) seek(sp - 1); else go_record(int_of(sp - 1));
+        sp--;
+    } while (n);
+    select_area(home);
+}
+
+// SET RELATION: the area whose number is in cell x follows this one, with the key that the p-code at this offset gives
+static void relate(byte x, word to) {
+    byte k = v0[x] - 1;
+    if (!need_table()) return;
+    if (k == area) { error(ERR_ALIAS); return; }
+    set_nibbles(REL + k, area + 1);
+    k <<= 1;
+    set_nib_word(REL_KEY + k, to);
+    set_nib_word(REL_LAST + k, 0);
 }

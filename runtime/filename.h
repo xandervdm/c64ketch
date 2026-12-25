@@ -22,12 +22,21 @@ static bool FILE_NAME(byte x, const char* ext, char* name) {
     return true;
 }
 
+// How many entries will the index of this table get? (Before index_room() makes room for them)
+static void INDEX_CAP() {
+    word n = tab.record_count() + IDX_SPARE;
+    byte big = IDX_NOTES;
+    if (!tab.cached() && tab.changes_left() < IDX_NOTES) big = tab.changes_left() + IDX_NOTES_LEAST;
+    big += DBF_INDEX_WINDOW;
+    collect();
+    if (n > IDX_RAM + IDX_SPARE || (n > big && (word)text_end - (word)text_top + idx_size < text_room + n * 12)) n = big;
+    idx_cap = n;
+}
+
 // Take memory for the index of this table from the texts. (index_room() has seen to it that there is enough)
 static bool INDEX_MEMORY() {
-    word n = tab.record_count();
-    bool paged = n > IDX_RAM;
-    word cap = paged ? DBF_INDEX_WINDOW + IDX_NOTES : n + IDX_SPARE;
-    word size = cap * sizeof(Dbf::IndexEntry);
+    word cap = idx_cap, size = cap * sizeof(Dbf::IndexEntry);
+    bool paged = cap < tab.record_count() + IDX_SPARE;
     lend(size);
     index.set_storage((Dbf::IndexEntry*)(area_end - size), cap, paged);
     return true;
@@ -35,3 +44,4 @@ static bool INDEX_MEMORY() {
 
 #undef FILE_NAME
 #undef INDEX_MEMORY
+#undef INDEX_CAP

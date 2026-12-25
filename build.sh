@@ -14,7 +14,7 @@ if [ "$1" = "test" ]; then
     exit
 fi
 mkdir -p build
-"$OSCAR64" -n -O2 -tf=prg -i=lib -i=runtime -o=build/ketch-rt.prg runtime/ketch.cpp || exit 1
+"$OSCAR64" -n -O2 -Oo -tf=prg -i=lib -i=runtime -o=build/ketch-rt.prg runtime/ketch.cpp || exit 1
 python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1

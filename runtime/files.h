@@ -4,7 +4,7 @@
 // its records in front, and can only be written from start to end: so the records are counted first.
 
 // (the numbers are in compiler/ketch.py too: FILES)
-enum { NEW_FIELDS, NEW_FROM, NEW_SAME, NEW_LIST, FILE_ERASE, FILE_RENAME, FILE_COPY, FILE_ADIR_,       // KETCH.FILES
+enum { NEW_FIELDS, NEW_FROM, NEW_SAME, NEW_LIST, FILE_ERASE, FILE_RENAME, FILE_COPY, FILE_ADIR_, FILE_THERE,       // KETCH.FILES
        COPY_BEGIN, COPY_RECORD, COPY_END, APPEND_BEGIN, APPEND_RECORD, APPEND_END };                    // KETCH.COPY
 static const word FILES_ROOM = sizeof(Dbf::FieldDesc) * DBF_MAX_FIELDS;       // at text_top: a list of fields, or a record
 #define NEW_F ((Dbf::FieldDesc*)text_top)
@@ -14,6 +14,7 @@ static const word FILES_ROOM = sizeof(Dbf::FieldDesc) * DBF_MAX_FIELDS;       //
 
 #define FILE_NAME new_name
 #define INDEX_MEMORY new_no_index
+#define INDEX_CAP new_no_cap
 #include "filename.h"
 
 byte nf_n = 0;                          // the fields of the new table; they stand at text_top. (With a value: so it is in this part)
@@ -196,6 +197,18 @@ static void directory(byte x, byte n) {
     set_int(x, count);
 }
 
+// FILE(): is the file with the name in cell x on the disk?
+static bool file_there(byte x) {
+    char name[17];
+    if (!new_name(x, ".DBF", name)) return false;
+    index.release();                            // (a 1541 can have three files open)
+    krnio_setnam(name);
+    if (!krnio_open(LFN_PART, device, 0)) return false;
+    bool there = Dbf::serial_read(LFN_PART, name, 2) == 2;
+    krnio_close(LFN_PART);
+    return there;
+}
+
 static void file_work(byte what, byte x) {
     char name[17];
     nf_n = 0;
@@ -212,6 +225,7 @@ static void file_work(byte what, byte x) {
     case FILE_RENAME: two_names('R', x); return;
     case FILE_COPY: two_names('C', x); return;
     case FILE_ADIR_: directory(x, arg_n); return;
+    case FILE_THERE: set_logical(x, file_there(x)); return;
     }
     if (stopped || !new_name(x, ".DBF", name)) return;
     if (!nf_n || (what != NEW_LIST && record_bytes() > DBF_MAX_RECORD)) { bad_table(); return; }
@@ -225,6 +239,7 @@ static void file_work(byte what, byte x) {
 
 #define FILE_NAME copy_name
 #define INDEX_MEMORY copy_no_index
+#define INDEX_CAP copy_no_cap
 #include "filename.h"
 
 // The new file, with its header. True: it is there, and records can be written

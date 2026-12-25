@@ -16,7 +16,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 11
+VERSION = 12
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbc00       # as in runtime/ketch.cpp
 LOAD_END = 0xc300       # what is loaded can go further: the variables there are only used after the start
@@ -45,11 +45,11 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION').split()
 OP = {n: i for i, n in enumerate(OPS)}
 # What FILES does (runtime/files.h), and how many values it takes from the stack
 FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
-         'FILE_COPY': (6, 2), 'COPY_BEGIN': (8, 3), 'COPY_RECORD': (9, 1), 'COPY_END': (10, 1), 'APPEND_BEGIN': (11, 1), 'APPEND_RECORD': (12, 1), 'APPEND_END': (13, 0)}
+         'FILE_COPY': (6, 2), 'COPY_BEGIN': (9, 3), 'COPY_RECORD': (10, 1), 'COPY_END': (11, 1), 'APPEND_BEGIN': (12, 1), 'APPEND_RECORD': (13, 1), 'APPEND_END': (14, 0)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
@@ -1218,7 +1218,8 @@ class Compiler:
         self.emit('TEXT', len(data), *data)
         return name.split('.')[0]
 
-    def do_select(self):
+    def area(self):
+        """The number of an area on the stack: an alias, a letter, or a number"""
         if self.peek()[0] == 'name':
             name = self.take_name()
             if name in tuple('ABCDEF'):
@@ -1227,6 +1228,9 @@ class Compiler:
                 self.emit('AREA', self.alias(name))
         else:
             self.expr()
+
+    def do_select(self):
+        self.area()
         self.emit('SELECT')
 
     def do_use(self):
@@ -1325,6 +1329,24 @@ class Compiler:
                 self.emit('CALL', self.proc_no(name), 3)
             self.readvar = True
             self.emit('SETKEY', *self.aside(call).to_bytes(2, 'little'))
+        elif self.words('RELATION'):
+            if self.toks[-1] == ('name', 'ADDITIVE'):
+                self.toks.pop()
+            else:
+                self.emit('RELATION', 0, 0)
+            if not self.words('TO'):
+                raise Error('TO expected')
+            while self.peek()[0] != 'end':
+                self.outside = 'SET RELATION'
+                at = self.aside(self.expr)
+                self.outside = ''
+                if not self.words('INTO'):
+                    raise Error('INTO expected')
+                self.area()
+                self.emit('RELATION', *at.to_bytes(2, 'little'))
+                if not self.is_op(','):
+                    break
+                self.i += 1
         elif self.words('CURSOR'):
             on = self.word('ON')
             if not self.words('ON', 'OFF'):
@@ -1449,9 +1471,9 @@ class Compiler:
                 self.i = end
                 self.file_op('NEW_FROM')
                 self.i = at                             # and open it
-                self.file('FROM')
+                alias = self.file('FROM')
                 self.i = end
-                return self.emit('USE')
+                return self.use_new(alias)
             fields = [('FIELD_NAME', 'C', 10, 0), ('FIELD_TYPE', 'C', 1, 0), ('FIELD_LEN', 'N', 3, 0), ('FIELD_DEC', 'N', 3, 0)]
         if len(fields) > 32:
             raise Error('more than 32 fields')
@@ -1462,9 +1484,14 @@ class Compiler:
             self.emit('TEXT', len(data), *data)
         self.file_op('NEW_FIELDS')
         end, self.i = self.i, name                      # and open it
-        self.file('(', 'FROM')
+        alias = self.file('(', 'FROM')
         self.i = end
+        self.use_new(alias)
+
+    def use_new(self, alias):
         self.emit('USE')
+        if alias and re.match(r'[A-Z]\w*$', alias):
+            self.emit('ALIAS', self.alias(alias))
 
     def new_field(self, there):
         name, kind = self.take_name(), self.take_name()
@@ -1902,12 +1929,12 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'RELATION': 2, 'LOCATE': 3}.get(op, 0)
             if op == 'GET' and code[i + 4] & 16:
                 size += 1
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
-            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op in ('FILTER', 'SETKEY') and code[i + 1:i + 3] != b'\0\0'):
+            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op in ('FILTER', 'SETKEY', 'RELATION') and code[i + 1:i + 3] != b'\0\0'):
                 to = int.from_bytes(code[i + 1:i + 3], 'little') + head
                 code[i + 1:i + 3] = to.to_bytes(2, 'little')
             if op == 'GET' and code[i + 2:i + 4] != b'\0\0':

@@ -680,8 +680,39 @@ ENDDO
 - `SELECT 0` goes to an area that is free.
 - Every table has its own index, filter and current record.
 
-**Memory is the limit.** An open table takes about 2 KB with its index. A bigger one, of more than 200 records, takes about 3 KB, because of its index. In practice, with an index each, that is **three small tables, or two
-bigger ones, at the same time**. Close a table (`USE`) when you don't need it for a while. A program can have as many tables on the disk as you like.
+**Tables that belong together.** With `SET RELATION` the other table follows by itself: for each order you have its customer, without `SELECT` and `SEEK`. The example above, once more:
+
+```ketch
+SELECT 1
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SELECT 2
+USE orders
+SET RELATION TO UPPER(name) INTO customer
+DO WHILE .NOT. EOF()
+   IF .NOT. paid .AND. amount > 800
+      ? number, customer->lastname, customer->city, amount
+   ENDIF
+   SKIP
+ENDDO
+COUNT TO n FOR customer->country = "Ireland"
+? n, "orders from Ireland"
+```
+```output
+      2008 Tremblay         Montreal              814.92
+      2017 Smith            Auckland              893.58
+         5 orders from Ireland
+```
+
+- Read it as: take `UPPER(name)` of this record, and look for it in the index of `customer`. If nothing is found, the fields of `customer` are empty.
+- Without an index the value must be a number: that of the record.
+- The other table only moves when you use it, so a relation costs nothing in a loop that doesn't.
+- A table can lead more than one other: `SET RELATION TO UPPER(name) INTO customer, code INTO articles`. And the other one can lead a third.
+- `SET RELATION TO` ends it, and so does closing one of the two.
+
+**Memory is the limit.** An open table takes about 2 KB with its index, and one with more than 200 records about 2.5 KB. In practice, with an index each, that is **three small tables, or two
+bigger ones and a small one, at the same time**. When memory gets short, Ketch makes the tables use less by itself; then they are slower on a 1541. Close a table (`USE`) when you don't
+need it for a while. A program can have as many tables on the disk as you like.
 
 ---
 
@@ -988,6 +1019,7 @@ The details are in `REFERENCE.md`.
 | `SET PRINT ON`, `OFF` | print what `?` shows or not |
 | `SET PRINTER TO [name]` | print to a file; without a name to the printer |
 | `SET PROCEDURE TO name` | add the procedures of another file |
+| `SET RELATION TO [value INTO alias, ...]` | another table follows this one |
 | `SET SOFTSEEK ON`, `OFF` | what `SEEK` does when it finds nothing |
 | `SKIP [n]` | n records further (1); `SKIP -1` goes back |
 | `STATIC name [:= value], ...` | private variables that keep their value |
