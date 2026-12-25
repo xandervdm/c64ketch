@@ -26,9 +26,9 @@ Next: creating tables on the C64, SET RELATION, starting another program. More i
 
     $76-$8F      zero page for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
-    $0880-$8F7F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $8F80-$9C2F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
-    $9C30-$BBFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$8F9F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $8FA0-$9C4F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
+    $9C50-$BBFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BC00-$C2FF  cells, bind[]   $C300-$C42F  state of the selected table (dbf_state)   $C430-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture

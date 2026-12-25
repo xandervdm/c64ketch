@@ -31,43 +31,43 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8f80, , , {code, data})
+#pragma region(main, 0x0880, 0x8fa0, , , {code, data})
 // THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8f80
-#define SLOT_END   0x9c30
+#define SLOT_START 0x8fa0
+#define SLOT_END   0x9c50
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8f80, 0x9c30, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x8fa0, 0x9c50, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8f80, 0x9c30, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x8fa0, 0x9c50, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8f80, 0x9c30, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x8fa0, 0x9c50, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x8f80, 0x9c30, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x8fa0, 0x9c50, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x8f80, 0x9c30, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x8fa0, 0x9c50, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x8f80, 0x9c30, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x8fa0, 0x9c50, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})

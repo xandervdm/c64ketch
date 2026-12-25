@@ -474,6 +474,16 @@ check('jumps right', len(got) == 5 and all(' '.join(l[1:-1]) == rows[int(l[0]) -
       and [l[1].upper().strip(',') for l in got[1:]] == ['SMITH', 'JONES', 'WILSON', 'BROWN'], text + how)
 check('jumps quickly', len(got) == 5 and float(got[0][-1]) < 3 and all(float(l[-1]) < 12 for l in got), text)
 
+# ---- Three tables, and a file loaded beside them: the third took the room that is needed to get at the others ----
+import shorten
+small = shorten.first(sample, 20)
+text = ''.join('SELECT %d\nUSE t%d\nINDEX ON UPPER(lastname) TO x%d\nREPLACE city WITH "place %d"\n' % (i, i, i, i) for i in (1, 2, 3))
+text += 'DO part\n? t1->city, t2->city, t3->city\nWAIT\n'
+part = 'PROCEDURE part\nLOCAL s\n' + ''.join('s = "text %d" + STR(%d, 5)\n' % (i, i) for i in range(45)) + '? "part ok"\nRETURN\n'
+s, f = play('three', text, '{SNAP}  ', [('t%d.dbf' % i, small) for i in (1, 2, 3)], find=lambda n: part if n == 'PART' else None)
+check('three tables and a file', 'part ok' in s[0] and ' '.join(s[0].split()).count('place 1 place 2 place 3') == 1, s[0])
+check('all three saved', all(any(r['CITY'].strip() == 'place %d' % i for r in table(f['T%d.DBF' % i])) for i in (1, 2, 3)))
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

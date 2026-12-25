@@ -54,6 +54,7 @@ UPPER VAL YEAR`.
 - Don't open the same table twice.
 - **Memory is the limit.** Each table takes 1 to 2 KB besides its index (12 bytes for a record), or all of it for a small one that
   fits. The free memory is told by `ketch.py`. Put big procedures in files of their own.
+  In practice: three tables at the same time, or two with more than 200 records, each with its index.
 - **Look up in the small table.** One that is in memory as a whole answers at once. In a table that stays on the disk, SEEK takes a 1541 about
   2 to 5 seconds, the first time a bit more; with 1,000 records or more it is wise to show that something is going on.
 

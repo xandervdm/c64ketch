@@ -809,9 +809,13 @@ __noinline bool give_back() { return less_memory() || ((state_size || !fields_n)
 
 static void do_use(byte x) {
     close_table();
-    if (stopped || !make_room(WORK_LEAST + 256, FOR_FILE) || !use_part(PART_OPEN)) return;
+    // Are there other tables? Then this one needs room to be put away, and at once: later there could be too little left
+    // for it, and then the others couldn't be reached any more, to give memory back or to be saved
+    byte more = 0;
+    for (byte k = 0; k < MAX_AREAS; k++) more |= a_size[k] >> 8;
+    if (stopped || !make_room(WORK_LEAST + (more ? 1024 : 256), FOR_FILE) || !use_part(PART_OPEN)) return;
     use_table(x);
-    if (!stopped) go_record(1);
+    if (!stopped && (!more || state_room())) go_record(1);
 }
 
 // INDEX ON (how: see index_on()), or an existing index (how = 255)

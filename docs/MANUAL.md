@@ -597,8 +597,8 @@ ENDDO
 - `SELECT 0` goes to an area that is free.
 - Every table has its own index, filter and current record.
 
-**Memory is the limit.** A table takes 1 to 2 KB, and an index 12 bytes for each record (up to 200 records; a bigger one stays on the disk). Three small tables fit well in a program that isn't
-too big.
+**Memory is the limit.** An open table takes about 2 KB with its index. A bigger one, of more than 200 records, takes about 3 KB, because of its index. In practice, with an index each, that is **three small tables, or two
+bigger ones, at the same time**. Close a table (`USE`) when you don't need it for a while. A program can have as many tables on the disk as you like.
 
 ---
 

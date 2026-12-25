@@ -1238,7 +1238,7 @@ Letters and digits give their code: `CHR(INKEY(0))` is the character.
 | Procedures and functions | 254 |
 | Calls inside each other | 32 |
 | Files of a program | 100, together 64 KB of p-code (some 4,000 lines) |
-| Tables open | 6, each with one index |
+| Tables open | 6, each with one index. Memory is the limit before that: with an index each, three small ones, or two of more than 200 records |
 | A table | 65,000 records, 32 fields, 512 characters a record; numbers at most 10 wide |
 | A form | 24 `GET`s; a menu 16 `PROMPT`s |
 | A page | 66 lines, 160 columns (most printers have 80) |
