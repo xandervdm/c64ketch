@@ -26,48 +26,48 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   9
+#define VERSION   10
 #define TEXT_END  0xbc00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8fa0, , , {code, data})
+#pragma region(main, 0x0880, 0x9240, , , {code, data})
 // THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8fa0
-#define SLOT_END   0x9c50
+#define SLOT_START 0x9240
+#define SLOT_END   0x9ef0
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8fa0, 0x9c50, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9240, 0x9ef0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8fa0, 0x9c50, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9240, 0x9ef0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8fa0, 0x9c50, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9240, 0x9ef0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x8fa0, 0x9c50, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9240, 0x9ef0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x8fa0, 0x9c50, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9240, 0x9ef0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x8fa0, 0x9c50, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9240, 0x9ef0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -193,7 +193,7 @@ static const char messages[] =              // in the order of ERR_...
     "bad file name\0"
     "no table is open\0"
     "not on the screen\0"
-    "too many GETs or PROMPTs\0"
+    "too many GETs, PROMPTs or keys\0"
     "no such field\0"
     "not a key for an index\0"
     "no index is open\0"
@@ -1313,19 +1313,22 @@ static void compare(byte op) {
     set_logical(rx, r);
 }
 
-// Is the text in x somewhere in the text in y? Its place from 1, or 0
-static byte find_text(byte x, byte y) {
+// Is the text in x somewhere in the text in y? Its place from 1, or 0. last_one: the last place it is in
+static byte find_text(byte x, byte y, bool last_one = false) {
     byte lx = vD[x], ly = vD[y];
     const char* a = text_of(x);
     const char* b = text_of(y);
     if (!lx || lx > ly) return 0;
     byte last = ly - lx;
-    byte i = 0;
+    byte i = 0, found = 0;
     for (;;) {
         byte j = 0;
         while (j < lx && a[j] == b[j]) j++;
-        if (j == lx) return i + 1;
-        if (i == last) return 0;
+        if (j == lx) {
+            found = i + 1;
+            if (!last_one) return found;
+        }
+        if (i == last) return found;
         i++;
         b++;
     }
@@ -1763,11 +1766,16 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
 extern byte last_key;
+extern bool get_changed;
+static void read_var(byte x);
+#pragma bss(tape)
+word random;                            // see RANDOM()
+#pragma bss(bss)
 
 byte arg_n;                             // arguments of the function that KETCH.PRINT calculates
 
@@ -1844,6 +1852,21 @@ __noinline static byte element() {
 #pragma optimize(push)
 #pragma optimize(size, outline)
 // YEAR() to ROUND()
+// (an "xorshift": it goes through all numbers but 0 in an order that looks like chance)
+__asm next_random {
+        lda random + 1
+        lsr
+        lda random
+        ror
+        eor random + 1
+        sta random + 1
+        ror
+        eor random
+        sta random
+        eor random + 1
+        sta random + 1
+        rts
+}
 __noinline static void small_function(byte f, byte x) {
     if (f == F_MAX || f == F_MIN) {
         copy_cell(sp, x);
@@ -1877,7 +1900,7 @@ __noinline static void small_function(byte f, byte x) {
 static void function(byte f, byte n) {
     byte x = sp - n;
     // what the first argument must be
-    if (f == F_LEN || f == F_SUBSTR || (f >= F_UPPER && f <= F_LTRIM) || f == F_ASC || f == F_VAL || f == F_AT || f == F_REPLICATE || f == F_CTOD) {
+    if (f == F_LEN || f == F_SUBSTR || (f >= F_UPPER && f <= F_LTRIM) || f == F_ASC || f == F_VAL || f == F_AT || f == F_RAT || f == F_REPLICATE || f == F_CTOD) {
         if (vT[x] != 'C' && (f != F_LEN || vT[x] != 'A')) { error(ERR_TYPE); return; }
     }
     byte len = vD[x];
@@ -2002,8 +2025,9 @@ static void function(byte f, byte n) {
         break;
     }
     case F_AT:
+    case F_RAT:
         if (vT[x + 1] != 'C') { error(ERR_TYPE); return; }
-        set_int(x, find_text(x, x + 1));
+        set_int(x, find_text(x, x + 1, f == F_RAT));
         break;
     case F_REPLICATE: {
         int m = int_of(x + 1);
@@ -2084,6 +2108,17 @@ static void function(byte f, byte n) {
         result_text(x, wanted, 1);
         break;
     }
+    case F_UPDATED: set_logical(x, get_changed); break;
+    case F_READVAR: read_var(x); break;
+    case F_RANDOM: {                                    // 1 to n
+        int m = int_of(x);
+        if (stopped) return;
+        __asm volatile { jsr next_random }
+        // Also a timer: so what comes depends on when the user pressed a key
+        random ^= *(volatile word*)0xdc04 ^ *(volatile byte*)0xa2;
+        set_int(x, m < 2 ? 1 : (int)(random % (word)m) + 1);
+        break;
+    }
     case F_SELECT:
         set_int(x, area + 1);
         break;
@@ -2148,7 +2183,7 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[97 * 2];                  // (more than there are)
+byte FAST_OPS[99 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2828,9 +2863,10 @@ void run() {
         case 46: {                                      // GET
             byte s = take_name();
             word valid = *(const word*)ip;
+            byte how = ip[2];
             ip += 3;
-            if (out_set & OUT_DEVICE) { if (ip[-1] & 1) sp--; break; }
-            add_get(s, valid, ip[-1]);
+            if (out_set & OUT_DEVICE) { if (how & 1) sp--; ip += how >> 4; break; }
+            add_get(s, valid, how);
             break;
         }
         case 47: read_gets(); break;
@@ -2848,7 +2884,9 @@ void run() {
         case 50: Console::clear(WHITE, BLUE); end_gets(); prompts = 0; break;
         case 51: sp--; add_prompt(sp); break;
         case 52: menu(); break;
-        case 53: inkey(true, 0); break;                 // WAIT
+        case 53: do inkey(true, 0); while (hot_key() && !stopped); break;      // WAIT
+        case 97: keyboard(--sp); break;                 // KEYBOARD
+        case 98: set_key(--sp); ip += 2; break;         // SETKEY
         // Tables
         case 54: sp--; do_use(sp); break;
         case 55: close_table(); break;
@@ -2906,6 +2944,7 @@ void run() {
             if (!w) soft_seek = v != 0;
             else if (w == 1) hide_deleted = v != 0;
             else if (w == 2) exact_on = v != 0;
+            else if (w == 4) no_cursor = v != 0;
             else Dbf::date_order = v;
             break;
         }
@@ -3058,7 +3097,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 97; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 99; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;
@@ -3070,8 +3109,10 @@ __noinline void start_up() {
         bpl w1
     }
     byte i = 0;
-    do { bind[i] = 0; i++; } while (i);                 // (only the section "bss" is clear by itself)
+    do { bind[i] = 0; COLOURS[i] = COLOURS[256 + i] = 0; i++; } while (i);                 // (only the section "bss" is clear by itself)
     pr_dev = 4;
+    kb_n = kb_at = 0;
+    no_cursor = false;
     route = TO_SCREEN;
     for (byte i = 0; i < PR_MAX; i++) PR_LINE[i] = ' ';
     sp = 0;

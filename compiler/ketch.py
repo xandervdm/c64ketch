@@ -16,7 +16,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 9
+VERSION = 10
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbc00       # as in runtime/ketch.cpp
 LOAD_END = 0xc300       # what is loaded can go further: the variables there are only used after the start
@@ -35,6 +35,7 @@ FUNCTIONS = {
     'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
     'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
+    'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -44,19 +45,19 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
-LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE
-DIR DISPLAY ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
+LATER = set('''BEGIN CALL CANCEL COPY CREATE
+DIR DISPLAY ERASE EXTERNAL FIND INPUT JOIN LABEL LIST 
 RELEASE RENAME REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -130,7 +131,7 @@ class Compiler:
     def __init__(self, text, find=lambda name: None, name='PROGRAM'):
         """find(name): the text of name.prg, or None: for DO name and SET PROCEDURE TO name.
         name: of the program, for the file with its line numbers"""
-        self.source, self.find = text, find
+        self.source, self.find, self.first_name = text, find, name
         self.name = re.sub('[^A-Z0-9_-]', '', name.upper())[:12] or 'PROGRAM'
         self.code = bytearray()
         self.names = {}                 # variable -> number
@@ -150,6 +151,7 @@ class Compiler:
         self.uses = 0                   # how many times USE opens a table
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
+        self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
         self.begin_proc('')
 
     # ---- Writing p-code ----
@@ -501,6 +503,7 @@ class Compiler:
             if not lo <= n <= hi:
                 raise Error('%s() has %s argument%s' % (name, lo if lo == hi else '%d to %d' % (lo, hi), '' if hi == 1 else 's'))
             self.emit('FUNC', FUNCTION_NO[name], n)
+            self.readvar |= name == 'READVAR'
             return
         if name[:10] not in self.own:
             self.functions.add(name[:10])               # (it can be in a file that comes later)
@@ -533,6 +536,10 @@ class Compiler:
         while True:
             missing = [name for name, n in self.procs.items() if n not in self.starts]
             if not missing:
+                if self.nameless and self.readvar:      # once more, with the names of LOCALs in the GETs
+                    self.__init__(self.source, self.find, self.first_name)
+                    self.readvar = True
+                    return self.compile()
                 return self.link()
             name = missing[0]
             text = self.find(name)
@@ -1106,7 +1113,11 @@ class Compiler:
             macro()
             v = 255
         self.i = len(self.toks)
-        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None and not macro))
+        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None and not macro) + 16 * (v > 255 and self.readvar))
+        if v > 255:                                     # (READVAR() must know the name; nobody else does)
+            if self.readvar:
+                self.code.append(self.name_no(name))
+            self.nameless |= not self.readvar
 
     def skip_expr(self):
         """Go over an expression, to come back to it"""
@@ -1121,6 +1132,9 @@ class Compiler:
         self.emit('READ')
 
     def do_clear(self):
+        if self.words('TYPEAHEAD'):
+            self.emit('TEXT', 0)
+            return self.emit('KEYBOARD')
         self.words('SCREEN')
         self.emit('CLS')
 
@@ -1138,13 +1152,45 @@ class Compiler:
 
     def do_wait(self):
         self.emit('ROUTE', 1)
-        if self.peek()[0] != 'end':
+        if self.peek()[0] != 'end' and not self.word('TO'):
             self.expr()
         else:
             data = b'Press any key to continue...'
             self.emit('TEXT', len(data), *data)
         self.emit('PRINT')
         self.emit('WAIT')
+        if self.words('TO'):
+            t = self.target()
+            self.emit('FUNC', FUNCTION_NO['LASTKEY'], 0)
+            self.emit('FUNC', FUNCTION_NO['CHR'], 1)
+            self.store_target(t)
+
+    def do_accept(self):
+        """ACCEPT [text] TO name: a GET up to the end of the line, and its READ"""
+        self.emit('NL')
+        if not self.word('TO'):
+            self.expr()
+            self.emit('PRINT')
+        if not self.words('TO'):
+            raise Error('TO expected')
+        self.emit('ROUTE', 1)
+        name = self.take_name()
+        self.assigned(name)
+        v = self.var(name)
+        self.emit('INT', 79)
+        self.emit('FUNC', FUNCTION_NO['COL'], 0)
+        self.emit('SUB')
+        self.emit('FUNC', FUNCTION_NO['SPACE'], 1)
+        self.store(v)
+        self.get(name)
+        self.emit('READ')
+        self.load(v)
+        self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
+        self.store(v)
+
+    def do_keyboard(self):
+        self.expr()
+        self.emit('KEYBOARD')
 
     # ---- Tables ----
 
@@ -1261,6 +1307,26 @@ class Compiler:
             at = self.aside(self.expr)
             self.outside = ''
             self.emit('FILTER', *at.to_bytes(2, 'little'))
+        elif self.words('KEY'):                         # DO proc WITH "", 0, READVAR(), each time the key is pressed
+            self.expr()
+            if not self.words('TO'):
+                raise Error('TO expected')
+            if self.peek()[0] == 'end':
+                return self.emit('SETKEY', 0, 0)
+            name = self.take_name()
+
+            def call():
+                self.emit('TEXT', 0)
+                self.emit('INT', 0)
+                self.emit('FUNC', FUNCTION_NO['READVAR'], 0)
+                self.emit('CALL', self.proc_no(name), 3)
+            self.readvar = True
+            self.emit('SETKEY', *self.aside(call).to_bytes(2, 'little'))
+        elif self.words('CURSOR'):
+            on = self.word('ON')
+            if not self.words('ON', 'OFF'):
+                raise Error('ON or OFF expected')
+            self.emit('SETTING', 4, not on)
         elif self.words('PROCEDURE'):
             if not self.words('TO'):
                 raise Error('TO expected')
@@ -1631,10 +1697,12 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'LOCATE': 3}.get(op, 0)
+            if op == 'GET' and code[i + 4] & 16:
+                size += 1
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
-            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):
+            if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op in ('FILTER', 'SETKEY') and code[i + 1:i + 3] != b'\0\0'):
                 to = int.from_bytes(code[i + 1:i + 3], 'little') + head
                 code[i + 1:i + 3] = to.to_bytes(2, 'little')
             if op == 'GET' and code[i + 2:i + 4] != b'\0\0':

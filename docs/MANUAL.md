@@ -391,6 +391,49 @@ ENDDO
 **One key.** `INKEY(0)` waits for a key and gives its number, `INKEY(5)` waits at most 5 seconds, `INKEY()` doesn't wait. `UPPER(CHR(INKEY(0)))` is
 the letter. The function `Ask()` in `samples/customer.prg` shows how to use that for a question.
 
+`WAIT "Again (Y/N)?" TO answer` asks for one key and puts it in a variable. `ACCEPT "Name: " TO name` asks for a line.
+
+**A key that always works.** With `SET KEY` a key calls a procedure, whatever the user is doing in a form, a menu or a `WAIT`. F1 for help, for example (F1 is 28,
+F2 is -1, F3 is -2 ... F8 is -7):
+
+```ketch
+PRIVATE city, country
+city = SPACE(15)
+country = SPACE(15)
+SET KEY 28 TO Help
+SET KEY -1 TO Fill
+@ 5, 5 SAY "City   " GET city
+@ 6, 5 SAY "Country" GET country
+READ
+IF UPDATED()
+   ? "Something was typed"
+ENDIF
+
+PROCEDURE Help
+PARAMETERS program, line, field         && the first two are empty; field is the name behind GET
+@ 23, 5 CLEAR
+DO CASE
+CASE field = "CITY"
+   @ 23, 5 SAY "The city, without the postcode"
+CASE field = "COUNTRY"
+   @ 23, 5 SAY "In English, please. F2: Netherlands"
+ENDCASE
+RETURN
+
+PROCEDURE Fill                          && what it changes is in the form at once
+IF READVAR() = "COUNTRY"
+   country = "Netherlands    "
+ENDIF
+RETURN
+```
+
+- `SET KEY 28 TO` switches it off again.
+- The procedure must not have a `READ` or a menu of its own while the user is in one: that would end the first.
+- `KEYBOARD "Smith" + CHR(13)` presses keys as if the user did it. Handy for a demonstration, or in a procedure of `SET KEY`: `KEYBOARD CHR(13)` goes on to the next field.
+- `SET CURSOR OFF` hides the cursor in a form.
+
+**Chance.** `RANDOM(6)` is a throw of a die: 1 to 6. `samples/guess.prg` is a small game with it.
+
 ---
 
 ## 7 Tables
@@ -844,9 +887,11 @@ The details are in `REFERENCE.md`.
 | `@ line, col TO line, col [DOUBLE]` | a box |
 | `@ line, col CLEAR [TO line, col]` | make part of the screen empty |
 | `@ line, col PROMPT text` | a line of a menu |
+| `ACCEPT [text] TO name` | let the user type a line |
 | `APPEND BLANK` | add an empty record |
 | `AVERAGE values TO names [scope]` | the average of all records |
 | `CLEAR` | make the screen empty |
+| `CLEAR TYPEAHEAD` | forget keys that were pressed already |
 | `CLOSE DATABASES` | save and close all tables |
 | `CLOSE INDEX` | close the index of this table |
 | `COMMIT` | save all changes now |
@@ -864,6 +909,7 @@ The details are in `REFERENCE.md`.
 | `GO n`, `GO TOP`, `GO BOTTOM` | to a record, the first, the last |
 | `IF condition` · `ELSEIF condition` · `ELSE` · `ENDIF` | choose |
 | `INDEX ON UPPER(field) TO name` | make an index; without `UPPER()` for a number or a date |
+| `KEYBOARD text` | press these keys |
 | `LOCAL name [:= value], ...` | variables of this procedure only |
 | `LOCATE [scope] FOR condition` | find a record without an index |
 | `LOOP` | the next round of the loop |
@@ -882,12 +928,14 @@ The details are in `REFERENCE.md`.
 | `SEEK value` | find in the index |
 | `SELECT n`, `SELECT alias` | work with another table |
 | `SET CONSOLE ON`, `OFF` | show what `?` prints on the screen or not |
+| `SET CURSOR ON`, `OFF` | show the cursor in a form or not |
 | `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI` | how dates look |
 | `SET DELETED ON`, `OFF` | hide deleted records or not |
 | `SET DEVICE TO SCREEN`, `PRINT` | where `@ ... SAY` goes |
 | `SET EXACT ON`, `OFF` | how `=` compares texts |
 | `SET FILTER TO [condition]` | only see some of the records |
 | `SET INDEX TO [name]` | open an index |
+| `SET KEY n TO [procedure]` | call a procedure when this key is pressed |
 | `SET ORDER TO 0`, `1` | the order of the file, or that of the index |
 | `SET PRINT ON`, `OFF` | print what `?` shows or not |
 | `SET PRINTER TO [name]` | print to a file; without a name to the printer |
@@ -898,7 +946,7 @@ The details are in `REFERENCE.md`.
 | `STORE value TO name, name ...` | give more variables the same value |
 | `SUM values TO names [scope]` | add up over all records |
 | `USE name [INDEX name] [ALIAS name]` | open a table; `USE` alone closes it |
-| `WAIT [text]` | print a text and wait for a key |
+| `WAIT [text] [TO name]` | print a text and wait for a key |
 
 File names stand without quotes, or as an expression between brackets: `USE (name)`.
 
@@ -949,6 +997,9 @@ The details are in `REFERENCE.md`.
 | `MONTH(date)` | 1 to 12 | |
 | `PCOUNT()` | how many values the caller gave | |
 | `PROW()`, `PCOL()` | line and column on the printed page | |
+| `RANDOM(n)` | a random number from 1 to n | |
+| `RAT(part, text)` | the last place of a text in another, or 0 | `RAT("an", "banana")` is 4 |
+| `READVAR()` | the name of the field that is being filled in | |
 | `RECNO()` | the number of the record | |
 | `REPLICATE(text, n)` | the text n times | `REPLICATE("-", 5)` is "-----" |
 | `RIGHT(text, n)` | the last n characters | `RIGHT("Ketch", 3)` is "tch" |
@@ -963,6 +1014,7 @@ The details are in `REFERENCE.md`.
 | `TRANSFORM(value, picture)` | as text in this form | `TRANSFORM(1234.5, "9,999.99")` is "1,234.50" |
 | `TRIM(text)`, `RTRIM(text)` | without blanks at the end | |
 | `TYPE(name)` | the kind of this field or variable | |
+| `UPDATED()` | has something been typed in the last `READ`? | |
 | `UPPER(text)` | in capitals | |
 | `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |
 | `YEAR(date)` | | |

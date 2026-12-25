@@ -19,23 +19,96 @@ char p_first[MAX_PROMPTS];
 #pragma bss(bss)
 byte prompts;
 byte last_key;
+bool get_changed;                       // UPDATED(): was something typed in this READ
+#pragma bss(tape)
+bool e_changed;                         // ... in this field
+byte e_at;                              // where the cursor was in the field, when a key of SET KEY was pressed
+bool no_cursor;                         // SET CURSOR OFF
+byte kb_n, kb_at;                       // how many keys KEYBOARD pressed, and how many were read
+#pragma bss(bss)
 
-// Keys as INKEY() and LASTKEY() give them in Clipper
-static byte clipper_key(byte k) {
-    switch (k) {
-    case KEY_STOP:  return 27;          // RUN/STOP is Esc
-    case KEY_UP:    return 5;
-    case KEY_DOWN:  return 24;
-    case KEY_LEFT:  return 19;
-    case KEY_RIGHT: return 4;
-    case KEY_HOME:  return 1;
-    case KEY_CLR:   return 6;           // CLR: End
-    case KEY_INSERT: return 22;
-    case KEY_SHIFT_ENTER: return 23;    // Ctrl-W
-    case KEY_F1:    return 28;
+// THE COLOUR MEMORY. A picture doesn't use $D800-$DBE7, but it is there: 4 bits in each byte. So 256 bytes of ours:
+//     0-79  the keys that KEYBOARD pressed       80-151  SET KEY: 24 times a key and where its p-code is
+#define COLOURS ((volatile byte*)0xd800)
+static const byte KEYS_MAX = 80, HOT_AT = 80, HOT_END = 80 + 3 * 24;
+static byte nibbles(byte i) { return (COLOURS[i] & 15) | (COLOURS[256 + i] << 4); }
+static void set_nibbles(byte i, byte b) { COLOURS[i] = b; COLOURS[256 + i] = b >> 4; }
+
+// The keys have the numbers that INKEY() and LASTKEY() give in Clipper: RUN/STOP is Esc, CLR is End, SHIFT RETURN Ctrl-W.
+// F2 is -1 there: here 255, and so on. (Not those of lib/soft80)
+enum { K_NONE = 0, K_HOME = 1, K_RIGHT = 4, K_UP = 5, K_CLR = 6, K_DEL = 8, K_ENTER = 13, K_LEFT = 19, K_INSERT = 22, K_DONE = 23,
+       K_DOWN = 24, K_STOP = 27, K_F1 = 28, K_F8 = 249 };
+// What the KERNAL gives (PETSCII), and what it is. Not here: letters, and what is the same as in ASCII
+static const byte key_pairs[] = {
+    0x03, K_STOP, 0x0d, K_ENTER, 0x8d, K_DONE, 0x14, K_DEL, 0x94, K_INSERT, 0x11, K_DOWN, 0x91, K_UP, 0x1d, K_RIGHT, 0x9d, K_LEFT,
+    0x13, K_HOME, 0x93, K_CLR, 0x85, K_F1, 0x89, 255, 0x86, 254, 0x8a, 253, 0x87, 252, 0x8b, 251, 0x88, 250, 0x8c, K_F8,
+    0x5c, 0x9c, 0xa0, ' ', 0xa9, 0x5c, 0xdb, '{', 0xdd, '}', 0xde, '~', 0xdc, '|'       // pound, shift + blank, pound, +, -, arrow; C= + -
+};
+
+// The next key: from KEYBOARD, or from the user. K_NONE: there is none
+__noinline static byte next_key() {
+    if (kb_at != kb_n) return nibbles(kb_at++);
+    byte p = __asm {
+        jsr $ffe4
+        sta accu
+        lda #0
+        sta accu + 1
+    };
+    for (byte i = 0; i < sizeof(key_pairs); i += 2) if (key_pairs[i] == p) return key_pairs[i + 1];
+    if (p >= 0xc1 && p <= 0xda) return p - 0x80;        // the letters: capitals, twice
+    if (p >= 0x61 && p <= 0x7a) return p - 0x20;
+    if (p >= 0x41 && p <= 0x5a) return p + 0x20;
+    return p >= 0x20 && p < 0x60 ? p : K_NONE;
+}
+__noinline static byte wait_key() {
+    do last_key = next_key(); while (last_key == K_NONE);
+    return last_key;
+}
+
+// KEYBOARD: the text in cell x is typed. What was typed before is forgotten
+static void keyboard(byte x) {
+    if (vT[x] != 'C') { error(ERR_TYPE); return; }
+    const char* s = text_of(x);
+    kb_at = 0;
+    kb_n = vD[x] < KEYS_MAX ? vD[x] : KEYS_MAX;
+    for (byte i = 0; i < kb_n; i++) set_nibbles(i, s[i]);
+    *(volatile byte*)0xc6 = 0;
+}
+
+// The place of key k (as in Clipper) in the list of SET KEY; 0: it isn't there
+static byte find_hot(byte k) {
+    for (byte i = HOT_AT; i < HOT_END; i += 3) if (nibbles(i) == k) return i;
+    return 0;
+}
+// SET KEY: key number x TO the p-code whose offset is next; 0: no longer
+static void set_key(byte x) {
+    byte k = int_of(x), i = find_hot(k);
+    if (!i) i = find_hot(0);
+    if (!i) error(ERR_GETS);
+    if (stopped) return;
+    set_nibbles(i, ip[0] | ip[1] ? k : 0);
+    set_nibbles(i + 1, ip[0]);
+    set_nibbles(i + 2, ip[1]);
+}
+void vm_call_at(word offset);
+// Is the last key one of SET KEY? Then call its procedure
+__noinline static bool hot_key() {
+    byte i = last_key ? find_hot(last_key) : 0;
+    if (!i) return false;
+    vm_call_at(nibbles(i + 1) | nibbles(i + 2) << 8);
+    if (!stopped) sp--;
+    return true;
+}
+
+// READVAR(): the name of the GET that is being filled in
+static void read_var(byte x) {
+    byte s = get_n ? g_name[get_now] : 255, n = 0;
+    if (s != 255) {
+        word p = names_at;
+        do { p += n + 1; n = far(p); } while (s--);
+        for (byte i = 0; i < n; i++) wanted[i] = far(++p);
     }
-    if (k > KEY_F1 && k <= KEY_F8) return k - KEY_F1;       // F2 is -1 in Clipper: here 255
-    return k;
+    result_text(x, wanted, n);
 }
 
 // n characters at the cursor, which moves on
@@ -204,6 +277,9 @@ static void add_get(byte s, word valid, byte how) {
     g_dec[i] = dec;
     g_valid[i] = valid;
     get_n++;
+    // The name of a LOCAL, for READVAR(). (Not with ? : in one line: Oscar64 left the condition out)
+    if (how & 2) g_name[i] = 255;
+    if (how & 16) { g_name[i] = *ip; ip++; }
     if (how > 1 && calls > get_depth) get_depth = calls;
     Console::set_attr(g_col[i], g_row[i], width, GET_FG, GET_BG);
     draw_get(i);
@@ -243,24 +319,26 @@ static byte edit(byte i) {
     byte t = g_type[i], width = g_width[i];
     e_len = g_len[i];
     e_template = t == 'C' && pic_n;
-    byte first = e_place(0) ? 0 : e_step(0, true), pos = first, off = 0;
+    byte first = e_place(0) ? 0 : e_step(0, true), pos = e_at ? e_at : first, off = 0;
     // fresh: the first character typed replaces everything. past: the last place was just typed
-    bool fresh = t == 'N' || t == 'D' || (pic_flags & P_K), past = false;
+    bool fresh = !e_at && (t == 'N' || t == 'D' || (pic_flags & P_K)), past = false;
+    e_changed = false;
     for (;;) {
         if (pos < off) off = pos;
         if (pos >= off + width) off = pos - width + 1;
         Console::print_field(g_col[i], g_row[i], line + off, width);
-        Console::invert_at(g_col[i] + (pos - off), g_row[i]);
-        byte k = Console::get_key();
-        if (k == KEY_ENTER || k == KEY_STOP || k == KEY_SHIFT_ENTER || k == KEY_UP || k == KEY_DOWN || (k >= KEY_F1 && k <= KEY_F8))
+        if (!no_cursor) Console::invert_at(g_col[i] + (pos - off), g_row[i]);
+        byte k = wait_key();
+        e_at = pos;
+        if (k == K_ENTER || k == K_STOP || k == K_DONE || k == K_UP || k == K_DOWN || k == K_F1 || k >= K_F8 || find_hot(k))
             return k;
         bool was_past = past;
         past = false;
-        if (k == KEY_LEFT) pos = e_step(pos, false);
-        else if (k == KEY_RIGHT) pos = e_step(pos, true);
-        else if (k == KEY_HOME) pos = first;
-        else if (k == KEY_CLR) { e_blank(); pos = first; }
-        else if (k == KEY_BACKSPACE) {
+        if (k == K_LEFT) pos = e_step(pos, false);
+        else if (k == K_RIGHT) pos = e_step(pos, true);
+        else if (k == K_HOME) pos = first;
+        else if (k == K_CLR) { e_blank(); pos = first; e_changed = true; }
+        else if (k == K_DEL) {
             byte p = was_past ? pos : e_step(pos, false);
             if (p != pos || was_past) {
                 if (e_template) line[p] = ' ';
@@ -269,18 +347,20 @@ static byte edit(byte i) {
                     line[e_len - 1] = ' ';
                 }
                 pos = p;
+                e_changed = true;
             }
-        } else if (k == KEY_INSERT) {
+        } else if (k == K_INSERT) {
             if (!e_template) {
                 for (byte j = e_len - 1; j > pos; j--) line[j] = line[j - 1];
                 line[pos] = ' ';
             }
-        } else if (k >= 0x20 && k != 0x7f && !(k >= 0x80 && k < 0x98) && !was_past) {
+        } else if (k >= 0x20 && k != 0x7f && !was_past) {
             if (fresh) pos = first;
             char c = accept(k, e_template ? pic_t[pos] : t == 'N' ? '#' : t == 'L' ? 'L' : 'X');
             if (c) {
                 if (fresh) e_blank();
                 line[pos] = c;
+                e_changed = true;
                 byte p = e_step(pos, true);
                 past = p == pos;
                 pos = p;
@@ -355,7 +435,7 @@ void vm_call_at(word offset);
 
 // The user must see the message on line 0: wait for a key, and clear it
 static void answer() {
-    Console::get_key();
+    wait_key();
     Console::clear_rect(40, 0, 40, 1);
 }
 
@@ -391,26 +471,38 @@ static void range(byte x) {
 // without the change in this field. After the last field READ ends.
 static void read_gets() {
     byte i = 0;
+    get_changed = false;
+    e_at = 0;
     while (i < get_n && !stopped) {
+        get_now = i;
         get_line(i, true);
         if (stopped) break;
         pic_flags = pic_n = 0;
         if (g_pic[i]) parse_picture(g_pic[i]);
         byte k = edit(i);
-        last_key = clipper_key(k);
-        if (k == KEY_STOP) { draw_get(i); break; }
-        if (!take_line(i)) {
+        byte at = e_at;
+        bool hot = find_hot(last_key) != 0;
+        e_at = 0;
+        if (k == K_STOP && !hot) { draw_get(i); break; }
+        if (!take_line(i) && !hot) {
             Console::gotoxy(60, 0);
             print("Not a valid value");
             answer();
             continue;
         }
         if (stopped) break;
+        if (e_changed) get_changed = true;
+        if (hot) {                              // SET KEY: its procedure sees what was typed, and can change it
+            hot_key();
+            if (i >= get_n || stopped) break;
+            e_at = at;
+            draw_get(i);
+            continue;
+        }
         draw_get(i);
         if (g_valid[i]) {
             byte own = fbase;
             fbase = g_base[i];
-            get_now = i;
             vm_call_at(g_valid[i]);
             fbase = own;
             if (stopped) break;
@@ -420,8 +512,8 @@ static void read_gets() {
             draw_get(i);                                // (VALID may have changed it)
             if (!good) continue;
         }
-        if (k == KEY_SHIFT_ENTER) break;
-        if (k == KEY_UP) { if (i) i--; } else i++;
+        if (k == K_DONE) break;
+        if (k == K_UP) { if (i) i--; } else i++;
     }
     end_gets();
 }
@@ -445,13 +537,13 @@ static void menu() {
     byte result = 0;
     if (prompts) for (;;) {
         Console::invert_at(p_col[i], p_row[i], p_len[i]);
-        byte k = Console::get_key();
+        byte k = wait_key();
         Console::invert_at(p_col[i], p_row[i], p_len[i]);
-        last_key = clipper_key(k);
-        if (k == KEY_ENTER) { result = i + 1; break; }
-        if (k == KEY_STOP) break;
-        if (k == KEY_DOWN || k == KEY_RIGHT) { if (++i == prompts) i = 0; }
-        else if (k == KEY_UP || k == KEY_LEFT) { if (i) i--; else i = prompts - 1; }
+        if (hot_key()) { if (stopped || !prompts) break; continue; }
+        if (k == K_ENTER) { result = i + 1; break; }
+        if (k == K_STOP) break;
+        if (k == K_DOWN || k == K_RIGHT) { if (++i == prompts) i = 0; }
+        else if (k == K_UP || k == K_LEFT) { if (i) i--; else i = prompts - 1; }
         else if (k >= 'a' && k <= 'z') {                // a first letter chooses at once
             for (byte j = 0; j < prompts; j++)
                 if (p_first[j] == k - 32) { result = j + 1; break; }
@@ -466,8 +558,8 @@ static void menu() {
 static byte inkey(bool waits, word jiffies) {
     byte t = *(volatile byte*)0xa2;
     for (;;) {
-        byte k = Console::poll_key();
-        if (k != KEY_NONE) { last_key = clipper_key(k); return last_key; }
+        byte k = next_key();
+        if (k) { last_key = k; return k; }
         if (!waits) return 0;
         if (jiffies && *(volatile byte*)0xa2 != t) {
             t = *(volatile byte*)0xa2;

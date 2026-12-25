@@ -1,2 +1,2 @@
-* ERROR: line 2: ACCEPT is not there yet
-ACCEPT TO x
+* ERROR: line 2: INPUT is not there yet
+INPUT TO x

@@ -13,7 +13,9 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
 `@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
-`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT`.
+`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
+
+**Keys:** `SET KEY n TO [procedure]`, `KEYBOARD text`, `CLEAR TYPEAHEAD`, `SET CURSOR ON/OFF`.
 
 **Tables (up to 6):** `USE name [ALIAS x]`, `USE (expression)`, `USE`, `SELECT n`, `SELECT alias`, `CLOSE DATABASES`, `GO n`, `GO TOP`, `GO BOTTOM`,
 `SKIP`, `APPEND BLANK`, `COMMIT`, `PACK`, and with a scope:
@@ -36,8 +38,8 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
 **Functions:** `ABS ACOPY ADEL AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDNAME FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
-LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
-UPPER VAL YEAR`.
+LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
+UPDATED UPPER VAL YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
 
@@ -173,6 +175,11 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   `1 / 3 * 3` is 0.999999, shown as 1.00, but `1 / 3 * 3 = 1` is .F.
 - **Texts** have at most 255 characters.
 - **Limits:** 207 variables and array elements at a time, 248 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
+- **`SET KEY`** works in `READ`, `MENU TO`, `WAIT` and `ACCEPT`, for at most 24 keys. The procedure gets three values, as in Clipper, but the first two (the
+  procedure and the line) are always "" and 0; the third is `READVAR()`, which is only known in a `READ`. A value that was typed is already in the variable.
+  The procedure must not have a `READ` or a menu of its own when it is called from one: that ends the first.
+- **`KEYBOARD`** keeps at most 80 keys.
+- **`RANDOM(n)`** isn't in Clipper: a whole number from 1 to n.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many

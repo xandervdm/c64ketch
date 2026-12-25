@@ -4,7 +4,7 @@
     python3 tests/session.py [-v]       -v also shows the screens
 
 The screens are read from the picture; the tables are read from the disk image afterwards."""
-import datetime, os, sys
+import datetime, os, re, sys
 import run, screen
 from session_tools import files, table
 import ketch
@@ -473,6 +473,46 @@ check('and saving', [r['CITY'].strip() for r in table(f['CUSTOMER.DBF'])[:7]] ==
 check('jumps right', len(got) == 5 and all(' '.join(l[1:-1]) == rows[int(l[0]) - 1]['NAME'].strip() for l in got)
       and [l[1].upper().strip(',') for l in got[1:]] == ['SMITH', 'JONES', 'WILSON', 'BROWN'], text + how)
 check('jumps quickly', len(got) == 5 and float(got[0][-1]) < 3 and all(float(l[-1]) < 12 for l in got), text)
+
+# ---- SET KEY: help and filling in, in a form; a key that calls itself for ever is an error, not a crash ----
+s, f = play('setkey', '''LOCAL i, first := SPACE(8)
+PRIVATE city := SPACE(12)
+SET KEY 28 TO Help
+SET KEY -2 TO Fill
+@ 5, 5 GET first
+@ 6, 5 GET city VALID Good()
+READ
+@ 10, 0 SAY first + "|" + city + "|"
+@ 12, 5 PROMPT "One"
+@ 13, 5 PROMPT "Two"
+MENU TO i
+@ 15, 0 SAY STR(i, 3)
+SET KEY 35 TO Again
+WAIT "now"
+PROCEDURE Help
+PARAMETERS p, l, v
+@ 20, 0 SAY "Help: " + v + "."
+PROCEDURE Fill
+city = "Kerikeri"
+KEYBOARD CHR(13)
+FUNCTION Good
+RETURN LEN(TRIM(city)) > 0
+PROCEDURE Again
+KEYBOARD "#"
+WAIT "more"
+''', 'Jo{F1}{SNAP}e{RET}{RET}{F1}{SNAP}{F3}{SNAP}{DOWN}{F1}{SNAP}{RET}{SNAP}#{SNAP} ', None)
+check('help in a field', 'Jo' in s[0] and 'Help: FIRST.' in s[0], s[0])
+check('the next field', 'Joe' in s[1] and 'Help: CITY.' in s[1], s[1])
+check('filled in', 'Joe     |Kerikeri|' in s[2], s[2])
+check('in a menu', 'Help: .' in s[3] and '  2' in s[4], s[4])
+check('for ever', 'too many calls' in s[5], s[5])
+
+# ---- The game: the hint and a guess in the middle always find it in 7 turns ----
+source = open(os.path.join(ROOT, 'samples/guess.prg')).read()
+s, f = play('guess', source, '50{RET}{F1}{SNAP}0{RET} {SNAP}{STOP}n ', None)
+hint = re.search(r'It is from (\d+) to (\d+)', s[0])
+check('a hint', ('50 is too' in s[0] and hint and (hint[1] == '51' or hint[2] == '49')) or 'Yes!' in s[0], s[0])
+check('range', 'Range: 1 to 100' in s[1] or 'Your guess   0' not in s[1], s[1])
 
 # ---- Three tables, and a file loaded beside them: the third took the room that is needed to get at the others ----
 import shorten

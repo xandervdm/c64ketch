@@ -103,6 +103,17 @@ Makes a part of the screen empty; without `TO` everything to the bottom right.
 
 A choice of a menu; see [MENU TO](#menu-to). At most 16.
 
+### ACCEPT
+
+    ACCEPT [text] TO name
+
+Begins a new line with the text, and lets the user type up to the end of the line. *name* gets what was typed, without the blanks behind it.
+
+```ketch
+ACCEPT "Your name: " TO name
+? "Hello,", name
+```
+
 ### APPEND BLANK
 
 Adds an empty record at the end of the table, which is then the current one. Fill it with `REPLACE`, and save with `COMMIT`.
@@ -126,6 +137,10 @@ The average over all records, or those of the [scope](#scope). See [SUM](#sum).
 ### CLEAR
 
 Makes the screen empty. Fields that `GET` has put there are forgotten.
+
+### CLEAR TYPEAHEAD
+
+Forgets the keys that were pressed, by the user or by `KEYBOARD`, and not used yet.
 
 ### CLOSE
 
@@ -298,6 +313,20 @@ capitals. The first 10 characters decide. One index at a time for each table. Th
 
 It reads the whole table. The next time, `SET INDEX TO name` is quicker.
 
+### KEYBOARD
+
+    KEYBOARD text
+
+Presses the keys in the text, at most 80, as if the user did it. Keys that weren't used yet are forgotten. Special keys with `CHR()` and their number: see [Keys](#keys).
+
+```ketch
+KEYBOARD "ab"
+? CHR(INKEY()), CHR(INKEY())
+```
+```output
+a b
+```
+
 ### LOCAL
 
     LOCAL name [:= value] [, name[n] ...]
@@ -450,6 +479,12 @@ index, filter and current record.
 
 `OFF`: `?` doesn't show anything on the screen, for example while it prints.
 
+### SET CURSOR
+
+    SET CURSOR ON | OFF
+
+`OFF`: no cursor is shown in a form.
+
 ### SET DATE
 
     SET DATE BRITISH | FRENCH | AMERICAN | ANSI
@@ -501,6 +536,29 @@ Williams         Toronto
     SET INDEX TO [name]
 
 Opens an index that is on the disk already. If it doesn't fit the table any more, it is made again. Without a name: closes the index.
+
+### SET KEY
+
+    SET KEY number TO [procedure]
+
+Calls the procedure each time this key is pressed in a `READ`, `MENU TO`, `WAIT` or `ACCEPT` (not for `INKEY()`). Without a procedure the key is normal again.
+At most 24 keys; for their numbers see [Keys](#keys).
+
+The procedure can have `PARAMETERS`: it gets an empty text, 0, and the name of the field (`READVAR()`). Clipper gives the procedure and the line in the first two.
+In a `READ` the variable already has what was typed, and if the procedure changes it, the form shows that. The procedure must not have a `READ` or a menu of its own: that
+would end the first.
+
+```ketch
+SET KEY 28 TO Help
+name = SPACE(20)
+@ 5, 5 SAY "Name" GET name
+READ
+
+PROCEDURE Help
+PARAMETERS program, line, field
+@ 23, 0 SAY "Help for " + field
+RETURN
+```
 
 ### SET ORDER
 
@@ -578,9 +636,9 @@ table. The name can come from a variable: `USE (file)` or `USE &file`.
 
 ### WAIT
 
-    WAIT [text]
+    WAIT [text] [TO name]
 
-Shows a text and waits for a key; without a text "Press any key to continue...". `LASTKEY()` is the key.
+Shows a text and waits for a key; without a text "Press any key to continue...". `LASTKEY()` is the number of the key. With `TO` its character goes to *name*.
 
 ---
 
@@ -969,6 +1027,29 @@ RETURN IIF(PCOUNT() = 1, a * a, a * b)
 
 The line on the printed page, from 0. `EJECT` sets it to 0.
 
+### RANDOM(n)
+
+A whole number from 1 to n, by chance; n is at most 32,767. (Not in Clipper.)
+
+```ketch
+? "You throw", RANDOM(6)
+```
+
+### RAT(part, text)
+
+The place where a text is in another for the last time, or 0. `AT()` gives the first.
+
+```ketch
+? RAT("an", "banana"), AT("an", "banana")
+```
+```output
+         4          2
+```
+
+### READVAR()
+
+The name of the variable or field that is being filled in, in capitals; empty outside a `READ`, and for an element of an array. For a procedure of `SET KEY` or `VALID`.
+
 ### RECNO()
 
 The number of the current record.
@@ -1098,6 +1179,10 @@ The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`,
 U
 ```
 
+### UPDATED()
+
+`.T.` if something was typed in the last `READ`. Handy to ask "Save the changes?" only when there are any.
+
 ### UPPER(text)
 
 In capitals. Letters with an accent stay as they are.
@@ -1221,8 +1306,10 @@ The numbers that `INKEY()` and `LASTKEY()` give, as in Clipper:
 | SHIFT + RETURN | 23 | cursor left | 19 |
 | INST/DEL | 8 | cursor right | 4 |
 | CLR/HOME | 1 | F1 | 28 |
+| SHIFT + CLR/HOME | 6 | F2, F3 ... F8 | 255, 254 ... 249 |
+| SHIFT + INST/DEL | 22 | | |
 
-Letters and digits give their code: `CHR(INKEY(0))` is the character.
+Letters and digits give their code: `CHR(INKEY(0))` is the character. For `SET KEY`, F2 can also be written as -1, F3 as -2 and so on, as in Clipper.
 
 ---
 

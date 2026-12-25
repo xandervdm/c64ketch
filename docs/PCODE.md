@@ -91,7 +91,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
 | 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
 | 45 | AT | pop column and row: the cursor goes there, and PRINT to the screen |
-| 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs, 8 pop an EREF instead of a name |
+| 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs, 8 pop an EREF instead of a name, 16 (with 2) one more byte: the name of the LOCAL, for READVAR() |
 | 47 | READ | |
 | 48 | BOX b | pop two corners; b = 1: double lines |
 | 49 | CLEARBOX | pop two corners |
@@ -109,7 +109,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 68 | SEEK | pop the value |
 | 69 | REINDEX | |
 | 70 | ORDER | pop 0 or 1 |
-| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI); the value |
+| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI), 4 1: no cursor; the value |
 | 72 | FILTER w | where the condition is (it ends with RET), or 0 |
 | 73 | LOCATE w, b | note where the search is, and call it. It leaves .T. or .F. b = 1: it uses LOCALs, so it is gone when this procedure ends |
 | 74 | CONTINUE | call the search of the last LOCATE again |
@@ -134,6 +134,8 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 94 | EREF | pop a number and an array, push where the element is, for GET with b + 8 |
 | 95 | GETVAL | in a RANGE: push the value of the GET |
 | 96 | MACRO | pop a text: the name that the next instruction means, which has 255 as its s |
+| 97 | KEYBOARD | pop a text: the keys that are pressed |
+| 98 | SETKEY w | pop the number of a key: call the p-code at w (it ends with RET) when it is pressed; w = 0: no longer |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes
