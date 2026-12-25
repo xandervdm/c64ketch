@@ -110,9 +110,9 @@ late = [r for r in rows if r['PAID'] == 'F' and r is not rows[0] and (TODAY - da
 lines = [l for l in s[19].split('\n') if '/' in l and l.strip()[:2] == '20']
 check('overdue', len(lines) == len(late) and all(int(l.split('  ')[-1].strip(' !')) == (TODAY - day(r)).days - 30 for l, r in zip(lines, late)), s[19])
 check('overdue together', euro(sum(map(cents, late))) in s[19], s[19])
-for m, l in enumerate(s[20].split('\n')[5:17]):
-    x = sum(cents(r) for r in rows if day(r).month == m + 1) + (12100 if m == 11 else 0)
-    check('month %d' % (m + 1), euro(x) in l and l.count('=') == min(50, x // 4000), l)
+month = [sum(cents(r) for r in rows if day(r).month == m + 1) + (12100 if m == 11 else 0) for m in range(12)]
+for x, l in zip(month, s[20].split('\n')[5:17]):
+    check('months', euro(x) in l and abs(l.count('=') - x * 50 // max(month)) <= (x == max(month)), l)
 names = [l.split()[1 - (l[0] != '*' and 1)] for l in (s[21] + s[22]).split('\n') if '/' in l and '.' in l]
 owe = [r for r in new if float(r['BALANCE']) > 0]
 check('browse those that owe', '%d customers' % (len(owe) + 1) in s[22] and names == sorted(names, key=str.upper), s[21] + s[22])
@@ -250,6 +250,35 @@ check('@S10', 'than ten' in line(3, 5) and 'longer' not in line(3, 5), s[3])
 check('typed', line(5, 10) == 'XY-3|0391234567| 99.50| 41|This is longer than ten|JOITH|24/12/2026', s[5])
 check('SAY PICTURE', line(5, 11) == '$$$$99.50', s[5])
 check('balance as it was', new == old)
+
+# ---- GETs on elements of an array ----
+s, f = play('getarray', '''LOCAL a[3], i
+DECLARE t[2]
+FOR i = 1 TO 3
+   a[i] = i
+NEXT
+t[2] = "abc"
+FOR i = 1 TO 3
+   @ i, 2 SAY "Nr" GET a[i] PICTURE "999" RANGE i, 100 VALID a[3] <> 50
+NEXT
+@ 5, 2 GET t[2] PICTURE "@!"
+READ
+? a[1], a[2], a[3], t[2], i
+DO Again WITH a
+? a[2]
+WAIT ""
+
+PROCEDURE Again(list)
+   LOCAL own[2]
+   own[1] = 5
+   @ 7, 2 GET own[1]
+   @ 8, 2 GET list[2]
+   READ
+   ? own[1]
+''', '7{RET}101{RET}{SNAP} 22{RET}50{RET}51{RET}xy{RET}{SNAP}8{RET}9{RET}{SNAP}  ', disk)
+check('RANGE of an element', 'Range: 4 to 100' in s[0], s[0])
+check('elements typed', '7 22 51 XYC 4' in ' '.join(s[1].split()), s[1])
+check('elements of the caller', s[2].split()[-2:] == ['8', '9'], s[2])
 
 # ---- LOCAL and STATIC in GET, VALID, MENU TO, and with the scopes ----
 s, f = play('locals', '''USE customer

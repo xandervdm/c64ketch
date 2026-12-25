@@ -160,6 +160,86 @@ static void pr_close() {
     if (!pr_dev && tab.drive_status(nullptr, 0) >= 20) disk_error();        // (a full disk shows now)
 }
 
+// ---- The functions for arrays (here because there is room, and a list can use them while it is printed)
+
+// From cell f to t: first the number to begin with (1), then how many (all), if they were given. Leaves the first
+// cell in a_from, returns how many there are
+static byte a_from = 0;
+static byte part_of(byte x, byte f, byte n) {
+    int from = arg_n > f ? int_of(x + f) : 1, many = arg_n > n ? int_of(x + n) : 255;
+    if (stopped) return 0;
+    if (vT[x] != 'A') { error(ERR_TYPE); return 0; }
+    if (from < 1 || from > vD[x] || many < 1) return 0;
+    a_from = v0[x] + (byte)from - 1;
+    int most = vD[x] - from + 1;
+    return (byte)(many > most ? most : many);
+}
+
+// Is cell a smaller than b? (Above the stack, because compare() changes them)
+static bool smaller(byte a, byte b) {
+    copy_cell(sp, a);
+    copy_cell(sp + 1, b);
+    rx = sp; ry = sp + 1;
+    compare(OP_LT);
+    return !stopped && v0[sp];
+}
+
+// Shell sort: each round puts elements in order that are a step apart, the last round step 1
+static void sort_cells(byte n) {
+    bool own = exact_on;
+    exact_on = true;                                    // (else "Smith" and "Sm" would be the same)
+    for (byte step = n >> 1; step; step >>= 1)
+        for (byte i = step; i < n && !stopped; i++) {
+            copy_cell(sp + 2, a_from + i);
+            byte k = i;
+            while (k >= step && smaller(sp + 2, a_from + k - step)) {
+                copy_cell(a_from + k, a_from + k - step);
+                k -= step;
+            }
+            copy_cell(a_from + k, sp + 2);
+        }
+    exact_on = own;
+}
+
+static void arrays(byte what, byte x) {
+    byte n = 0, r = 0;
+    // (the last cells of the arguments, or above: free for use from sp on)
+    if (what == F_AFILL) {
+        n = part_of(x, 2, 3);
+        for (byte i = 0; i < n; i++) copy_cell(a_from + i, x + 1);
+    } else if (what == F_ASCAN) {
+        n = part_of(x, 2, 3);
+        for (byte i = 0; i < n && !r && !stopped; i++) {
+            if (vT[a_from + i] != vT[x + 1]) continue;
+            copy_cell(sp, a_from + i);
+            copy_cell(sp + 1, x + 1);
+            rx = sp; ry = sp + 1;
+            compare(OP_EQ);
+            if (v0[sp]) r = a_from + i - v0[x] + 1;
+        }
+    } else if (what == F_ASORT) {
+        n = part_of(x, 1, 2);
+        if (n) sort_cells(n);
+    } else if (what == F_ACOPY) {
+        // the first element in the other array, and what there is room for
+        int to = arg_n > 4 ? int_of(x + 4) : 1;
+        if (vT[x + 1] != 'A') { error(ERR_TYPE); return; }
+        byte most = to < 1 || to > vD[x + 1] ? 0 : vD[x + 1] - (byte)to + 1;
+        byte b = v0[x + 1] + (byte)to - 1;
+        n = part_of(x, 2, 3);
+        if (n > most) n = most;
+        for (byte i = 0; i < n; i++) copy_cell(b + i, a_from + i);
+    } else {
+        n = part_of(x, 1, 9);
+        if (!n) { error(ERR_ELEMENT); return; }
+        byte last = a_from + n - 1;
+        if (what == F_ADEL) for (byte c = a_from; c < last; c++) copy_cell(c, c + 1);
+        else for (byte c = last; c > a_from; c--) copy_cell(c, c - 1);
+        vT[what == F_ADEL ? last : a_from] = 'U';
+    }
+    if (!stopped) set_int(x, r);
+}
+
 #define FILE_NAME print_name
 #define INDEX_MEMORY no_index2
 #include "filename.h"
@@ -223,6 +303,7 @@ static void printing(byte what, byte x) {
         set_logical(x, there);
         break;
     }
+    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS: arrays(what, x); break;
     default: {
         byte bit = what & 7;
         out_set &= ~bit;

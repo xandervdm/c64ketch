@@ -32,6 +32,7 @@ FUNCTIONS = {
     'TRANSFORM': (2, 2), '(RANGE)': (3, 3), 'SELECT': (0, 0),
     'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2), 'ROUND': (2, 2),
     'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
+    'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
@@ -40,19 +41,20 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
-       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE').split()
+       'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
+       'DIM ELEM ESTORE EREF GETVAL').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
-LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE DECLARE
+LATER = set('''ACCEPT BEGIN CALL CANCEL COPY CREATE
 DIR DISPLAY ERASE EXTERNAL FIND INPUT JOIN KEYBOARD LABEL LIST 
 RELEASE RENAME REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE ZAP'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -70,6 +72,10 @@ TOKEN = re.compile(r'''\s*(?:
     )''', re.I | re.X)
 
 
+# [ ] behind one of these is a text, behind another name the number of an element
+BEFORE_TEXT = [('name', w) for w in ('SAY', 'PICTURE', 'WITH', 'TO', 'PROMPT', 'WAIT', 'SEEK', 'RETURN', 'STORE', 'CASE', 'IF', 'FOR', 'WHILE')]
+
+
 def tokenize(line):
     """[(kind, value)]: names in upper case and 10 characters, as in Clipper"""
     out, i = [], 0
@@ -81,7 +87,7 @@ def tokenize(line):
             raise Error('what is this: ' + line[i:].strip()[:20])
         kind, v = m.lastgroup, m[m.lastgroup]
         i = m.end()
-        if kind == 'op' and v == '[' and (not out or out[-1][0] not in ('name', ')')):
+        if kind == 'op' and v == '[' and (not out or (out[-1][0] != 'name' and out[-1][1] != ')') or out[-1] in BEFORE_TEXT):
             end = line.find(']', i)
             if end < 0:
                 raise Error('] is missing')
@@ -136,6 +142,7 @@ class Compiler:
         self.in_function = False
         self.frames = {}                # number of a procedure -> (how many LOCALs, parameters)
         self.loose, self.publics = {}, set()
+        self.arrays_only = False        # DECLARE
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.begin_proc('')
@@ -346,7 +353,8 @@ class Compiler:
             self.call(v)
         elif kind == 'name':
             if self.is_op('['):
-                raise Error('arrays are not there yet')
+                self.element(v)
+                return self.emit('ELEM')
             if self.is_op('->'):
                 self.i += 1
                 if v in ('M', 'MEMVAR'):                # the variable, even if there is a field with that name
@@ -357,6 +365,41 @@ class Compiler:
             raise Error('macros (&) are not supported')
         else:
             raise Error('a value is expected%s' % (', not ' + v if v else ' here'))
+
+    def element(self, name):
+        """The array and the number behind it, between [ ], on the stack"""
+        v = self.var(name)
+        self.load(v) if v > 255 or name[:10] in self.statics else self.emit('OPT', v)       # (never a field)
+        self.expect('[')
+        self.expr()
+        self.expect(']')
+
+    def target(self):
+        """What a value is stored in: the number of a variable, or for an element where it is in the line"""
+        at, name = self.i, self.take_name()
+        if self.is_op('['):
+            self.skip_brackets()
+            return -1 - at
+        self.assigned(name)
+        return self.var(name)
+
+    def skip_brackets(self):
+        at = self.i
+        self.expect('[')
+        self.skip_expr()
+        self.expect(']')
+        return at
+
+    def store_target(self, t):
+        """The top of the stack goes to a target()"""
+        if t >= 0:
+            return self.store(t)
+        self.store(self.hidden(99))
+        keep, self.i = self.i, -1 - t
+        self.element(self.take_name())
+        self.load(self.hidden(99))
+        self.emit('ESTORE')
+        self.i = keep
 
     def arguments(self, end):
         """Values up to ')' or the end of the line; returns how many. end: is it that far?
@@ -545,6 +588,15 @@ class Compiler:
             self.i += 2
             self.assign(v)
             return self.end_of_line()
+        if self.peek(1) == ('op', '['):                 # an element = value
+            self.i += 1
+            self.element(v)
+            if not self.is_op('=') and not self.is_op(':='):
+                raise Error('= expected')
+            self.i += 1
+            self.expr()
+            self.emit('ESTORE')
+            return self.end_of_line()
         # NAME(...) alone calls a function; but IF (a = b) and USE (name) are statements
         if self.peek(1) == ('op', '(') and (v[:10] in self.own or not any(self.word(k) for k in KEYWORDS)):
             self.i += 2
@@ -578,23 +630,28 @@ class Compiler:
         if not self.word('TO'):
             raise Error('TO expected')
         self.i += 1
-        names = [self.take_name()]
+        names = [self.target()]
         while self.is_op(','):
             self.i += 1
-            names.append(self.take_name())
+            names.append(self.target())
         for n in names[:-1]:
             self.emit('DUP')
-            self.assigned(n)
-            self.store(self.var(n))
-        self.assigned(names[-1])
-        self.store(self.var(names[-1]))
+            self.store_target(n)
+        self.store_target(names[-1])
 
     def declare(self, one):
-        """name [:= value], ...: one(name, has) for each; has: a value follows, for the caller to compile"""
+        """name [:= value], ...: one(name, has) for each; has: a value follows, for the caller to compile.
+        name[n], ...: one(name, 'array'), which first calls size()"""
         while True:
             name = self.take_name()[:10]
-            if self.is_op('[', '('):
-                raise Error('arrays are not there yet')
+            if self.is_op('['):
+                one(name, 'array')
+                if not self.is_op(','):
+                    return
+                self.i += 1
+                continue
+            if self.arrays_only:
+                raise Error('[ expected')
             has = self.is_op(':=')
             self.i += has
             one(name, has)
@@ -602,10 +659,29 @@ class Compiler:
                 return
             self.i += 1
 
+    def size(self):
+        self.expect('[')
+        self.expr()
+        self.expect(']')
+
+    def do_declare(self):
+        self.arrays_only = True
+        self.do_private()
+        self.arrays_only = False
+
     def do_private(self, op='PRIVATE'):
         def one(name, has):
             if name in self.locals or name in self.statics:
                 raise Error('%s is LOCAL or STATIC already' % name)
+            if has == 'array':
+                self.size()
+                if op == 'PUBLIC':
+                    self.emit('PUBLIC', self.name_no(name))
+                self.emit('DIM', self.name_no(name), op == 'PUBLIC')
+                self.declared.add(name)
+                if op == 'PUBLIC':
+                    self.publics.add(name)
+                return
             if has:                                     # (first the value: it can use the one that gets hidden)
                 self.expr()
             self.emit(op, self.name_no(name))
@@ -628,6 +704,9 @@ class Compiler:
     def do_local(self):
         def one(name, has):
             self.new_name(name)
+            if has == 'array':
+                self.size()
+                return self.emit('DIM', self.new_local(name) - 256, 2)
             if has:
                 self.expr()
             v = self.new_local(name)
@@ -643,7 +722,10 @@ class Compiler:
             v = self.name_no('#%d' % self.n_statics)
             self.emit('ONCE', v, 0, 0)                  # make it, or go on behind the value
             at = len(self.code) - 2
-            if has:
+            if has == 'array':
+                self.size()
+                self.emit('DIM', v, 1)
+            elif has:
                 self.expr()
                 self.emit('STORE', v)
             self.patch(at)
@@ -906,15 +988,23 @@ class Compiler:
         if self.words('GET'):
             if said:
                 self.emit('SPC')
-            self.get(self.take_name())
+            name = self.take_name()
+            if self.is_op('['):
+                self.element(name)
+                self.emit('EREF')
+                self.get(None)
+            else:
+                self.get(name)
         elif not said:
             raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
 
     def get(self, name):
         """What follows GET name. RANGE and VALID stand here in the p-code, but only READ calculates
         them, so there is a jump over them. The picture must be the last thing on the stack."""
-        self.assigned(name)
-        v = self.var(name)
+        v = 0                                           # (None: an element, whose cell is on the stack)
+        if name:
+            self.assigned(name)
+            v = self.var(name)
         picture = valid = rng = None
         while self.peek()[0] != 'end':
             if self.words('PICTURE'):
@@ -938,7 +1028,7 @@ class Compiler:
             start = len(self.code)
             if rng is not None:
                 self.i = rng
-                self.load(v)
+                self.load(v) if name else self.emit('GETVAL')
                 for last in (False, True):
                     if self.is_op(',') or self.peek()[0] == 'end' or self.word('VALID') or self.word('PICTURE'):
                         self.emit('TRUE')               # no limit
@@ -961,7 +1051,7 @@ class Compiler:
             self.i = picture
             self.expr()
         self.i = len(self.toks)
-        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses)
+        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None))
 
     def skip_expr(self):
         """Go over an expression, to come back to it"""
@@ -982,6 +1072,8 @@ class Compiler:
     def do_menu(self):
         if not self.words('TO'):
             raise Error('TO expected')
+        if self.peek(1) == ('op', '['):
+            raise Error('MENU TO needs a variable, not an element')
         name = self.take_name()
         self.assigned(name)
         v = self.var(name)
@@ -1354,7 +1446,7 @@ class Compiler:
             if average:
                 self.load(count)
                 self.emit('DIV')
-            self.store(name)
+            self.store_target(name)
         self.i = len(self.toks)
 
     def to_names(self):
@@ -1363,13 +1455,10 @@ class Compiler:
             self.i += 1
         if not self.words('TO'):
             raise Error('TO expected')
-        names = [self.take_name()]
+        names = [self.target()]
         while self.is_op(','):
             self.i += 1
-            names.append(self.take_name())
-        for n in names:
-            self.assigned(n)
-        names = [self.var(n) for n in names]
+            names.append(self.target())
         if not self.at_scope():
             self.end_of_line()
         return names
@@ -1387,7 +1476,7 @@ class Compiler:
         self.store(self.hidden(1))
         self.records(lambda: self.add(self.hidden(1), 1), True)
         self.load(self.hidden(1))
-        self.store(name)
+        self.store_target(name)
         self.i = len(self.toks)
 
     def do_pack(self):
@@ -1457,7 +1546,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'LOCATE': 3}.get(op, 0)
             if op in ('TEXT', 'PARAMS'):
                 size = 1 + code[i + 1]
             if op in ('JMP', 'JF', 'AND', 'OR', 'FORTEST', 'LOCATE') or (op == 'FILTER' and code[i + 1:i + 3] != b'\0\0'):

@@ -1,13 +1,25 @@
-* The orders of each month of this year, with bars
+* The orders of each month of this year, with bars. The orders are read once: every amount goes to the total of its month
 PROCEDURE Months
-LOCAL m, sum, most := 1, names := "JanFebMarAprMayJunJulAugSepOctNovDec"
+LOCAL sum[12], m, most := 1, names := "JanFebMarAprMayJunJulAugSepOctNovDec"
 DO Title WITH "ORDERS IN " + LTRIM(STR(YEAR(today)))
-SELECT orders
 FOR m = 1 TO 12
-   SUM amount TO sum FOR MONTH(day) = m .AND. YEAR(day) = YEAR(today)
-   most = MAX(most, sum)
-   @ m + 4, 4 SAY SUBSTR(names, m * 3 - 2, 3) + Money(sum) + "  " + REPLICATE("=", MIN(50, INT(sum / 40)))
+   sum[m] = 0
 NEXT
-@ 18, 4 SAY "The best month: " + LTRIM(Money(most)) + ".  One = is 40."
+SELECT orders
+GO TOP
+DO WHILE .NOT. EOF()
+   IF YEAR(day) = YEAR(today)
+      m = MONTH(day)
+      sum[m] = sum[m] + amount
+   ENDIF
+   SKIP
+ENDDO
+FOR m = 1 TO 12
+   most = MAX(most, sum[m])
+NEXT
+FOR m = 1 TO 12                         && the best month gets 50 characters
+   @ m + 4, 4 SAY SUBSTR(names, m * 3 - 2, 3) + Money(sum[m]) + "  " + REPLICATE("=", INT(sum[m] * 50 / most))
+NEXT
+@ 18, 4 SAY "The best month: " + LTRIM(Money(most))
 Ask("Press RETURN.", CHR(13))
 RETURN

@@ -31,43 +31,43 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9370, , , {code, data})
+#pragma region(main, 0x0880, 0x9540, , , {code, data})
 // THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9370
-#define SLOT_END   0xa020
+#define SLOT_START 0x9540
+#define SLOT_END   0xa1f0
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9370, 0xa020, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9540, 0xa1f0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9370, 0xa020, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9540, 0xa1f0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9370, 0xa020, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9540, 0xa1f0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9370, 0xa020, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9540, 0xa1f0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9370, 0xa020, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9540, 0xa1f0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9370, 0xa020, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9540, 0xa1f0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -162,7 +162,7 @@ const SourceFile* source_files;         // (one more than there are: where the l
 unsigned long executed;
 #endif
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER };
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT };
 #pragma data(ram_data)
 static const char messages[] =              // in the order of ERR_...
     "\0"
@@ -173,7 +173,7 @@ static const char messages[] =              // in the order of ERR_...
     "text longer than 255\0"
     "out of memory\0"
     "too many variables\0"
-    "too many calls inside each other\0"
+    "too many calls\0"
     "wrong arguments\0"
     "bad p-code\0"
     "\0"
@@ -189,6 +189,7 @@ static const char messages[] =              // in the order of ERR_...
     "SELECT: at most 6 tables\0"
     "no table with this alias is open\0"
     "no printer\0"
+    "no such element\0"
     ;
 #pragma data(data)
 
@@ -1205,11 +1206,14 @@ void release_index() { index.release(); }
 enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
-       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER };
+       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
 extern byte last_key;
+
+byte arg_n;                             // arguments of the function that KETCH.PRINT calculates
 
 // The number in cell x without its decimals, as an int
 int int_of(byte x) {
@@ -1242,6 +1246,44 @@ static void repeat(byte x, int n, char c) {
     vD[x] = n;
     set_text(x, to);
 }
+
+// ---- Arrays ------------------------------------------------------------------------
+// An array is a cell of type A: v0 is its first element, D how many there are. The elements are cells next to each other,
+// after the private ones or before the public ones, so they come and go with those. A copy of the cell is the same array.
+#pragma optimize(push)
+#pragma optimize(size, outline)
+
+// DECLARE. The number of elements is on top of the stack. how: 0 private name s, 1 public name s, 2 LOCAL s
+__noinline static void dim(byte s, byte how) {
+    int v = int_of(--sp);
+    byte n = v < 1 ? 1 : v > 255 ? 255 : (byte)v;
+    byte x = how == 2 ? local(s) : how ? *bind_of(s) : make_private(s);
+    if (stopped) return;
+    byte first = v0[x];
+    if (vT[x] != 'A' || (vD[x] != n && how != 1) || (first < x && how != 1)) {
+        if (n > (byte)(ptop - vtop)) { error(ERR_CELLS); return; }
+        if (how == 1) { ptop -= n; first = ptop; }
+        else { first = vtop; vtop += n; }
+        vT[x] = 'A';
+        vD[x] = n;
+        v0[x] = first;
+    } else if (how == 1) return;                        // (PUBLIC again: it stays as it is)
+    // (in a loop: the same elements again, unless they are those of the caller)
+    do { n--; vT[first + n] = 'U'; } while (n);
+}
+
+// The cell of an element: the array and the number are on top of the stack, and are taken off. After an error: any cell
+__noinline static byte element() {
+    int i = int_of(--sp);
+    byte a = --sp;
+    if (stopped) return sp;
+    if (vT[a] != 'A') { error(vT[a] == 'U' ? ERR_NOVAR : ERR_TYPE); return sp; }
+    byte c = v0[a] + (byte)i - 1;
+    // (the last part: an array of a procedure that has ended)
+    if (i < 1 || i > vD[a] || (c >= vtop && c < ptop)) { error(ERR_ELEMENT); return sp; }
+    return c;
+}
+#pragma optimize(pop)
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
@@ -1280,7 +1322,7 @@ static void function(byte f, byte n) {
     byte x = sp - n;
     // what the first argument must be
     if (f == F_LEN || f == F_SUBSTR || (f >= F_UPPER && f <= F_LTRIM) || f == F_ASC || f == F_VAL || f == F_AT || f == F_REPLICATE || f == F_CTOD) {
-        if (vT[x] != 'C') { error(ERR_TYPE); return; }
+        if (vT[x] != 'C' && (f != F_LEN || vT[x] != 'A')) { error(ERR_TYPE); return; }
     }
     byte len = vD[x];
     switch (f) {
@@ -1483,7 +1525,11 @@ static void function(byte f, byte n) {
     case F_MIN:
     case F_ROUND: small_function(f, x); break;
     case F_FILE: if (use_part(PART_MERGE)) set_logical(x, file_there(x)); break;
-    case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER: print_part(f, x); break;
+    case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER:
+    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS:
+        arg_n = n;
+        print_part(f, x);
+        break;
     case F_SELECT:
         set_int(x, area + 1);
         break;
@@ -1548,7 +1594,7 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[92 * 2];                  // (more than there are)
+byte FAST_OPS[96 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2207,6 +2253,23 @@ void run() {
             if (!(out_set & OUT_DEVICE)) goto at;
             print_part(PR_AT, sp);
             break;
+        case 91: ip += 2; dim(ip[-2], ip[-1]); break;   // DIM
+        case 92: {                                      // ELEM
+            byte c = element();
+            copy_cell(sp++, c);
+            break;
+        }
+        case 93: {                                      // ESTORE: array, number, value
+            byte x = --sp, c = element();
+            if (!stopped) copy_cell(c, x);
+            break;
+        }
+        case 94: {                                      // EREF: for a GET
+            byte c = element();
+            v0[sp++] = c;
+            break;
+        }
+        case 95: push_get(get_now); break;              // GETVAL: what RANGE looks at
         case 90: if (*ip++) route = TO_SCREEN; else console(); break;      // ROUTE: 0 as for ?, 1 the screen
         case 46: {                                      // GET
             byte s = *ip++;
@@ -2418,7 +2481,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 92; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 96; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;

@@ -5,7 +5,7 @@ The short list, for those who know Clipper. `MANUAL.md` explains the language wi
 Anything not listed here doesn't work yet. The compiler says so, with the line.
 
 **Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
-`STATIC` (all four also with `:= value`), `PARAMETERS`,
+`STATIC` `DECLARE name[n]` (all four also with `:= value` or as an array `[n]`), `PARAMETERS`,
 `IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
 `EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `SET PROCEDURE TO name`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
@@ -32,7 +32,7 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ASC AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
+**Functions:** `ABS ACOPY ADEL AFILL AINS ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
 LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM
 UPPER VAL YEAR`.
 
@@ -167,9 +167,12 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Division** keeps up to 6 decimals and shows 2, or more if one of the numbers has more. So
   `1 / 3 * 3` is 0.999999, shown as 1.00, but `1 / 3 * 3 = 1` is .F.
 - **Texts** have at most 255 characters.
-- **Limits:** 207 variables at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
+- **Limits:** 207 variables and array elements at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
+- **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
+  variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
+  a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`. `ADIR`, `AFIELDS` and `ACHOICE` aren't there yet.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
 - `-` between texts, `**` and `&` macros don't exist.

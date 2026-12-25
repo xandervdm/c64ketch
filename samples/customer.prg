@@ -73,11 +73,11 @@ RETURN
 
 * An empty screen with a heading
 PROCEDURE Title(text)
-CLEAR
-@ 0, 0 TO 2, 79
-@ 1, 3 SAY text
-@ 1, 67 SAY today
-RETURN
+   CLEAR
+   @ 0, 0 TO 2, 79
+   @ 1, 3 SAY text
+   @ 1, 67 SAY today
+   RETURN
 
 * An amount as we always show it
 FUNCTION Money(x)
@@ -85,28 +85,28 @@ RETURN TRANSFORM(x, "9,999,999.99")
 
 * Show a question on line 23, and wait for one of these keys; RUN/STOP gives a blank
 FUNCTION Ask(text, keys)
-LOCAL key := 0
-@ 23, 2 CLEAR TO 23, 77
-@ 23, 2 SAY text
-DO WHILE .NOT. UPPER(CHR(key)) $ keys
-   key = INKEY(0)
-   IF key = 27
-      RETURN " "
-   ENDIF
-ENDDO
-RETURN UPPER(CHR(key))
+   LOCAL key := 0
+   @ 23, 2 CLEAR TO 23, 77
+   @ 23, 2 SAY text
+   DO WHILE .NOT. UPPER(CHR(key)) $ keys
+      key = INKEY(0)
+      IF key = 27
+         RETURN " "
+      ENDIF
+   ENDDO
+   RETURN UPPER(CHR(key))
 
 * Ask for a customer: the first letters are enough. .T. if there is one, and then customer is at its record
 FUNCTION Pick()
-LOCAL name := SPACE(16)
-SELECT customer
-@ 4, 4 SAY "Name, or its first letters:" GET name
-READ
-IF EMPTY(name) .OR. LASTKEY() = 27
-   RETURN .F.
-ENDIF
-SEEK UPPER(TRIM(name))
-IF .NOT. FOUND()
-   Ask("Not found. Press RETURN.", CHR(13))
-ENDIF
-RETURN FOUND()
+   LOCAL name := SPACE(16)
+   SELECT customer
+   @ 4, 4 SAY "Name, or its first letters:" GET name
+   READ
+   IF EMPTY(name) .OR. LASTKEY() = 27
+      RETURN .F.
+   ENDIF
+   SEEK UPPER(TRIM(name))
+   IF .NOT. FOUND()
+      Ask("Not found. Press RETURN.", CHR(13))
+   ENDIF
+   RETURN FOUND()

@@ -89,7 +89,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 43 | FORTEST w | pop step, limit, value: go if the FOR loop has ended |
 | 44 | TESTCALL b, b | only in tests: CALL, done from C++ |
 | 45 | AT | pop column and row: the cursor goes there, and PRINT to the screen |
-| 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs |
+| 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs, 8 pop an EREF instead of a name |
 | 47 | READ | |
 | 48 | BOX b | pop two corners; b = 1: double lines |
 | 49 | CLEARBOX | pop two corners |
@@ -126,6 +126,11 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 87 | CLOSEALL | |
 | 88 | PRINTER b | below 16: SET, 1 CONSOLE OFF, 2 PRINT, 4 DEVICE, + 8 for on; 130 EJECT, 131 SET PRINTER TO (pop the name), 132 and 133 the printer, device 4 or 5 |
 | 89 | SAYAT | AT for a SAY: with SET DEVICE TO PRINT it is a place on paper |
+| 91 | DIM s, b | pop the number of elements; make an array of name s (b = 0 private, 1 public) or of LOCAL s (b = 2) |
+| 92 | ELEM | pop a number and an array, push that element |
+| 93 | ESTORE | pop a value, a number and an array: store it there |
+| 94 | EREF | pop a number and an array, push where the element is, for GET with b + 8 |
+| 95 | GETVAL | in a RANGE: push the value of the GET |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

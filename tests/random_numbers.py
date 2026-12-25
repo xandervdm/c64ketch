@@ -135,7 +135,24 @@ def main():
         for line, w in dates(rng, 36):
             lines.append(line)
             want.append(w)
-        while len(lines) < 180:
+        # Arrays: sort some numbers or texts, and find one of them
+        for name in 'xy':
+            if name == 'x':
+                values = [rng.choice(('', '-')) + '%.*f' % (rng.randrange(3), rng.random() * 10 ** rng.randrange(6)) for _ in range(rng.randint(1, 14))]
+                order = sorted(values, key=Dec)
+            else:
+                values = ['"%s"' % ''.join(rng.choice('abAB z') for _ in range(rng.randrange(5))) for _ in range(rng.randint(1, 14))]
+                order = sorted(values, key=lambda v: v.strip('"').ljust(9, '\0'))
+            lines.append('DECLARE %s[%d]' % (name, len(values)))
+            lines += ['%s[%d] = %s' % (name, i + 1, v if v[0] != '-' else '(%s)' % v) for i, v in enumerate(values)]
+            find = rng.choice(values)
+            lines.append('? ASCAN(%s, %s) > 0' % (name, find))
+            want.append(('ASCAN %s in %s' % (find, values), '.T.'))
+            lines.append('ASORT(%s)' % name)
+            for i, v in enumerate(order):
+                lines.append('? %s[%d] == %s' % (name, i + 1, v))
+                want.append(('element %d of %s' % (i + 1, order), '.T.'))
+        while len([l for l in lines if l[0] == '?']) < 170:
             a, b, op = number(rng), number(rng), rng.choice('+-*/%<=>')
             text = '%s %s %s' % (a.v, op, b.v if b.v >= 0 else '(%s)' % b.v)
             if op in '<=>':
@@ -149,7 +166,7 @@ def main():
                 continue
             lines.append('? ' + text)
             want.append((text, show(r)))
-        text, raw = run.run_pcode('random%d' % n, ketch.Compiler('\n'.join(lines)).compile(), '-dTEXT_ONLY')
+        text, raw = run.run_pcode('random%d' % n, ketch.Compiler('\n'.join(lines)).compile(), '-dTEXT_ONLY', disk=[('empty', b'')])
         if not raw.startswith('back to BASIC'):
             sys.exit(text[-500:] + raw)
         got = [l.strip() for l in text.strip('\n').split('\n')]

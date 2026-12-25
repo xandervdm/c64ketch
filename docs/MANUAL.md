@@ -10,17 +10,18 @@ Every example here is compiled by the tests, and those that show a result have b
 [2 Values and variables](#2-values-and-variables) ·
 [3 Choosing and repeating](#3-choosing-and-repeating) ·
 [4 Procedures and functions](#4-procedures-and-functions) ·
-[5 The screen](#5-the-screen) ·
-[6 Tables](#6-tables) ·
-[7 Finding and sorting](#7-finding-and-sorting) ·
-[8 Many records at once](#8-many-records-at-once) ·
-[9 More than one table](#9-more-than-one-table) ·
-[10 Dates](#10-dates) ·
-[11 Printing](#11-printing) ·
-[12 Bigger programs](#12-bigger-programs) ·
-[13 When something goes wrong](#13-when-something-goes-wrong) ·
-[14 All statements](#14-all-statements) ·
-[15 All functions](#15-all-functions)
+[5 Arrays](#5-arrays) ·
+[6 The screen](#6-the-screen) ·
+[7 Tables](#7-tables) ·
+[8 Finding and sorting](#8-finding-and-sorting) ·
+[9 Many records at once](#9-many-records-at-once) ·
+[10 More than one table](#10-more-than-one-table) ·
+[11 Dates](#11-dates) ·
+[12 Printing](#12-printing) ·
+[13 Bigger programs](#13-bigger-programs) ·
+[14 When something goes wrong](#14-when-something-goes-wrong) ·
+[15 All statements](#15-all-statements) ·
+[16 All functions](#16-all-functions)
 
 ---
 
@@ -70,7 +71,7 @@ There are four kinds of values:
 |---|---|---|
 | text | `"Smith"`, `'say "hi"'`, `[it's]` | at most 255 characters |
 | number | `12`, `-3.50` | exact, with at most 6 decimals |
-| date | `CTOD("25/12/2026")` | chapter 10 |
+| date | `CTOD("25/12/2026")` | chapter 11 |
 | logical | `.T.` (true), `.F.` (false) | |
 
 A variable exists from the moment you give it a value. It can get a value of another kind later.
@@ -236,7 +237,90 @@ a copy, unless you write `@`: `ok = Read_it(@amount)`. Between extra brackets, `
 
 ---
 
-## 5 The screen
+## 5 Arrays
+
+An array is a row of variables with one name and a number: the number goes between `[ ]`, and begins with 1.
+
+```ketch
+DECLARE price[3]
+price[1] = 24.95
+price[2] = 39.50
+price[3] = price[1] + price[2]
+total = 0
+FOR i = 1 TO LEN(price)
+   total = total + price[i]
+NEXT
+? LEN(price), "prices, together", total
+```
+```output
+         3 prices, together        128.90
+```
+
+- `DECLARE` makes an array that the procedures it calls can see too. `LOCAL a[12]`, `STATIC a[12]` and `PUBLIC a[12]` work like other variables of that kind.
+- The elements have no value at first. Give them one before you use them.
+- Every element can be another kind of value: a text, a number, a date or a logical.
+- A number that isn't there stops the program with "no such element".
+- An element can be used wherever a value can, in `STORE`, `SUM`, `AVERAGE` and `COUNT ... TO`, and in a `GET`: `@ 5, 10 GET price[i]`.
+- A procedure or function that gets an array works with the array itself, and can change it. An element is passed as a copy.
+- **Not too big:** an element takes the place of one variable, and all variables and elements together can be 207. So 12 months or 30 countries are
+  fine; a list of all customers belongs in a table.
+
+**Totals in one go.** Going through a table once and adding every record to the right total is much faster than one `SUM` for each. Here for the countries, whose
+names we find on the way:
+
+```ketch
+DECLARE land[30], owes[30]
+n = 0
+USE customer
+DO WHILE .NOT. EOF()
+   IF balance > 0
+      k = ASCAN(land, country, 1, n)
+      IF k = 0                          && a new country
+         n = n + 1
+         k = n
+         land[k] = country
+         owes[k] = 0
+      ENDIF
+      owes[k] = owes[k] + balance
+   ENDIF
+   SKIP
+ENDDO
+FOR k = 1 TO 5
+   ? land[k], owes[k]
+NEXT
+? "and", LTRIM(STR(n - 5)), "more"
+```
+```output
+New Zealand       38555.70
+Canada              374.00
+Germany           10300.25
+Japan              4420.00
+Ireland            1060.40
+and 17 more
+```
+
+**Functions for arrays:** `ASORT(a)` puts the elements in order, `ASCAN(a, value)` finds one and gives its number or 0, `AFILL(a, value)` fills them all,
+`ACOPY(from, to)` copies, `ADEL(a, n)` takes one out and `AINS(a, n)` makes room for one. For the last two the array stays as long as it was: the last element
+is empty, or lost.
+
+```ketch
+DECLARE name[4]
+name[1] = "Smith"
+name[2] = "Dubois"
+name[3] = "Miller"
+name[4] = "Adams"
+ASORT(name)
+? name[1], name[2], name[3], name[4]
+? ASCAN(name, "Smi")
+```
+```output
+Adams Dubois Miller Smith
+         4
+```
+
+---
+
+## 6 The screen
 
 The screen has 25 lines (0 to 24) of 80 characters (0 to 79). `@ line, column` tells where.
 
@@ -304,7 +388,7 @@ the letter. The function `Ask()` in `samples/customer.prg` shows how to use that
 
 ---
 
-## 6 Tables
+## 7 Tables
 
 A table is a file with records that all have the same fields. Ketch uses the `.DBF` files of dBASE: make them with C64 BASE, dBASE, FoxPro,
 LibreOffice or Python. (Ketch can't make a new one yet.) The examples use `samples/customer.dbf`, with 40 customers.
@@ -372,7 +456,7 @@ COMMIT                                  && now it is on the disk
 
 ---
 
-## 7 Finding and sorting
+## 8 Finding and sorting
 
 An **index** puts the records in the order of a field, and finds one quickly. It is a file of its own (`.64X`).
 
@@ -429,7 +513,7 @@ Williams         Toronto                64.00
 
 ---
 
-## 8 Many records at once
+## 9 Many records at once
 
 These work on all records, without a loop:
 
@@ -476,7 +560,7 @@ SUM 1, balance, IIF(balance > 5000, 1, 0) TO n, total, big
 
 ---
 
-## 9 More than one table
+## 10 More than one table
 
 Every open table has its own **work area**, 1 to 6. `SELECT` tells which one you work with.
 
@@ -513,7 +597,7 @@ too big.
 
 ---
 
-## 10 Dates
+## 11 Dates
 
 `CTOD("25/12/2026")` makes a date from a text, `DTOC()` a text from a date. Dates can be compared, and you can calculate with them:
 
@@ -545,7 +629,7 @@ Still in January
 
 ---
 
-## 11 Printing
+## 12 Printing
 
 There are two ways, and both also work without a printer (see below).
 
@@ -609,7 +693,7 @@ In VICE, `./build.sh run customer print` puts what is printed in `build/printer.
 
 ---
 
-## 12 Bigger programs
+## 13 Bigger programs
 
 Put a procedure in a file of its own, and it is only loaded when it is called. `invoice.prg`:
 
@@ -643,7 +727,7 @@ comfortable, with two 5,000.
 
 **Speed.** The disk is what takes time, not the calculating. So:
 
-- read a table once and not three times (chapter 8);
+- read a table once and not three times (chapter 9);
 - in the order of the file if the order doesn't matter: `SET ORDER TO 0`;
 - open an index with `SET INDEX TO`, rather than making it again;
 - open all tables first, and the indexes after that: the C64 then loads each part of the runtime once;
@@ -654,7 +738,7 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 
 ---
 
-## 13 When something goes wrong
+## 14 When something goes wrong
 
 **The compiler** stops at the first mistake and tells the line. "Not there yet" means that Clipper has it, but Ketch doesn't.
 
@@ -667,9 +751,10 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 | number too big | a result over the limit, or a number that doesn't fit in its field |
 | division by zero | |
 | text longer than 255 | |
-| out of memory | too many tables or too much code at the same time: see chapter 12 |
-| too many variables | more than 207 at a time |
-| too many calls inside each other | more than 32: often a procedure that calls itself |
+| out of memory | too many tables or too much code at the same time: see chapter 13 |
+| too many variables | more than 207 at a time, the elements of arrays included |
+| no such element | the number of an array element is 0, or higher than the array is long |
+| too many calls | more than 32: often a procedure that calls itself |
 | no table is open | `USE` is missing, or another work area is selected |
 | no such field | `INDEX ON` or `REPLACE` with a name that isn't in this table |
 | not a key for an index | use `UPPER(textfield)`, a number field, or a date field |
@@ -685,15 +770,15 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 
 ---
 
-## 14 All statements
+## 15 All statements
 
-`[ ]`: can be left out. `|`: one of these. *scope*: see chapter 8.
+`[ ]`: can be left out. `|`: one of these. *scope*: see chapter 9.
 
 | Statement | |
 |---|---|
 | `? value, value ...` | print on a new line |
 | `?? value, value ...` | print on the same line |
-| `name = value`, `name := value` | give a variable a value |
+| `name = value`, `name := value`, `name[n] = value` | give a variable a value |
 | `@ line, col SAY value [PICTURE p]` | print at a place |
 | `@ line, col [SAY text] GET name [PICTURE p] [RANGE low, high] [VALID condition]` | a field of a form; at most 24 |
 | `@ line, col TO line, col [DOUBLE]` | a box |
@@ -707,6 +792,7 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 | `COMMIT` | save all changes now |
 | `CONTINUE` | the next record for `LOCATE` |
 | `COUNT TO name [scope]` | count records |
+| `DECLARE name[n], ...` | make arrays |
 | `DELETE [scope]` | mark as deleted |
 | `DO name [WITH value, value ...]` | call a procedure |
 | `DO CASE` · `CASE condition` · `OTHERWISE` · `ENDCASE` | choose one of many |
@@ -758,12 +844,17 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 
 ---
 
-## 15 All functions
+## 16 All functions
 
 | Function | gives | Example |
 |---|---|---|
 | `ABS(n)` | the number without its minus | `ABS(-3)` is 3 |
+| `ACOPY(from, to [, first [, n [, place]]])` | copies elements | |
+| `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
+| `AFILL(a, value [, first [, n]])` | gives elements this value | |
 | `ASC(text)` | the code of the first character | `ASC("A")` is 65 |
+| `ASCAN(a, value [, first [, n]])` | the number of the element with this value, or 0 | |
+| `ASORT(a [, first [, n]])` | puts elements in order | |
 | `AT(what, text)` | where it begins, or 0 | `AT("l", "Hello")` is 3 |
 | `BOF()` | tried to go before the first record? | |
 | `CHR(n)` | the character with this code | `CHR(65)` is "A" |
@@ -785,7 +876,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `LASTKEY()` | the last key; 27 is RUN/STOP, 13 RETURN | |
 | `LASTREC()`, `RECCOUNT()` | the number of records | |
 | `LEFT(text, n)` | the first n characters | `LEFT("Ketch", 3)` is "Ket" |
-| `LEN(text)` | the number of characters | `LEN("Ketch")` is 5 |
+| `LEN(text)`, `LEN(array)` | the number of characters, or of elements | `LEN("Ketch")` is 5 |
 | `LOWER(text)` | in small letters | |
 | `LTRIM(text)` | without blanks in front | `LTRIM(STR(5))` is "5" |
 | `MAX(a, b)`, `MIN(a, b)` | the bigger, the smaller; dates too | `MAX(3, 7)` is 7 |

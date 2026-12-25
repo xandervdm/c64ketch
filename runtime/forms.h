@@ -12,6 +12,7 @@ byte g_name[MAX_GETS], g_row[MAX_GETS], g_col[MAX_GETS], g_type[MAX_GETS], g_len
 word g_valid[MAX_GETS];                 // offset of the VALID expression, or 0
 byte get_depth;                         // the number of calls while the LOCALs of the GETs are there
 byte get_n;
+byte get_now;                           // the GET whose RANGE and VALID are being calculated
 byte p_row[MAX_PROMPTS], p_col[MAX_PROMPTS], p_len[MAX_PROMPTS];
 char p_first[MAX_PROMPTS];
 byte prompts;
@@ -175,7 +176,7 @@ static void add_get(byte s, word valid, byte how) {
         g_pic[i] = ptop;
     }
     g_name[i] = s;
-    g_cell[i] = how & 2 ? local(s) : 0;
+    g_cell[i] = how & 2 ? local(s) : how & 8 ? v0[--sp] : 0;
     g_base[i] = fbase;
     push_get(i);
     if (stopped) return;
@@ -409,6 +410,7 @@ static void read_gets() {
         if (g_valid[i]) {
             byte own = fbase;
             fbase = g_base[i];
+            get_now = i;
             vm_call_at(g_valid[i]);
             fbase = own;
             if (stopped) break;

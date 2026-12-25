@@ -19,14 +19,14 @@ tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
 WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC;
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
-11. printing. Next: arrays (DECLARE), small macros (&name for a field or variable), SET RELATION, multiply and divide in assembler as a trial. Memory is short: see below.
+11. printing; 12. arrays. Next: small macros (&name for a field or variable), SET RELATION, multiply and divide in assembler as a trial. Memory is short: see below.
 
 ## Memory
 
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
-    $0880-$936F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $9370-$A01F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
-    $A020-$BAFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$953F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $9540-$A1EF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
+    $A1F0-$BAFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $BB00-$C1FF  cells, bind[]   $C200-$C32F  state of the selected table (dbf_state)   $C330-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
     $FF40-$FFDF  the line that is being printed   $FFE0  name of the printer file
@@ -62,6 +62,9 @@ costs no work. In lib/dbf: `dbf_scode` opens tables (KETCH.OPEN), `dbf_wcode` ma
 The font, line table and names come behind the p-code in the file and are moved at the start; `font_there` stays set, because at a
 second RUN texts have been written over it. Only the section `bss` is cleared at the start: `cells` and `low` hold rubbish. (tests/c64 fills the memory with rubbish to find this.)
 
+ARRAYS. A cell of type A: v0 is the first element, D how many. Elements are ordinary cells behind the private ones (vtop) or before the public ones (ptop), so collect(), leave() and
+the rest need to know nothing about them. The functions for them are in KETCH.PRINT, because there is room and a list can use them while it prints.
+
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and
 `print()` are for the screen only: error() uses them, and must not lead to printing, or everything calls itself in Oscar64's eyes (that cost 900 bytes).
 A drive answers for a printer that isn't there until a character is sent; then `$90` must be cleared, or the drive seems gone too. The simulator's printer: `OUT.prn`, `-noprinter`.
@@ -93,6 +96,7 @@ A new instruction: `OPS`, `run()`, `FAST_CODE` and `docs/PCODE.md`. `tools/speed
 - LOCALs of a procedure that has ended are gone: what the runtime keeps for later (GETs, LOCATE) is dropped by
   leave(), see `get_depth` and `locate_depth`.
 - A table can only give its memory back when it has no unsaved changes: commit() before index_memory().
+- `f(sp, element())`: Oscar64 takes sp before it calls element(), which changes it. Two statements.
 - Machine code (`op_...`) changes nothing before it is sure it can finish, else `jmp op_slow`.
 
 ## Oscar64 pitfalls found here (commit 4a19987; more in c64base/CLAUDE.md)

@@ -29,6 +29,8 @@ char* a_end[MAX_AREAS];                 // and where they end (also)
 // A table that fits is there as a whole (tab.cached()). Else, or when the texts need the room later
 // (give_back()), it gets WORK_SIZE bytes for changed records and for records read ahead.
 static const word WORK_SIZE = 2048, WORK_LEAST = 1024;     // bytes for a table on the disk; the second if there is little room
+// (With short records half of that will do, if memory gets really scarce)
+static word work_least() { return tab.hdr.record_bytes < 64 ? WORK_LEAST / 2 : WORK_LEAST; }
 static const byte NEW_ROOM = 8;         // room for so many new records in a table in memory
 word text_room;                         // free for texts and loaded code at least, after a table went into memory
 
@@ -578,7 +580,9 @@ static void attach_table() {
     word room = (word)area_end - state_size - idx_size - (word)text_top;
     unsigned long all = (unsigned long)(word)(tab.record_count() + NEW_ROOM) * tab.hdr.record_bytes;
     word size = all < 512 ? 512 : (word)all;
-    if (all > WORK_LEAST && (on_disk_only || all + text_room > room)) size = room > WORK_SIZE + 4096 ? WORK_SIZE : WORK_LEAST;
+    if (on_disk_only) {
+        if (all > work_least()) size = tab_size > WORK_LEAST ? WORK_LEAST : work_least();       // (one step less each time)
+    } else if (all > WORK_LEAST && all + text_room > room) size = room > WORK_SIZE + 4096 ? WORK_SIZE : WORK_LEAST;
     if (room < size) { error(ERR_MEMORY); return; }
     tab_size = size;
     text_end = area_end - state_size - idx_size - size;
@@ -810,7 +814,7 @@ static void pack() {
 // Can this table do with less memory?
 __noinline static bool less_memory() {
     word old = tab_size;
-    if (!fields_n || old <= WORK_LEAST) return false;
+    if (!fields_n || old <= work_least()) return false;
     on_disk_only = true;
     commit();
     if (stopped || !use_part(PART_OPEN)) return false;
