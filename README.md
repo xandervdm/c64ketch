@@ -17,6 +17,7 @@ SUM balance TO total FOR country = "Canada"
 ```
 
 - **Tables** in real `.DBF` files, which Excel and LibreOffice can read, with an index to find things quickly
+- **Making tables** on the C64 itself, copying them, and adding one to another
 - **Forms** with checked input, **menus**, and **80 columns** on the screen
 - **Exact decimals**: amounts are always right to the cent
 - **Dates**, arrays, macros, up to six tables at a time, and printing to a printer or a text file
@@ -55,7 +56,7 @@ You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) c
 `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
 runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
 needs. By hand: if it uses tables, copy `build/ketchopen.prg`, `ketchindex.prg`,
-`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg` and `ketchprint.prg` to its disk too, as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
+`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too, as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
 compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
 

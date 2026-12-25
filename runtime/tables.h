@@ -30,7 +30,7 @@ char* a_end[MAX_AREAS];                 // and where they end (also)
 // (give_back()), it gets WORK_SIZE bytes for changed records and for records read ahead.
 static const word WORK_SIZE = 2048, WORK_LEAST = 1024;     // bytes for a table on the disk; the second if there is little room
 // (With short records half of that will do, if memory gets really scarce)
-static word work_least() { return tab.hdr.record_bytes < 64 ? WORK_LEAST / 2 : WORK_LEAST; }
+static word work_least() { return tab.hdr.record_bytes < 128 ? WORK_LEAST / 2 : WORK_LEAST; }
 static const byte NEW_ROOM = 8;         // room for so many new records in a table in memory
 word text_room;                         // free for texts and loaded code at least, after a table went into memory
 
@@ -553,7 +553,7 @@ static void delete_record(bool del) {
 #define INDEX_MEMORY no_index
 #include "filename.h"
 
-// Give the table its memory: for all of it, if that fits. It must have no unsaved changes
+// Give the table its memory: for all of it, if that fits (or if it hardly costs more). It must have no unsaved changes
 static void attach_table() {
     collect();
     to_bottom();
@@ -562,7 +562,7 @@ static void attach_table() {
     word size = all < 512 ? 512 : (word)all;
     if (on_disk_only) {
         if (all > work_least()) size = tab_size > WORK_LEAST ? WORK_LEAST : work_least();       // (one step less each time)
-    } else if (all > WORK_LEAST && all + text_room > room) size = room > WORK_SIZE + 3072 + text_room ? WORK_SIZE : WORK_LEAST;
+    } else if (all > WORK_LEAST && (all > room || (all > WORK_LEAST + 512 && all + text_room > room))) size = room > WORK_SIZE + 3072 + text_room ? WORK_SIZE : WORK_LEAST;
     if (room < size) { error(ERR_MEMORY); return; }
     tab_size = size;
     text_end = area_end - state_size - idx_size - size;
@@ -706,7 +706,7 @@ static byte index_on(byte s, byte how, byte x) {
 }
 
 // Write the table to a new file, which must be opened again. False: that didn't work
-static bool write_new(bool pack) {
+static bool write_new(byte pack) {
     if (idx_open) { index.release(); if (!index.paged()) scratch(idx_name); }
     if (tab.rewrite(pack) == Dbf::ERR_REOPEN) return true;
     disk_error();
@@ -782,10 +782,13 @@ static void grow_index() {
 }
 
 // PACK: a new file without the deleted records. All numbers change, so the index is made again
-static void pack() {
+// how: 1 PACK; 2 ZAP: without any record; 0 APPEND FROM has written the new file already
+static void pack(byte how) {
     if (!need_table()) return;
-    commit();
-    if (stopped || !use_part(PART_INDEX) || !write_new(true)) return;
+    if (how) {
+        commit();
+        if (stopped || !use_part(PART_INDEX) || !write_new(how)) return;
+    }
     reopen();
     if (stopped) return;
     if (idx_open && index_room(PART_INDEX) && index_memory()) build_index(index.field());

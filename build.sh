@@ -18,7 +18,7 @@ mkdir -p build
 python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
-PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg"
+PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
 for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done

@@ -1,24 +1,25 @@
 * Look at any table, and change it. This program doesn't know the names of the fields: FCOUNT(), FIELD() and macros (&f)
 * find out.
-LOCAL file := SPACE(12), key, rec
+LOCAL names[40], n, choice := 1, file, key, rec
+n = ADIR("*.DBF", names)
+IF n = 0
+   ? "There is no table on this disk."
+   QUIT
+ENDIF
+n = MIN(n, LEN(names))
+ASORT(names, 1, n)
 DO WHILE .T.
    CLEAR
    @ 0, 0 TO 2, 79
    @ 1, 3 SAY "LOOK AT A TABLE"
-   @ 5, 4 SAY "Which table (empty: stop)?" GET file PICTURE "@!"
-   READ
-   IF EMPTY(file) .OR. LASTKEY() = 27
+   file = Choose(names, n, @choice)
+   IF EMPTY(file)
       EXIT
    ENDIF
-   IF .NOT. FILE(TRIM(file) + ".dbf")
-      @ 7, 4 SAY "It is not on this disk. "
-      WAIT "Press a key"
-      LOOP
-   ENDIF
-   USE (TRIM(file))
+   USE (file)
    DO WHILE .T.
       DO ShowRec
-      @ 23, 2 SAY "Next  Previous  Change  Delete or recall  Go to  Leave"
+      @ 23, 4 SAY "Next  Previous  Change  Delete or recall  Go to  Leave"
       key = UPPER(CHR(INKEY(0)))
       DO CASE
       CASE key = "N"
@@ -39,7 +40,7 @@ DO WHILE .T.
       CASE key = "G"
          rec = RECNO()
          @ 23, 0 CLEAR
-         @ 23, 2 SAY "Record number:" GET rec PICTURE "99999" RANGE 1, LASTREC()
+         @ 23, 4 SAY "Record number:" GET rec PICTURE "99999" RANGE 1, LASTREC()
          READ
          GO rec
       CASE key = "L" .OR. LASTKEY() = 27
@@ -51,24 +52,67 @@ ENDDO
 CLEAR
 RETURN
 
-* The first 20 fields, each on its own line
+* Which table? With up to 16 of them, choose with the cursor keys and RETURN; else type a name. Empty: none
+FUNCTION Choose(names, n, choice)
+LOCAL file := SPACE(16), i
+IF n <= 16
+   @ 4, 4 SAY "Which table? Cursor keys and RETURN; RUN/STOP to leave"
+   FOR i = 1 TO n
+      @ 5 + i, 6 PROMPT " " + PadTo(names[i], 17)
+   NEXT
+   MENU TO choice
+   RETURN IIF(choice = 0, "", names[MAX(choice, 1)])
+ENDIF
+FOR i = 1 TO n
+   @ 8 + INT((i - 1) / 4), 4 + (i - 1) % 4 * 18 SAY names[i]
+NEXT
+DO WHILE .T.
+   @ 4, 4 SAY "Which table (empty: leave)?" GET file PICTURE "@!"
+   READ
+   IF EMPTY(file) .OR. LASTKEY() = 27
+      RETURN ""
+   ENDIF
+   IF .NOT. "." $ file                  && ORDERS is as good as ORDERS.DBF
+      file = PadTo(TRIM(file) + ".DBF", 16)
+   ENDIF
+   IF ASCAN(names, TRIM(file), 1, n) > 0
+      RETURN TRIM(file)
+   ENDIF
+   @ 6, 4 SAY "It is not on this disk."
+ENDDO
+RETURN ""
+
+FUNCTION PadTo(text, width)
+RETURN LEFT(text + SPACE(width), width)
+
+* The first 18 fields, each on its own line
 PROCEDURE ShowRec
 LOCAL i, f
-@ 2, 0 CLEAR
-@ 1, 40 SAY "record " + LTRIM(STR(RECNO())) + " of " + LTRIM(STR(LASTREC())) + IIF(DELETED(), "  DELETED", SPACE(9))
-FOR i = 1 TO MIN(FCOUNT(), 20)
+@ 1, 40 SAY "record " + LTRIM(STR(RECNO())) + " of " + LTRIM(STR(LASTREC())) + IIF(DELETED(), "  DELETED", SPACE(12))
+@ 3, 0 CLEAR
+FOR i = 1 TO MIN(FCOUNT(), 18)
    f = FIELD(i)
-   @ i + 1, 2 SAY f
-   @ i + 1, 14 SAY &f
+   @ i + 3, 4 SAY f
+   DO CASE
+   CASE TYPE(f) = "N"
+      @ i + 3, 18 SAY LTRIM(STR(&f))
+   CASE TYPE(f) = "L"
+      @ i + 3, 18 SAY IIF(&f, "Yes", "No")
+   OTHERWISE
+      @ i + 3, 18 SAY &f
+   ENDCASE
 NEXT
 RETURN
 
 PROCEDURE ChangeRec
 LOCAL i, f
-FOR i = 1 TO MIN(FCOUNT(), 20)
+@ 3, 18 CLEAR TO 22, 79
+FOR i = 1 TO MIN(FCOUNT(), 18)
    f = FIELD(i)
-   @ i + 1, 13 SAY "" GET &f
+   @ i + 3, 18 GET &f
 NEXT
+@ 23, 0 CLEAR
+@ 23, 4 SAY "RETURN: next field.  SHIFT + RETURN: ready.  RUN/STOP: stop"
 READ
 COMMIT
 RETURN

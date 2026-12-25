@@ -8,10 +8,10 @@ The same for the code at $D000 (ketchram): only what switches the I/O chips off 
 that needs them or the KERNAL."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'report', 'print_part', 'function', 'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
-LOADERS = {'report', 'print_part', 'to_printer', 'put_out', 'out_text', 'show', 'keep_record', 'go_record', 'go_place', 'select_area', 'all_areas', 'make_room', 'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
+ALLOWED = {'report', 'files', 'print_part', 'function', 'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
+LOADERS = {'report', 'files', 'print_part', 'to_printer', 'put_out', 'out_text', 'show', 'keep_record', 'go_record', 'go_place', 'select_area', 'all_areas', 'make_room', 'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
-RAM = {'add_sub', 'date_sum', 'days_between', 'small_function', 'run', 'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
+RAM = {'add_sub', 'Dbf::Table::convert', 'date_sum', 'days_between', 'small_function', 'run', 'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
 RAM_USES = {'size_of', 'start_of', 'get', 'load32', 'set', '__mul32', '__divmod32', '__divmod', '__mul16', 'Dbf::put2', 'cell_lives', 'text_of', 'loaded_at', 'set_address', 'memmove', 'memcpy', '__mul16', '__mul16by8', 'Dbf::Table::buffer_moved', 'Dbf::Index::storage_moved'}
 src = open(os.path.join(ROOT, 'runtime/ketch.cpp')).read()
 start, end = (int(re.search(r'#define SLOT_%s\s+(0x\w+)' % x, src)[1], 16) for x in ('START', 'END'))
@@ -23,6 +23,15 @@ for l in lines:
         name = m[1].split('@')[0]
     elif m and start <= int(m[3], 16) < end:
         home.setdefault(name, set()).add(m[2])
+starts = set()                  # where the functions of each part begin
+for l in lines:
+    m = re.match(r'(\S+): ; ', l)
+    if m:
+        name = m[1]
+    m = re.match(r'(\w+):([0-9a-f]{4}) : ', l)
+    if m and name:
+        starts.add((m[1], int(m[2], 16)))
+        name = ''
 bad, name, n = 0, '', 0
 for l in lines:
     m = re.match(r'(\S+): ; ', l)
@@ -50,6 +59,10 @@ for l in lines:
     if inside(at) and inside(to) and l.split(':')[0] not in home.get(what.split('@')[0], ()):
         bad += 1
         print('%s calls %s of another part' % (name, what))
+    # (the listing names what is at that address in some part, so look at the address itself)
+    elif inside(at) and inside(to) and 'JSR' in l and (l.split(':')[0], to) not in starts:
+        bad += 1
+        print('%s calls $%04x (%s): nothing begins there in its own part' % (name, to, what))
     if inside(at) and not inside(to) and what.split('@')[0] in LOADERS:
         bad += 1
         print('%s, in the slot, calls %s' % (name, what))

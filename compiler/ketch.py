@@ -16,7 +16,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 10
+VERSION = 11
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbc00       # as in runtime/ketch.cpp
 LOAD_END = 0xc300       # what is loaded can go further: the variables there are only used after the start
@@ -35,7 +35,7 @@ FUNCTIONS = {
     'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
     'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
-    'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1),
+    'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1), 'ADIR': (1, 2),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -45,19 +45,22 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES').split()
 OP = {n: i for i, n in enumerate(OPS)}
+# What FILES does (runtime/files.h), and how many values it takes from the stack
+FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
+         'FILE_COPY': (6, 2), 'COPY_BEGIN': (8, 3), 'COPY_RECORD': (9, 1), 'COPY_END': (10, 1), 'APPEND_BEGIN': (11, 1), 'APPEND_RECORD': (12, 1), 'APPEND_END': (13, 0)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
-LATER = set('''BEGIN CALL CANCEL COPY CREATE
-DIR DISPLAY ERASE EXTERNAL FIND INPUT JOIN LABEL LIST 
-RELEASE RENAME REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
-UNLOCK UPDATE ZAP'''.split())
+LATER = set('''BEGIN CALL CANCEL
+DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
+RELEASE REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
+UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -1405,9 +1408,208 @@ class Compiler:
         self.emit('SKIP')
 
     def do_append(self):
+        if self.words('FROM'):
+            return self.append_from()
         if not self.words('BLANK'):
-            raise Error('only APPEND BLANK works so far')
+            raise Error('APPEND BLANK or APPEND FROM expected')
         self.emit('APPEND')
+
+    # ---- Files: KETCH.FILES ----
+
+    def file_op(self, what):
+        self.emit('FILES', FILES[what][1], FILES[what][0])
+
+    def do_create(self):
+        """CREATE TABLE name (field type(length, decimals), ...); CREATE name FROM table; CREATE name: an empty one for that"""
+        self.uses += 1
+        fields = []
+        if self.word('TABLE') and self.peek(1)[0] != 'end' and self.peek(1) != ('op', '.') and not self.word('FROM', 1):
+            self.i += 1
+            name = self.i
+            self.file('(')
+            self.expect('(')
+            while True:
+                fields.append(self.new_field([f[0] for f in fields]))
+                if not self.is_op(','):
+                    break
+                self.i += 1
+            self.expect(')')
+        else:
+            at = name = self.i
+            keep = len(self.code)
+            self.file('FROM')
+            if self.words('FROM'):
+                del self.code[keep:]
+                behind = self.i
+                self.file()
+                self.emit('USE')
+                end = self.i
+                self.i = at
+                self.file('FROM')
+                self.i = end
+                self.file_op('NEW_FROM')
+                self.i = at                             # and open it
+                self.file('FROM')
+                self.i = end
+                return self.emit('USE')
+            fields = [('FIELD_NAME', 'C', 10, 0), ('FIELD_TYPE', 'C', 1, 0), ('FIELD_LEN', 'N', 3, 0), ('FIELD_DEC', 'N', 3, 0)]
+        if len(fields) > 32:
+            raise Error('more than 32 fields')
+        if sum(f[2] for f in fields) > 511:
+            raise Error('a record can have 512 characters at most')
+        for part in fields[:16], fields[16:]:           # (a text has room for 18)
+            data = b''.join(f[0].encode() + b'\0' + f[1].encode() + bytes(f[2:]) for f in part)
+            self.emit('TEXT', len(data), *data)
+        self.file_op('NEW_FIELDS')
+        end, self.i = self.i, name                      # and open it
+        self.file('(', 'FROM')
+        self.i = end
+        self.emit('USE')
+
+    def new_field(self, there):
+        name, kind = self.take_name(), self.take_name()
+        if len(name) > 10 or not name[0].isalpha():
+            raise Error('not a name for a field: ' + name)
+        if name in there:
+            raise Error('two fields with the name ' + name)
+        size = []
+        if self.is_op('(') or self.peek()[0] == 'num':
+            bracket = self.is_op('(')
+            self.i += bracket
+            while self.peek()[0] == 'num' and self.peek()[1].isdigit():
+                size.append(int(self.take()[1]))
+                if bracket and self.is_op(','):
+                    self.i += 1
+            if bracket:
+                self.expect(')')
+        if kind in ('D', 'L') and not size:
+            return name, kind, 8 if kind == 'D' else 1, 0
+        if kind == 'C' and len(size) == 1 and 1 <= size[0] <= 254:
+            return name, kind, size[0], 0
+        if kind == 'N' and len(size) in (1, 2) and 1 <= size[0] <= 10 and (len(size) == 1 or not size[1] or size[1] + 2 <= size[0]):
+            return name, kind, size[0], size[1] if len(size) > 1 else 0
+        raise Error('field %s: C(1 to 254), N(1 to 10, decimals), D or L expected' % name)
+
+    def again(self, body):
+        """Do body() for the records of the scope, twice: before, they are counted. The number is in hidden(1) then"""
+        back = any(w in self.scope for w in ('NEXT', 'REST', 'WHILE')) and 'ALL' not in self.scope
+        if back:
+            self.emit('FUNC', FUNCTION_NO['RECNO'], 0)
+            self.store(self.hidden(2))
+        self.emit('INT', 0)
+        self.store(self.hidden(1))
+        self.records(lambda: self.add(self.hidden(1), 1), True)
+        self.emit('COMMIT')
+        yield
+        if back:
+            self.load(self.hidden(2))
+            self.emit('GO')
+        self.records(body, True)
+        yield
+
+    def do_copy(self):
+        if self.words('FILE'):
+            self.file('TO')
+            if not self.words('TO'):
+                raise Error('TO expected')
+            self.file()
+            return self.file_op('FILE_COPY')
+        what = ''
+        if self.words('STRUCTURE'):
+            what = 'NEW_LIST' if self.words('EXTENDED') else 'NEW_SAME'
+        if not self.words('TO'):
+            raise Error('TO expected')
+        ends = ('FIELDS', 'STRUCTURE', 'SDF', 'DELIMITED', 'FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD')
+        name = self.i
+        keep = len(self.code)
+        self.file(*ends)
+        if not what and self.words('STRUCTURE'):
+            what = 'NEW_LIST' if self.words('EXTENDED') else 'NEW_SAME'
+        if what:
+            self.emit('COMMIT')
+            return self.file_op(what)
+        if self.word('SDF') or self.word('DELIMITED'):
+            raise Error('COPY TO makes a table only: SDF and DELIMITED are not there yet')
+        del self.code[keep:]
+        fields = []
+        if self.words('FIELDS'):
+            while True:
+                fields.append(self.name_no(self.take_name()))
+                if not self.is_op(','):
+                    break
+                self.i += 1
+        self.find_scope()
+        if not self.at_scope():
+            self.end_of_line()
+
+        def again(what):                                # the name of the file once more
+            self.i = name
+            self.file(*ends)
+            if what == 'COPY_BEGIN':
+                self.load(self.hidden(1))
+                self.emit('TEXT', len(fields), *fields)
+            self.file_op(what)
+
+        def one():
+            self.emit('TEXT', len(fields), *fields)
+            self.file_op('COPY_RECORD')
+        steps = self.again(one)
+        next(steps)
+        again('COPY_BEGIN')
+        next(steps)
+        again('COPY_END')
+        self.i = len(self.toks)
+
+    def append_from(self):
+        """The records of the other table are written behind those of this one, in a new file"""
+        self.uses += 1
+        self.emit('FUNC', FUNCTION_NO['SELECT'], 0)
+        self.store(self.hidden(3))
+        self.emit('INT', 0)
+        self.emit('SELECT')
+        self.file('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD', 'SDF', 'DELIMITED')
+        if self.word('SDF') or self.word('DELIMITED'):
+            raise Error('APPEND FROM reads a table only: SDF and DELIMITED are not there yet')
+        self.emit('USE')
+        self.emit('FUNC', FUNCTION_NO['SELECT'], 0)
+        self.store(self.hidden(4))
+        self.find_scope()
+        if not self.at_scope():
+            self.end_of_line()
+
+        def one():
+            self.load(self.hidden(3))
+            self.file_op('APPEND_RECORD')
+
+        def select(n):
+            self.load(self.hidden(n))
+            self.emit('SELECT')
+        steps = self.again(one)
+        next(steps)
+        select(3)
+        self.load(self.hidden(1))
+        self.file_op('APPEND_BEGIN')
+        select(4)
+        next(steps)
+        self.emit('CLOSE')
+        select(3)
+        self.file_op('APPEND_END')
+        self.emit('PACK', 0)                            # (open the new file)
+        self.i = len(self.toks)
+
+    def do_erase(self):
+        self.file()
+        self.file_op('FILE_ERASE')
+
+    def do_rename(self):
+        self.file('TO')
+        if not self.words('TO'):
+            raise Error('TO expected')
+        self.file()
+        self.file_op('FILE_RENAME')
+
+    def do_zap(self):
+        self.emit('PACK', 2)
 
     # Commands for many records. They become a loop in p-code, as if it stood in the source:
     #   GO TOP / DO WHILE .NOT. EOF() [.AND. while] / IF for / ... / ENDIF / SKIP / ENDDO
@@ -1619,7 +1821,7 @@ class Compiler:
         self.i = len(self.toks)
 
     def do_pack(self):
-        self.emit('PACK')
+        self.emit('PACK', 1)
 
     def do_replace(self):
         self.find_scope()
@@ -1673,6 +1875,9 @@ class Compiler:
             self.end_of_line()
 
     def do_delete(self, op='DELETE'):
+        if op == 'DELETE' and self.word('FILE') and self.peek(1)[0] != 'end':
+            self.i += 1
+            return self.do_erase()
         self.find_scope()
         if not self.at_scope():
             self.end_of_line()
@@ -1697,7 +1902,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'LOCATE': 3}.get(op, 0)
             if op == 'GET' and code[i + 4] & 16:
                 size += 1
             if op in ('TEXT', 'PARAMS'):
@@ -1854,7 +2059,7 @@ def main():
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
             on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
-            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge', 'print')]
+            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy')]
             on += [(os.path.basename(f), f) for f in files[1:]]
             image = os.path.join(build, name + '.d64')
             data = disk.image([(n, open(f, 'rb').read()) for n, f in on])

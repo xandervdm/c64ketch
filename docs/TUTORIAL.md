@@ -97,6 +97,8 @@ Ketch has a small tool on the PC that makes a table. (C64 BASE can make one on t
 python3 tools/makedbf.py shop/stock.dbf "code C 6, name C 24, stock N 5, minimum N 5, price N 8 2, ordered D" samples/tutorial/stock.csv
 ```
 
+A program on the C64 can make a table too, with `CREATE TABLE`: see `MANUAL.md`, chapter 7. Here we use the PC, because it can fill the table at once.
+
 Without the last name you get an empty table. `python3 tools/makedbf.py shop/stock.dbf` shows what is in it.
 
 **Now the first program that uses it.** Make `shop/stock.prg`:

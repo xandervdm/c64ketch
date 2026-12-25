@@ -140,6 +140,10 @@
 #pragma section(dbf_mdata, 0)
 #pragma section(dbf_wcode, 0)
 #pragma section(dbf_wdata, 0)
+#pragma section(dbf_ccode, 0)        // (Ketch) making tables
+#pragma section(dbf_cdata, 0)
+#pragma section(dbf_acode, 0)        // (Ketch) copying and appending records
+#pragma section(dbf_adata, 0)
 #pragma section(dbf_pcode, 0)
 // (Ketch) parse_date(), in the RAM under the I/O chips: it is called with the chips and the ROMs switched off
 #pragma section(dbf_rcode, 0)
@@ -359,7 +363,7 @@ public:
     // On success the table is re-opened (record numbers may change after a pack).
     // (Ketch: in two parts, and only on the same drive. ERR_REWRITE: use rewrite(). That gives ERR_REOPEN if all went well)
     static Error save();
-    static Error rewrite(bool pack);
+    static Error rewrite(byte pack);         // 1: without the deleted records, 2: without any
     // After a successful save(): true if the file was updated in place.
     static bool  saved_in_place();
 
@@ -369,6 +373,14 @@ public:
     // table first; open() the new file afterwards.
     static Error create(const char* filename, byte device, const FieldDesc* fields, byte n,
                  const byte* date);
+    // (Ketch) The same in steps, while another table is open; see dbf.cpp
+    static Error start_file(const char* filename, byte device, const FieldDesc* fields, byte n, word count);
+    static Error end_file();
+    static Error start_file2(const char* filename, byte device, const FieldDesc* fields, byte n, word count);   // (in the other part)
+    static Error end_file2();
+    static void  command_channel(byte device);
+    static bool  take_temp();
+    static void  convert(char* dst, const FieldDesc& nf, const char* src, const FieldDesc& of);
     // Rewrite the open table with new fields. from[i] is the number of the
     // current field whose values new field i takes (converted to its type and
     // size), or 0xFF for a new, empty field. *lost counts values that didn't
@@ -472,7 +484,7 @@ private:
     static bool  fetch(word first, word cnt, char* to);
     static byte  read_status_on(byte lfn);
     static byte  command_on(byte lfn, const char* cmd);
-    static Error write_file(byte lfn, bool pack);
+    static Error write_file(byte lfn, byte pack);
     static byte  scratch_on(byte lfn, const char* file);
     static void  clear_changes();
     static bool  write_header(const FieldDesc* fields, byte n, unsigned long count, const byte* date);

@@ -128,6 +128,25 @@ REPLACE lastname WITH "Zeilstra", city WITH "Sneek"
         41 Zeilstra         Sneek
 ```
 
+### APPEND FROM
+
+    APPEND FROM table [scope]
+
+Adds the records of another table, which must not be open. Fields with the same name are copied; a text that is too long is cut, and a number that doesn't fit becomes empty.
+A condition behind `FOR` is about the fields of the other table. The whole table is written again, so there must be room for a second copy on the disk. Afterwards the first
+record is the current one.
+
+```ketch
+USE customer
+COPY STRUCTURE TO lyon
+USE lyon
+APPEND FROM customer FOR city = "Lyon"
+? LASTREC(), lastname
+```
+```output
+         1 Dubois
+```
+
 ### AVERAGE
 
     AVERAGE value [, value ...] TO name [, name ...] [scope]
@@ -159,6 +178,54 @@ waiting. Until then a power cut loses them: use it after each complete record.
 
 Goes on with the search of the last [LOCATE](#locate).
 
+### COPY FILE
+
+    COPY FILE file TO file
+
+Copies a file on the same disk. Both names must be complete: `COPY FILE customer.dbf TO backup.dbf`. The new one must not be there yet.
+
+### COPY STRUCTURE
+
+    COPY STRUCTURE TO table
+    COPY STRUCTURE EXTENDED TO table
+
+Makes an empty table with the fields of this one. With `EXTENDED`: a table with a record for each field, with the fields FIELD_NAME, FIELD_TYPE, FIELD_LEN and FIELD_DEC.
+Such a table can be changed, and `CREATE ... FROM` makes a real one of it: that is how a program can make tables whose fields the user chooses.
+
+```ketch
+USE orders
+COPY STRUCTURE EXTENDED TO fields
+USE fields
+DO WHILE .NOT. EOF()
+   ? field_name, field_type, field_len, field_dec
+   SKIP
+ENDDO
+```
+```output
+NUMBER     N          6          0
+NAME       C         16          0
+DAY        D          8          0
+AMOUNT     N          9          2
+PAID       L          1          0
+```
+
+### COPY TO
+
+    COPY TO table [FIELDS name, name ...] [scope]
+
+Copies the records to a new table, in the order of the index if there is one, with all fields or only some. Records marked as deleted keep their mark; with `SET DELETED ON`
+they are left out. The records are read twice, once to count them.
+
+```ketch
+USE customer
+COPY TO big FIELDS lastname, balance FOR balance > 9900
+USE big
+? LASTREC(), lastname, balance
+```
+```output
+         1 Young                 12000.00
+```
+
 ### COUNT
 
     COUNT TO name [scope]
@@ -172,6 +239,34 @@ COUNT TO n FOR country = "Canada"
 ```
 ```output
          2
+```
+
+### CREATE
+
+    CREATE TABLE table (field type(length [, decimals]), ...)
+    CREATE table FROM structure
+    CREATE table
+
+Makes a new table and opens it, in place of the one that was open. If there is a file with that name already, the program stops: test with `FILE()`.
+
+| Type | |
+|---|---|
+| `C(length)` | a text of 1 to 254 characters |
+| `N(length, decimals)` | a number, at most 10 places, the point and the minus sign included |
+| `D` | a date |
+| `L` | yes or no |
+
+At most 32 fields, and 512 characters a record.
+
+`FROM` reads the fields from a table that `COPY STRUCTURE EXTENDED` made, or that your program filled in; `CREATE table` alone makes an empty table for that. (`CREATE TABLE` with a
+list isn't in Clipper.)
+
+```ketch
+CREATE TABLE tools (code C(6), price N(8, 2), since D, active L)
+? FCOUNT(), LASTREC()
+```
+```output
+         4          0
 ```
 
 ### DECLARE
@@ -251,6 +346,13 @@ Repeats as long as the condition is true. It is looked at before each round. `LO
 ### EJECT
 
 Goes to the next page on the printer, and to line 0. On a printer that is done with empty lines (a page has 66), in a file with a form feed.
+
+### ERASE
+
+    ERASE file
+    DELETE FILE file
+
+Deletes a file. The name must be complete: `ERASE old.dbf`. Nothing happens if there is no such file. It can't be a table or an index that is open.
 
 ### EXIT
 
@@ -419,6 +521,12 @@ Takes the mark of `DELETE` off.
 ### REINDEX
 
 Makes the open index again. Needed when the table was changed without its index.
+
+### RENAME
+
+    RENAME file TO file
+
+Gives a file another name. Both must be complete: `RENAME old.dbf TO new.dbf`. The file must not be open.
 
 ### REPLACE
 
@@ -642,6 +750,10 @@ Shows a text and waits for a key; without a text "Press any key to continue...".
 
 ---
 
+### ZAP
+
+Takes all records out of the table, for good. It doesn't ask. Much faster than `DELETE ALL` and `PACK`.
+
 # Scope
 
 Many statements work on more than one record. Which ones?
@@ -682,6 +794,21 @@ Copies elements of one array to another: n of them, beginning with `first`, to `
 ### ADEL(array, n)
 
 Takes element n out. The ones behind it move up; the last one has no value any more.
+
+### ADIR(pattern [, array])
+
+How many files on the disk have such a name. There can be one `*` in it: `*.DBF`, `CUST*`. With an array, the names go into it, as far as there is room; use `ASORT()` to
+put them in order.
+
+```ketch
+DECLARE names[10]
+n = ADIR("*.DBF", names)
+ASORT(names, 1, n)
+? n, names[1], names[2]
+```
+```output
+         3 CUSTOMER.DBF ORDERS.DBF
+```
 
 ### AFILL(array, value [, first [, n]])
 

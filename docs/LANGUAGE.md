@@ -23,6 +23,9 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 `SUM values [scope] TO names`, `AVERAGE values [scope] TO names`, `LOCATE [scope] FOR condition`, `CONTINUE`.
 The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`, `WHILE condition`.
 
+**Files:** `CREATE TABLE name (field type(length, decimals), ...)` (not in Clipper), `CREATE name [FROM structure]`, `COPY STRUCTURE [EXTENDED] TO name`,
+`COPY TO name [FIELDS names] [scope]`, `APPEND FROM name [scope]`, `ERASE file` or `DELETE FILE file`, `RENAME file TO file`, `COPY FILE file TO file`, `ZAP`.
+
 **Printing:** `SET PRINT ON/OFF`, `SET CONSOLE ON/OFF`, `SET DEVICE TO PRINT/SCREEN`, `SET PRINTER TO [name]` (`.PRN`), `SET PRINTER TO LPT1/LPT2` (devices 4 and 5),
 `EJECT`.
 
@@ -37,7 +40,7 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ACOPY ADEL AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDNAME FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
+**Functions:** `ABS ACOPY ADEL ADIR AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDNAME FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
 LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
 UPDATED UPPER VAL YEAR`.
 
@@ -161,7 +164,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
-- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE and KETCH.PRINT** must be on the disk the program came from. Parts of the runtime are
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX` and `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes. The border is light blue meanwhile.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
@@ -180,11 +183,16 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   The procedure must not have a `READ` or a menu of its own when it is called from one: that ends the first.
 - **`KEYBOARD`** keeps at most 80 keys.
 - **`RANDOM(n)`** isn't in Clipper: a whole number from 1 to n.
+- **A new file never replaces an old one.** `CREATE`, `COPY` and `RENAME` stop with "FILE EXISTS" (Clipper overwrites without asking). Use `ERASE` first.
+- `COPY TO` and `APPEND FROM` work with tables only, not with `SDF` or `DELIMITED`. They read the records twice: once to count them. `APPEND FROM` writes the whole
+  table to a new file, so the disk needs room for that, and goes to the first record. Fields with the same name are copied, and changed to the other kind if needed.
+- An open file can't be erased or renamed. `ERASE` and `RENAME` need the whole name: `ERASE old.dbf`.
+- `ADIR(pattern, array)` knows one `*`, and only gives the names.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
   variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
-  a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`. `ADIR`, `AFIELDS` and `ACHOICE` aren't there yet.
+  a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`. `AFIELDS` and `ACHOICE` aren't there yet.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
 - `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it, `&f.2` and `alias->&f` don't work. `TYPE()` takes a name

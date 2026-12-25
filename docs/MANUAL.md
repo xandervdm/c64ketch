@@ -53,7 +53,7 @@ disk with everything on it, which also has the tables you name:
 With `-r` instead of `-d`, VICE is started too. Both make a **new disk** each time: what was entered on the old one is gone. Copy the table back to the PC first if you
 want to keep it: `c1541 -attach build/first.d64 -read customer.dbf customer.dbf`.
 
-A new table is made with `python3 tools/makedbf.py customer.dbf "name C 20, balance N 10 2"`.
+A new table is made with `python3 tools/makedbf.py customer.dbf "name C 20, balance N 10 2"`, or by a program on the C64: `CREATE TABLE`, chapter 7.
 
 **The rules of writing**
 
@@ -502,6 +502,46 @@ COMMIT                                  && now it is on the disk
 - `DELETE` only marks a record. `RECALL` takes the mark off, `DELETED()` tells whether it is there, and `SET DELETED ON` hides marked records.
   `PACK` takes them out for good; that writes the whole file again.
 
+**Making a table.** `CREATE TABLE` makes a new one on the disk and opens it. Put it at the start of your program, and the user only needs the program disk:
+
+```ketch
+IF .NOT. FILE("boats.dbf")
+   CREATE TABLE boats (name C(20), length N(6, 2), built D, sold L)
+ENDIF
+USE boats
+APPEND BLANK
+REPLACE name WITH "Aeolus", length WITH 9.5
+? TRIM(name), length, sold, FCOUNT()
+```
+```output
+Aeolus          9.50 .F.          4
+```
+
+`C(20)` is a text of 20 characters, `N(6, 2)` a number of 6 places with 2 decimals (the point counts too), `D` a date and `L` yes or no. A new table never replaces one
+that is there: then the program stops with "FILE EXISTS".
+
+**Copying and adding.** `COPY TO` makes a new table with all records, or some of them; `APPEND FROM` adds the records of another table. Fields with the same name go together:
+
+```ketch
+USE customer
+COPY TO irish FIELDS lastname, city FOR country = "Ireland"
+USE irish
+? LASTREC(), FCOUNT()
+APPEND FROM customer FOR city = "Lyon"
+GO BOTTOM
+? LASTREC(), lastname, city
+```
+```output
+         2          2
+         3 Dubois           Lyon
+```
+
+- A backup: `COPY FILE customer.dbf TO backup.dbf`. Is there an old one? `ERASE backup.dbf` first; that is no error if it isn't there.
+- `ZAP` empties a table. It doesn't ask!
+- **Other fields in an existing table?** Rename the old one, make the new one, and get the records back: `RENAME boats.dbf TO old.dbf`, `CREATE TABLE boats (...)`,
+  `APPEND FROM old`, `ERASE old.dbf`. Check that all is well before the last one.
+- `ADIR("*.DBF")` tells how many tables are on the disk, and `ADIR("*.DBF", names)` puts their names in an array. `samples/look.prg` uses that.
+
 ---
 
 ## 8 Finding and sorting
@@ -780,7 +820,7 @@ AMOUNT N        474.93
 PAID L .F.
 ```
 
-`samples/look.prg` does just that: it shows and changes any table, in 80 lines.
+`samples/look.prg` does just that: it shows and changes any table, in some 120 lines.
 
 - Only a **name** can be in the variable, not a calculation or a condition. (In Clipper it could be anything; that needs a compiler on the C64.)
 - A macro is slower than the name itself. In a loop over a big table, choose with `DO CASE` instead.
@@ -866,7 +906,7 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
 | Error in place 1234 | the file with the line numbers (`.KL`) isn't on the disk. `ketch.py -l` lists the places |
-| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT or a .KP file isn't on the disk, or comes from another build |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
@@ -889,6 +929,7 @@ The details are in `REFERENCE.md`.
 | `@ line, col PROMPT text` | a line of a menu |
 | `ACCEPT [text] TO name` | let the user type a line |
 | `APPEND BLANK` | add an empty record |
+| `APPEND FROM table [scope]` | add the records of another table |
 | `AVERAGE values TO names [scope]` | the average of all records |
 | `CLEAR` | make the screen empty |
 | `CLEAR TYPEAHEAD` | forget keys that were pressed already |
@@ -896,13 +937,19 @@ The details are in `REFERENCE.md`.
 | `CLOSE INDEX` | close the index of this table |
 | `COMMIT` | save all changes now |
 | `CONTINUE` | the next record for `LOCATE` |
+| `COPY FILE file TO file` | copy a file |
+| `COPY STRUCTURE [EXTENDED] TO name` | an empty table with the same fields; or a table that tells what the fields are |
+| `COPY TO name [FIELDS names] [scope]` | copy records to a new table |
 | `COUNT TO name [scope]` | count records |
+| `CREATE TABLE name (field type(length, decimals), ...)` | make a table and open it |
+| `CREATE name [FROM table]` | make a table from a list of its fields; or an empty list |
 | `DECLARE name[n], ...` | make arrays |
 | `DELETE [scope]` | mark as deleted |
 | `DO name [WITH value, value ...]` | call a procedure |
 | `DO CASE` · `CASE condition` · `OTHERWISE` · `ENDCASE` | choose one of many |
 | `DO WHILE condition` · `ENDDO` | repeat as long as it is true |
 | `EJECT` | go to the next page on the printer |
+| `ERASE file`, `DELETE FILE file` | delete a file |
 | `EXIT` | leave the loop |
 | `FOR name = first TO last [STEP n]` · `NEXT` | repeat and count |
 | `FUNCTION name[(names)]` | begin a function |
@@ -923,6 +970,7 @@ The details are in `REFERENCE.md`.
 | `READ` | let the user fill in the `GET`s |
 | `RECALL [scope]` | take the mark of `DELETE` off |
 | `REINDEX` | make the open index again |
+| `RENAME file TO file` | give a file another name |
 | `REPLACE [scope] field WITH value, ...` | change fields |
 | `RETURN [value]` | back to the caller |
 | `SEEK value` | find in the index |
@@ -947,6 +995,7 @@ The details are in `REFERENCE.md`.
 | `SUM values TO names [scope]` | add up over all records |
 | `USE name [INDEX name] [ALIAS name]` | open a table; `USE` alone closes it |
 | `WAIT [text] [TO name]` | print a text and wait for a key |
+| `ZAP` | take all records out of the table |
 
 File names stand without quotes, or as an expression between brackets: `USE (name)`.
 
@@ -960,6 +1009,7 @@ The details are in `REFERENCE.md`.
 |---|---|---|
 | `ABS(n)` | the number without its minus | `ABS(-3)` is 3 |
 | `ACOPY(from, to [, first [, n [, place]]])` | copies elements | |
+| `ADIR(pattern [, a])` | how many files there are with such a name, like `*.DBF`; the names go to the array | |
 | `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
 | `AFILL(a, value [, first [, n]])` | gives elements this value | |
 | `ALLTRIM(text)` | without blanks in front and at the end | |

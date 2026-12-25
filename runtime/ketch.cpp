@@ -26,48 +26,58 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   10
+#define VERSION   11
 #define TEXT_END  0xbc00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9240, , , {code, data})
-// THE SLOT. Six parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
+#pragma region(main, 0x0880, 0x9390, , , {code, data})
+// THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
-// them. The first is in the program file already; else use_part() loads them.
+// them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9240
-#define SLOT_END   0x9ef0
+#define SLOT_START 0x9390
+#define SLOT_END   0xa050
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9240, 0x9ef0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9390, 0xa050, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9240, 0x9ef0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9390, 0xa050, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9240, 0x9ef0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9390, 0xa050, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9240, 0x9ef0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9390, 0xa050, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9240, 0x9ef0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9390, 0xa050, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9240, 0x9ef0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9390, 0xa050, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma overlay(ketchfiles, 8)
+#pragma section(p7stamp, 0)
+#pragma section(p7code, 0)
+#pragma section(p7data, 0)
+#pragma region(part7, 0x9390, 0xa050, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma overlay(ketchcopy, 9)
+#pragma section(p8stamp, 0)
+#pragma section(p8code, 0)
+#pragma section(p8data, 0)
+#pragma region(part8, 0x9390, 0xa050, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -175,7 +185,7 @@ __noinline word size_of(byte k) { return start_of(k + 1) - start_of(k); }
 unsigned long executed;
 #endif
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT };
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT, ERR_OPEN };
 #pragma data(ram_data)
 static const char messages[] =              // in the order of ERR_...
     "\0"
@@ -203,6 +213,7 @@ static const char messages[] =              // in the order of ERR_...
     "no table with this alias is open\0"
     "no printer\0"
     "no such element\0"
+    "file is open\0"
     ;
 #pragma data(data)
 
@@ -1525,9 +1536,13 @@ __export const char stamp4[] = STAMP;
 __export const char stamp5[] = STAMP;
 #pragma data(p6stamp)
 __export const char stamp6[] = STAMP;
+#pragma data(p7stamp)
+__export const char stamp7[] = STAMP;
+#pragma data(p8stamp)
+__export const char stamp8[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT, PART_FILES, PART_COPY };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -1556,7 +1571,7 @@ __noinline bool load_part(byte p) {
     part_now = PART_NONE;
     char name[12];
     memcpy(name, "KETCH.", 6);
-    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINT" - 5 + p * 5, 5);
+    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINTFILESCOPY" - 5 + p * 5, 5);
     name[11] = 0;
     if (!read_file(name, SLOT_START, (char*)SLOT_START, SLOT_END - SLOT_START)) return false;
     for (byte i = 0; i < sizeof(stamp); i++)
@@ -1766,13 +1781,15 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
 extern byte last_key;
 extern bool get_changed;
 static void read_var(byte x);
+__noinline static void files(byte n, byte what);
+enum { FILE_ADIR = 7 };
 #pragma bss(tape)
 word random;                            // see RANDOM()
 #pragma bss(bss)
@@ -2088,6 +2105,7 @@ static void function(byte f, byte n) {
         arg_n = n;
         print_part(f, x);
         break;
+    case F_ADIR: files(n, FILE_ADIR); break;
     case F_FCOUNT: set_int(x, fields_n); break;
     case F_FIELD: {                                     // the name of field n, or an empty text
         byte i = (byte)int_of(x) - 1, n = 0;
@@ -2168,6 +2186,7 @@ char line[84];                          // what is printed or edited
 #include "pictures.h"
 #include "forms.h"
 #include "printer.h"
+#include "files.h"
 __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printing(what, x); }
 
 
@@ -2183,7 +2202,7 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[99 * 2];                  // (more than there are)
+byte FAST_OPS[100 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2886,6 +2905,7 @@ void run() {
         case 52: menu(); break;
         case 53: do inkey(true, 0); while (hot_key() && !stopped); break;      // WAIT
         case 97: keyboard(--sp); break;                 // KEYBOARD
+        case 99: files(ip[0], ip[1]); sp -= *ip; ip += 2; break;              // FILES: how many values, what (see files.h)
         case 98: set_key(--sp); ip += 2; break;         // SETKEY
         // Tables
         case 54: sp--; do_use(sp); break;
@@ -2962,7 +2982,7 @@ void run() {
             go_there();
             break;
         case 75: sp--; is_found = v0[sp] != 0; break;   // SETFOUND
-        case 76: pack(); break;
+        case 76: pack(*ip++); break;                    // PACK, ZAP, and after APPEND FROM
 #ifdef COUNT
         // LOCALs, without the fast part
         case 77: {                                      // LVAR
@@ -3097,7 +3117,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 99; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 100; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;

@@ -253,9 +253,10 @@ check('balance as it was', new == old)
 
 # ---- The sample that works with any table: macros ----
 for drive in (), ('-sd',):
-    s, f = play('look', open(os.path.join(ROOT, 'samples/look.prg')).read(), 'nothing{RET}{SNAP} ' '{CLR}customer{RET}{SNAP}' 'nn{SNAP}' 'cNew{SRET}{SNAP}' 'g40{RET}'
-                'c{DOWN}{DOWN}{DOWN}{CLR}Somewhere{RET}{RET}{RET}12.5{RET}{RET}n{SRET}d{SNAP}l' '{CLR}orders{RET}{SNAP}l' '{CLR}{RET} ', disk + [('orders.dbf', orders)], more=drive)
-    check('no such table', 'not on this disk' in s[0], s[0])
+    s, f = play('look', open(os.path.join(ROOT, 'samples/look.prg')).read(), '{SNAP}{RET}{SNAP}' 'nn{SNAP}' 'cNew{SRET}{SNAP}' 'g40{RET}'
+                'c{DOWN}{DOWN}{DOWN}{CLR}Somewhere{RET}{RET}{RET}12.5{RET}{RET}n{SRET}d{SNAP}l' '{DOWN}{RET}{SNAP}l' '{STOP} ', disk + [('orders.dbf', orders)], more=drive)
+    check('a menu of tables', 'CUSTOMER.DBF' in s[0] and 'ORDERS.DBF' in s[0], s[0])
+    check('the box is whole', all(t.split('\n')[2].startswith('\u2514') and t.split('\n')[2].endswith('\u2518') for t in s))
     check('all fields', all(n in s[1] for n in old[0] if n != 'deleted') and 'Smith & Sons' in s[1] and '1250.50' in s[1] and 'record 1 of 40' in s[1], s[1])
     check('record 3', 'record 3 of 40' in s[2] and old[2]['PHONE'].strip() in s[2], s[2])
     check('deleted', 'DELETED' in s[4] and 'Somewhere' in s[4], s[4])
@@ -265,6 +266,10 @@ for drive in (), ('-sd',):
     want[2]['LASTNAME'] = 'New' + want[2]['LASTNAME'][3:]
     want[39].update(CITY='Somewhere'.ljust(14), BALANCE='     12.50', ACTIVE='F', deleted=True)
     check('changed with macros', new == want, [(n, w) for n, w in zip(new, want) if n != w])
+
+s, f = play('lookmany', open(os.path.join(ROOT, 'samples/look.prg')).read(), 'nothing{RET}{SNAP}{CLR}orders{RET}{SNAP}l' '{CLR}orders.dbf{RET}{SNAP}l{STOP} ',
+            disk + [('orders.dbf', orders)] + [('t%02d.dbf' % i, orders) for i in range(16)])
+check('too many for a menu', 'not on this disk' in s[0] and 'T15.DBF' in s[0] and all('474.93' in t for t in s[1:]), s)
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i
@@ -426,7 +431,7 @@ FOR i = 1 TO 200
    ? REPLICATE("x", 80)
 NEXT
 SET PRINTER TO
-''', '{SNAP} ', [('fill', bytes(254 * 585))])
+''', '{SNAP} ', [('fill', bytes(254 * 561))])
 check('disk full', '72,DISK FULL' in s[0], s[0])
 
 # ---- Jumping in a table on a 1541: seconds, not minutes ----
@@ -514,6 +519,42 @@ hint = re.search(r'It is from (\d+) to (\d+)', s[0])
 check('a hint', ('50 is too' in s[0] and hint and (hint[1] == '51' or hint[2] == '49')) or 'Yes!' in s[0], s[0])
 check('range', 'Range: 1 to 100' in s[1] or 'Your guess   0' not in s[1], s[1])
 
+# ---- Making, copying and appending on two kinds of drive; an error or a full disk must not cost a record ----
+text = '''SET DELETED ON
+CREATE TABLE new (lastname C(20), balance N(9, 2), since C(10), active L)
+APPEND FROM customer FOR country = "Canada"
+APPEND BLANK
+REPLACE lastname WITH "Mine", balance WITH -1.5
+APPEND FROM customer NEXT 3
+COPY TO part FIELDS lastname, balance FOR balance > 1000
+USE part
+? "part", LASTREC()
+USE customer
+INDEX ON UPPER(lastname) TO name
+COPY TO sorted
+ERASE name.64x
+'''
+canada = [r for r in old if r['COUNTRY'].strip() == 'Canada']
+for more in ('-1541',), ('-sd',):
+    s, f = play('making', text.replace('ERASE name.64x', 'CLOSE INDEX\nERASE name.64x'), ' ', disk, more=more)
+    new = table(f['NEW.DBF'])
+    want = [r['LASTNAME'].strip() for r in canada] + ['Mine'] + [r['LASTNAME'].strip() for r in old[:3]]
+    check('appended ' + more[0], [r['LASTNAME'].strip() for r in new] == want, [r['LASTNAME'] for r in new])
+    check('values', cents(new[0], 'BALANCE') == cents(canada[0], 'BALANCE') and new[0]['SINCE'] == '%s/%s/%s' % (canada[0]['SINCE'][6:], canada[0]['SINCE'][4:6], canada[0]['SINCE'][:4])
+          and new[0]['ACTIVE'] == canada[0]['ACTIVE'] and new[len(canada)]['BALANCE'].strip() == '-1.50', new[0])
+    check('some fields', [(r['LASTNAME'], cents(r, 'BALANCE')) for r in table(f['PART.DBF'])] == [(r['LASTNAME'], cents(r, 'BALANCE')) for r in new if cents(r, 'BALANCE') > 100000])
+    names = [bytes(c - 32 if 97 <= c <= 122 else c for c in r['LASTNAME'][:10].encode('cp437')) for r in table(f['SORTED.DBF'])]
+    check('in the order of the index', len(names) == len(old) - 1 and names == sorted(names), names)
+    check('no rubbish left', not [n for n in f if n.endswith('.TMP') or n.endswith('.64X')], list(f))
+for last, message in (('CREATE TABLE customer (a C(1))', 'FILE EXISTS'), ('COPY TO orders', 'FILE EXISTS'), ('ERASE customer.dbf', 'file is open'),
+                      ('RENAME customer.dbf TO x.dbf', 'file is open'), ('SELECT 2\nERASE customer.dbf', 'file is open'), ('RENAME no.dbf TO x.dbf', 'NOT FOUND'),
+                      ('CREATE x FROM customer', 'wrong arguments'), ('USE\nCOPY TO x', 'no table'), ('APPEND FROM orders FOR 5', 'wrong type')):
+    s, f = play('refused', 'USE customer\n' + last, '{SNAP} ', disk + [('orders.dbf', orders)])
+    check(last, message in s[0] and table(f['CUSTOMER.DBF']) == old and f['ORDERS.DBF'] == orders, s[0])
+filler = [('fill%d' % i, bytes(40000)) for i in range(4)]
+s, f = play('full', 'USE customer\nAPPEND FROM more', '{SNAP} ', disk + [('more.dbf', sample)] + filler[:3] + [('rest', bytes(8000))])
+check('a full disk', 'DISK FULL' in s[0] and table(f['CUSTOMER.DBF']) == old and 'DBFSAVE.TMP' not in f, (s[0], {k: len(v) for k, v in f.items()}))
+
 # ---- Three tables, and a file loaded beside them: the third took the room that is needed to get at the others ----
 import shorten
 small = shorten.first(sample, 20)
@@ -523,6 +564,10 @@ part = 'PROCEDURE part\nLOCAL s\n' + ''.join('s = "text %d" + STR(%d, 5)\n' % (i
 s, f = play('three', text, '{SNAP}  ', [('t%d.dbf' % i, small) for i in (1, 2, 3)], find=lambda n: part if n == 'PART' else None)
 check('three tables and a file', 'part ok' in s[0] and ' '.join(s[0].split()).count('place 1 place 2 place 3') == 1, s[0])
 check('all three saved', all(any(r['CITY'].strip() == 'place %d' % i for r in table(f['T%d.DBF' % i])) for i in (1, 2, 3)))
+
+# ... and with 40 records each: when memory is short a table must do with a smaller buffer
+s, f = play('three40', text, '{SNAP}  ', [('t%d.dbf' % i, sample) for i in (1, 2, 3)], find=lambda n: part if n == 'PART' else None)
+check('three tables of 40 records and a file', 'part ok' in s[0], s[0])
 
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30

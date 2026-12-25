@@ -163,6 +163,29 @@ static bool extend(const string& name, const string& data) {
     return true;
 }
 
+// LOAD"$": lines as in a BASIC program
+static string directory() {
+    string r("\1\4", 2), title;
+    auto line = [&](int n, const string& t) { r += "\1\1"; r += (char)n; r += (char)(n >> 8); r += t; r += '\0'; };
+    u8* b = block(18, 0);
+    for (int i = 0; i < 16; i++) title += (char)b[0x90 + i];
+    line(0, "\x12\"" + title + "\" 01 2A");
+    int left = 0;
+    for (int t = 1; t < 36; t++) if (t != 18) left += b[t * 4];
+    for (int t = 18, s = 1; t;) {
+        b = block(t, s);
+        for (int e = 0; e < 256; e += 32) {
+            if (!(b[e + 2] & 0x80)) continue;
+            string n;
+            for (int i = 0; i < 16 && b[e + 5 + i] != 0xa0; i++) n += (char)b[e + 5 + i];
+            line(b[e + 30] | b[e + 31] << 8, "   \"" + n + "\"" + string(17 - n.size(), ' ') + ((b[e + 2] & 7) == 2 ? "PRG" : "SEQ") + "  ");
+        }
+        t = b[0]; s = b[1];
+    }
+    line(left, "BLOCKS FREE.             ");
+    return r + string(2, '\0');
+}
+
 // ---- The drive's channels ----
 struct Channel { char kind = 0; bool append = false; string data, name; size_t at = 0; u8 type = 2; };   // R W #
 static Channel ch[16];
@@ -174,6 +197,14 @@ static void do_command(string c) {
     if (c.empty() || c[0] != 'P') while (!c.empty() && c.back() == 13) c.pop_back();
     say("00, OK,00,00");
     if (c.empty()) return;
+    if (c[0] == 'C') {                              // C0:new=old
+        string rest = c.substr(c.find(':') + 1);
+        size_t q = rest.find('=');
+        u8* e = q == string::npos ? nullptr : find(rest.substr(q + 1));
+        if (!e || find(rest.substr(0, q))) { say(e ? "63,FILE EXISTS,00,00" : "62,FILE NOT FOUND,00,00"); return; }
+        if (!store(rest.substr(0, q), load(e), 2)) say("72,DISK FULL,00,00");
+        return;
+    }
     if (c[0] == 'S' || c[0] == 'R') {
         string rest = c.substr(c.find(':') + 1);
         if (c[0] == 'S') { int k = 0; while (u8* e = find(rest)) { scratch(e); k++; } char t[40]; sprintf(t, "01, FILES SCRATCHED,%02d,00", k); say(t); return; }
@@ -220,6 +251,7 @@ static void open_channel(int sa, string n) {
     say("00, OK,00,00");
     if (n == "#" && sd_drive) { say("70,NO CHANNEL,00,00"); return; }
     if (n == "#") { c.kind = '#'; c.data.assign(256, 0); return; }
+    if (n == "$") { c.kind = 'R'; c.data = directory(); return; }
     if (n.compare(0, 2, "0:") == 0) n = n.substr(2);
     char mode = sa == 1 ? 'W' : 'R';
     size_t q;

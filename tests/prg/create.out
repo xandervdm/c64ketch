@@ -1,0 +1,29 @@
+.F.          1          1          0          1
+         6          0 .T.          2
+         1          5
+         1 A1     Article 1                    10          1.25   /  /     .T. .F.
+         2 A2     Article 2                    20          2.50   /  /     .F. .F.
+         3 A3     Article 3                    30          3.75   /  /     .T. .T.
+         4 B1     A name that is too l          0          9.90   /  /     .F. .F.
+         5 B2                                   0        100.00   /  /     .F. .F.
+.T. A name that is too l
+         6
+         8
+         1          6          6 CODE
+         2          2          3 NAME
+         3          6          2 CODE
+         4          6          0 CODE
+A3     .T.
+A name that is too l B1
+A2
+CODE       C          6          0
+NAME       C         20          0
+STOCK      N          5          0
+PRICE      N          8          2
+ORDERED    D          8          0
+ACTIVE     L          1          0
+         6          0 PART PRICE
+         4          0 FIELD_NAME FIELD_DECAGAIN.DBF COPY1.DBF COPY2.DBF COPY3.DBF CUSTOMER.DBF EMPTY.DBF MORE.DBF OTHER.DBF PART.DBF STOCK.DBF
+         0 .T.
+.T.          1
+Error in line 78: file is open

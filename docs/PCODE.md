@@ -114,7 +114,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 73 | LOCATE w, b | note where the search is, and call it. It leaves .T. or .F. b = 1: it uses LOCALs, so it is gone when this procedure ends |
 | 74 | CONTINUE | call the search of the last LOCATE again |
 | 75 | SETFOUND | pop what FOUND() gives |
-| 76 | PACK | |
+| 76 | PACK b | 1 PACK, 2 ZAP, 0 open the new file that APPEND FROM made |
 | 77 | LVAR n | push LOCAL n |
 | 78 | LSTORE n | pop into LOCAL n |
 | 79 | LADDI n, b | add b to LOCAL n |
@@ -136,6 +136,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 96 | MACRO | pop a text: the name that the next instruction means, which has 255 as its s |
 | 97 | KEYBOARD | pop a text: the keys that are pressed |
 | 98 | SETKEY w | pop the number of a key: call the p-code at w (it ends with RET) when it is pressed; w = 0: no longer |
+| 99 | FILES n, b | pop n values, and do what b says to files: see FILES in ketch.py and runtime/files.h |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

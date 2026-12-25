@@ -1457,10 +1457,10 @@ Error Table::save() {
 // Write the complete table to the file opened as 'lfn': the way to save when it can't
 // be done in place. rec_buf is used to carry the data, a piece at a time.
 // ERR_FILE if the old file can't be read completely.
-Error Table::write_file(byte lfn, bool pack) {
+Error Table::write_file(byte lfn, byte pack) {
     read_failed = false;
     word rb = hdr.record_bytes;
-    word total = record_count();
+    word total = pack > 1 ? 0 : record_count();         // (Ketch) 2: without any record
 
     // count the records that will be written
     // keep: how many records the new file will have. It must be known first, because it is in the
@@ -1498,7 +1498,7 @@ Error Table::write_file(byte lfn, bool pack) {
 
     // 2. Records: the RAM copy, or the unchanged ones from the file in order. As many as
     // fit in rec_buf at a time: changing between reading and writing takes a while.
-    if (!in_cache && disk_count && seek(hdr.header_bytes) != OK) return ERR_FILE;
+    if (!in_cache && total && disk_count && seek(hdr.header_bytes) != OK) return ERR_FILE;
     // per: records that fit in rec_buf at a time; change: the next record that has a change slot
     word per = DBF_MAX_RECORD / rb;
     word change = in_cache ? 0xFFFF : next_change3(0xFFFF);
@@ -1552,7 +1552,7 @@ byte Table::scratch_on(byte lfn, const char* file) {
 
 // Write the whole table to a new file, without the deleted records if you want. That is a temporary file, which only takes
 // the place of the original when it is complete: an error or a full disk never costs the user the table.
-Error Table::rewrite(bool pack) {
+Error Table::rewrite(byte pack) {
     if (!opened) return ERR_NOT_OPEN;
     last_in_place = false;
     char cmd[40];
@@ -1594,8 +1594,9 @@ Error Table::rewrite(bool pack) {
 }
 
 
-#pragma code(dbf_scode)
-#pragma data(dbf_sdata)
+// (Ketch: a part of its own)
+#pragma code(dbf_ccode)
+#pragma data(dbf_cdata)
 // ---- Creating tables and changing their structure -------------------------------
 
 // The rules are in dbf.h.
@@ -1665,6 +1666,16 @@ static bool open_write(const char* name, byte dev) {
     return krnio_open(DBF_LFN_WRITE, dev, 4);
 }
 
+// (Ketch) create() in steps, while another table can stay open: see newfile.h
+#define NEWFILE(name) name
+#include "newfile.h"
+#undef NEWFILE
+void Table::command_channel(byte device) {
+    if (!command_open) {
+        krnio_setnam("");
+        command_open = krnio_open(DBF_LFN_CMD, device, 15);
+    }
+}
 // A table without records: header, fields, end marker.
 Error Table::create(const char* filename, byte device, const FieldDesc* f, byte n,
                     const byte* date) {
@@ -1693,6 +1704,27 @@ Error Table::create(const char* filename, byte device, const FieldDesc* f, byte 
     }
     krnio_close(DBF_LFN_CMD);
     return e;
+}
+
+// (Ketch: from here on in the part for COPY TO and APPEND FROM)
+#pragma code(dbf_acode)
+#pragma data(dbf_adata)
+#define NEWFILE(name) name##2
+#include "newfile.h"
+#undef NEWFILE
+// (Ketch) The temporary file takes the place of this table, which must be opened again
+bool Table::take_temp() {
+    char cmd[40];
+    close_on(data);
+    strcpy(cmd, "S0:");
+    strcat(cmd, fname);
+    command_on(DBF_LFN_CMD, cmd);
+    cmd[0] = 'R';
+    strcat(cmd, "=" DBF_TEMP_NAME);
+    bool good = command_on(DBF_LFN_CMD, cmd) == 0;
+    close_command();
+    opened = false;
+    return good;
 }
 
 // Nothing but blanks?
@@ -1804,6 +1836,13 @@ static bool convert_value(char* dst, const FieldDesc& nf, const char* src, const
     }
     }
     return false;                    // nothing can become a memo (one that stays is done above)
+}
+
+// (Ketch) For a program that writes records itself. src nullptr: an empty value
+void Table::convert(char* dst, const FieldDesc& nf, const char* src, const FieldDesc& of) {
+    if (src) convert_value(dst, nf, src, of);
+    else if (nf.type == 'L') *dst = '?';
+    else memset(dst, ' ', nf.length);
 }
 
 // Like a full save: all records go to a temporary file in the new layout, which then

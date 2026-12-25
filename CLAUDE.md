@@ -19,17 +19,18 @@ tables in memory; 4. PICTURE and RANGE; 5. scopes (FOR,
 WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATIC;
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
-11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM().
-The plan for V1: tables on the C64 (create, copy, erase, rename); SET RELATION and smaller indexes; ACHOICE() and DBEDIT(); one program starts another;
+11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
+APPEND FROM, ERASE, RENAME, ZAP, ADIR().
+The plan for V1: SET RELATION and smaller indexes; ACHOICE() and DBEDIT(); one program starts another;
 a DBU of our own and a trading game. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
 
     $76-$8F      zero page for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  save_name ..., FAST_OPS, line[], loaded files
-    $0880-$923F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $9240-$9EEF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE or PRINT (tools/pack.py tells what is free)
-    $9EF0-$BBFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$938F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $9390-$A04F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
+    $A050-$BBFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BC00-$C2FF  cells, bind[]   $C300-$C42F  state of the selected table (dbf_state)   $C430-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
@@ -74,6 +75,10 @@ cell_up() and cell_digits(), which work on cells. Cell 255 (SPARE) is free for a
 
 MACROS. `MACRO` looks up the name in a text (`find_name()`: first the fields, then the names of the program) and keeps its number in `macro`; the next instruction
 has 255 as its name. Fields that the program doesn't name get numbers above those of the program (use_table()).
+
+FILES (files.h, KETCH.FILES and KETCH.COPY). The compiler makes the loops, FILES does one step. A file has the number of its records in front, so they are counted
+first (`again()` in ketch.py). APPEND FROM writes DBFSAVE.TMP and renames it. What both parts need is included twice (lib/dbf/newfile.h): a function in one part
+can't be called from the other, and checkcalls.py looks for that by address now.
 
 KEYS have the numbers of Clipper everywhere in the runtime, not those of lib/soft80: `next_key()`, `wait_key()`. SET KEY notes an offset in the p-code, as VALID
 does; `hot_key()` calls it. READ first stores what was typed, because the procedure can use line[].

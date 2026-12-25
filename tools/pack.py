@@ -12,5 +12,5 @@ assert int.from_bytes(part[:2], 'little') == start
 main = main.ljust(start - at + 2, b'\0') + part[2:]
 open(os.path.join(d, name + '.prg'), 'wb').write(main.ljust(end - at + 2, b'\0'))
 free = lambda n, p: print('%-11s %5d bytes, %4d free' % (n, len(p) - 2, end - start - len(p) + 2))
-for n in 'open', 'index', 'save', 'big', 'merge', 'print':
+for n in 'open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy':
     free('KETCH.' + n.upper(), open(os.path.join(d, 'ketch%s.prg' % n), 'rb').read())
