@@ -14,7 +14,9 @@ byte get_depth;                         // the number of calls while the LOCALs 
 byte get_n;
 byte get_now;                           // the GET whose RANGE and VALID are being calculated
 byte p_row[MAX_PROMPTS], p_col[MAX_PROMPTS], p_len[MAX_PROMPTS];
+#pragma bss(hole3)
 char p_first[MAX_PROMPTS];
+#pragma bss(bss)
 byte prompts;
 byte last_key;
 

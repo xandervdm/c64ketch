@@ -6,6 +6,7 @@
         -p    write only the p-code
         -l    also list the p-code
         -d    also make a disk: python3 compiler/ketch.py my.prg -d customer.dbf ... makes build/my.d64
+        -r    make that disk, and start the program in VICE
         -w    warn when a procedure changes a variable that it has not declared
 
 HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
@@ -15,10 +16,10 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 8
-MAX_FILES = 32          # as in runtime/ketch.cpp
-TEXT_END = 0xbb00       # as in runtime/ketch.cpp
-LOAD_END = 0xc200       # what is loaded can go further: the variables there are only used after the start
+VERSION = 9
+MAX_FILES = 100         # as in runtime/ketch.cpp
+TEXT_END = 0xbc00       # as in runtime/ketch.cpp
+LOAD_END = 0xc300       # what is loaded can go further: the variables there are only used after the start
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.
@@ -33,16 +34,17 @@ FUNCTIONS = {
     'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2), 'ROUND': (2, 2),
     'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
+    'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
-SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
+SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
 
 OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO').split()
 OP = {n: i for i, n in enumerate(OPS)}
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
@@ -125,9 +127,11 @@ def read_source(text):
 
 
 class Compiler:
-    def __init__(self, text, find=lambda name: None):
-        """find(name): the text of name.prg, or None: for DO name and SET PROCEDURE TO name"""
+    def __init__(self, text, find=lambda name: None, name='PROGRAM'):
+        """find(name): the text of name.prg, or None: for DO name and SET PROCEDURE TO name.
+        name: of the program, for the file with its line numbers"""
         self.source, self.find = text, find
+        self.name = re.sub('[^A-Z0-9_-]', '', name.upper())[:12] or 'PROGRAM'
         self.code = bytearray()
         self.names = {}                 # variable -> number
         self.lines = []                 # (offset in the code, line), for this file
@@ -143,6 +147,7 @@ class Compiler:
         self.frames = {}                # number of a procedure -> (how many LOCALs, parameters)
         self.loose, self.publics = {}, set()
         self.arrays_only = False        # DECLARE
+        self.uses = 0                   # how many times USE opens a table
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.begin_proc('')
@@ -362,9 +367,21 @@ class Compiler:
                 return self.emit('FIELD', self.alias(v), self.name_no(self.take_name()))
             self.load(self.var(v))
         elif kind == 'op' and v == '&':
-            raise Error('macros (&) are not supported')
+            self.macro()
+            self.emit('VAR', 255)
         else:
             raise Error('a value is expected%s' % (', not ' + v if v else ' here'))
+
+    def macro(self):
+        """Behind &: a variable with a name in it. The instruction after this has 255 for that name"""
+        if self.is_op('('):
+            raise Error('& works with the name of a variable only')
+        self.load(self.var(self.take_name()))
+        if self.is_op('.') and self.peek(1)[0] != 'name':       # (&name. as Clipper has it)
+            self.i += 1
+        elif self.is_op('.', '->', '['):
+            raise Error('& works with a name only, not with a part of one')
+        self.emit('MACRO')
 
     def element(self, name):
         """The array and the number behind it, between [ ], on the stack"""
@@ -376,7 +393,14 @@ class Compiler:
 
     def target(self):
         """What a value is stored in: the number of a variable, or for an element where it is in the line"""
-        at, name = self.i, self.take_name()
+        at = self.i
+        if self.is_op('&'):
+            self.i += 1
+            self.take_name()
+            if self.is_op('.'):
+                self.i += 1
+            return -1 - at
+        name = self.take_name()
         if self.is_op('['):
             self.skip_brackets()
             return -1 - at
@@ -394,6 +418,12 @@ class Compiler:
         """The top of the stack goes to a target()"""
         if t >= 0:
             return self.store(t)
+        if self.toks[-1 - t] == ('op', '&'):
+            keep, self.i = self.i, -t
+            self.macro()
+            self.emit('STORE', 255)
+            self.i = keep
+            return
         self.store(self.hidden(99))
         keep, self.i = self.i, -1 - t
         self.element(self.take_name())
@@ -437,6 +467,11 @@ class Compiler:
             self.patch(out)
             self.expect(')')
             return
+        if name == 'ALLTRIM' and name not in self.own:
+            self.expr()
+            self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
+            self.emit('FUNC', FUNCTION_NO['LTRIM'], 1)
+            return self.expect(')')
         if name in ('LEFT', 'RIGHT', 'MOD') and name not in self.own:       # these are others in disguise
             self.expr()
             self.expect(',')
@@ -581,6 +616,14 @@ class Compiler:
         if (kind, v) == ('op', '@'):
             self.i += 1
             self.do_at()
+            return self.end_of_line()
+        if (kind, v) == ('op', '&'):                    # &name = value
+            t = self.target()
+            if not self.is_op('=') and not self.is_op(':='):
+                raise Error('& can only be used for a name')
+            self.i += 1
+            self.expr()
+            self.store_target(t)
             return self.end_of_line()
         if kind != 'name':
             raise Error('a statement cannot start with ' + v)
@@ -988,6 +1031,9 @@ class Compiler:
         if self.words('GET'):
             if said:
                 self.emit('SPC')
+            if self.is_op('&'):
+                self.i += 1
+                return self.get(None, self.macro)
             name = self.take_name()
             if self.is_op('['):
                 self.element(name)
@@ -998,10 +1044,15 @@ class Compiler:
         elif not said:
             raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
 
-    def get(self, name):
+    def get(self, name, macro=None):
         """What follows GET name. RANGE and VALID stand here in the p-code, but only READ calculates
         them, so there is a jump over them. The picture must be the last thing on the stack."""
-        v = 0                                           # (None: an element, whose cell is on the stack)
+        v = 0                                           # (None: an element, whose cell is on the stack; or a macro)
+        if macro:
+            macro_at = self.i
+            self.take_name()
+            if self.is_op('.'):
+                self.i += 1
         if name:
             self.assigned(name)
             v = self.var(name)
@@ -1050,8 +1101,12 @@ class Compiler:
         if picture is not None:
             self.i = picture
             self.expr()
+        if macro:
+            self.i = macro_at
+            macro()
+            v = 255
         self.i = len(self.toks)
-        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None))
+        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None and not macro))
 
     def skip_expr(self):
         """Go over an expression, to come back to it"""
@@ -1099,6 +1154,12 @@ class Compiler:
         if self.is_op('('):
             self.expr()
             return
+        if self.is_op('&'):                             # USE &file is USE (file)
+            self.i += 1
+            self.load(self.var(self.take_name()))
+            if self.is_op('.'):
+                self.i += 1
+            return
         name = ''
         while self.peek()[0] != 'end' and not (name and any(self.peek()[1] == w for w in ends)):
             name += self.take()[1]
@@ -1122,6 +1183,7 @@ class Compiler:
     def do_use(self):
         if self.peek()[0] == 'end':
             return self.emit('CLOSE')
+        self.uses += 1
         alias = self.file('INDEX', 'ALIAS', 'EXCLUSIVE')
         self.emit('USE')
         k = self.i                                      # (ALIAS can come before or behind INDEX)
@@ -1146,17 +1208,28 @@ class Compiler:
     def do_index(self):
         if not self.words('ON'):
             raise Error('ON expected')
-        how = 0
-        name = self.take_name()
+        def field():
+            if self.is_op('&'):
+                self.i += 1
+                self.macro()
+                return 255
+            return self.name_no(self.take_name())
+        how, start = 0, len(self.code)
+        name = None if self.is_op('&') else self.take_name()
         if name in ('UPPER', 'DTOS') and self.is_op('('):
             how = 1 if name == 'UPPER' else 2
             self.i += 1
-            name = self.take_name()
+            no = field()
             self.expect(')')
+        else:
+            no = self.name_no(name) if name else field()
+        macro = bytes(self.code[start:])                # (it must come behind the name of the file)
+        del self.code[start:]
         if not self.words('TO'):
             raise Error('only INDEX ON a field, UPPER(field) or DTOS(field) works so far')
         self.file()
-        self.emit('INDEX', self.name_no(name), how)
+        self.code += macro
+        self.emit('INDEX', no, how)
 
     def do_seek(self):
         self.expr()
@@ -1501,7 +1574,13 @@ class Compiler:
 
     def replace_fields(self):
         while True:
+            macro = None
+            if self.is_op('&'):
+                self.i += 1
+                macro = self.i
             name, area = self.take_name(), None
+            if macro and self.is_op('.'):
+                self.i += 1
             if self.is_op('->'):                        # alias->field: go there and back
                 self.i += 1
                 area, name = self.alias(name), self.take_name()
@@ -1512,7 +1591,13 @@ class Compiler:
             if area is not None:
                 self.emit('AREA', area)
                 self.emit('SELECT')
-            self.emit('REPLACE', self.name_no(name))
+            if macro:
+                keep, self.i = self.i, macro
+                self.macro()
+                self.emit('REPLACE', 255)
+                self.i = keep
+            else:
+                self.emit('REPLACE', self.name_no(name))
             if area is not None:
                 self.emit('SELECT')
             if not self.is_op(','):
@@ -1539,7 +1624,7 @@ class Compiler:
     def link(self):
         """Header, code and line table. Addresses were counted from the start of the code."""
         n = len(self.procs)
-        head = self.head = 10 + 4 * n + 4 + 4 * (len(self.files) + 1)
+        head = self.head = 10 + 4 * n + 6 + 4 * (len(self.files) + 1)
         code = bytearray(self.code)
         i = 0
         while i < len(code):
@@ -1564,7 +1649,11 @@ class Compiler:
         disk = [f for f in self.files if f['disk']]
         end = disk[0]['start'] if disk else len(code)
         names = bytes((len(self.names),)) + b''.join(bytes((len(x),)) + x.encode() for x in self.names)
-        tables = [bytes((len(f['name']),)) + f['name'].encode() + self.line_table(f, head) for f in self.files]
+        # With files on the disk, the line numbers are there too, in a file of their own: together they are big. The
+        # name of the main program tells that; else it is empty
+        lines_on_disk = b''.join(self.line_table(f, head) for f in self.files) if disk else b''
+        own_name = [self.name if disk else ''] + [f['name'] for f in self.files[1:]]
+        tables = [bytes((len(x),)) + x.encode() + (b'' if disk else self.line_table(f, head)) for x, f in zip(own_name, self.files)]
         self.moved = sum(map(len, tables)) + len(names)
         lines = head + end
         out = b'KP' + bytes((VERSION, n))
@@ -1573,14 +1662,14 @@ class Compiler:
         for i in range(n):
             out += (self.starts[i] + head).to_bytes(2, 'little') + bytes(self.frames[i])
         stamp = zlib.crc32(code + bytes(tables[0]) + names) & 0xffff
-        out += bytes((len(self.files), len(self.files) - len(disk))) + stamp.to_bytes(2, 'little')
+        out += bytes((len(self.files), len(self.files) - len(disk))) + stamp.to_bytes(2, 'little') + bytes((min(self.uses, 255), 0))
         at = lines
         for f, t in zip(self.files + [dict(start=len(code))], tables + [b'']):
             if f['start'] + head > 0xffff:
                 raise Error('more than 64 KB of p-code')
             out += (f['start'] + head).to_bytes(2, 'little') + at.to_bytes(2, 'little')
             at += len(t)
-        self.parts = []
+        self.parts = [(self.name + '.KL', ((stamp - 1) & 0xffff).to_bytes(2, 'little') + lines_on_disk)] if disk else []
         for k, f in enumerate(self.files):
             if f['disk']:
                 to = self.files[k + 1]['start'] if k + 1 < len(self.files) else len(code)
@@ -1652,16 +1741,27 @@ def finder(source):
     return find
 
 
+def start_vice(image, name):
+    """As build.sh does it"""
+    import glob, shutil, subprocess
+    vice = shutil.which('x64sc') or next(iter(sorted(glob.glob('/Applications/vice-*/bin/x64sc'), reverse=True)), None)
+    if not vice:
+        raise Error('VICE (x64sc) not found: start it yourself, with this disk')
+    # (-joydev2 0: else VICE can use keys such as the space bar as a joystick)
+    subprocess.Popen([vice, '+saveres', '-joydev2', '0', '-autostart', '%s:%s' % (image, name.lower())],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def main():
     args = sys.argv[1:]
     out = args.pop(args.index('-o') + 1) if '-o' in args[:-1] else None
     files = [a for a in args if not a.startswith('-')]
-    if not files or (len(files) > 1 and '-d' not in args):
+    if not files or (len(files) > 1 and '-d' not in args and '-r' not in args):
         sys.exit(__doc__)
     name = os.path.splitext(os.path.basename(files[0]))[0]
     build = os.path.join(ROOT, 'build')
     try:
-        c = Compiler(open(files[0], encoding='utf-8').read(), finder(files[0]))
+        c = Compiler(open(files[0], encoding='utf-8').read(), finder(files[0]), name)
         pcode = c.compile()
         if '-w' in args:
             for w in c.warnings():
@@ -1680,8 +1780,9 @@ def main():
         print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + (c.moved if c.moved <= room else 0))))
         for n, data in c.parts:
             open(os.path.join(folder, n.lower()), 'wb').write(data)
-            print('    %s: %d bytes, loaded when it is called' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2))
-        if '-d' in args:
+            print('    %s: %d bytes, %s' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2,
+                  'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
+        if '-d' in args or '-r' in args:
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
             on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
@@ -1691,6 +1792,8 @@ def main():
             data = disk.image([(n, open(f, 'rb').read()) for n, f in on])
             open(image, 'wb').write(data)
             print('%s: %s' % (os.path.relpath(image), ', '.join(n.lower() for n, _ in on)))
+            if '-r' in args:
+                start_vice(image, name)
     except (Error, OSError) as e:
         file = getattr(e, 'file', '')
         sys.exit('%s: %s' % (os.path.join(os.path.dirname(files[0]), file.lower() + '.prg') if file else files[0], e))

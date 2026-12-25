@@ -251,6 +251,21 @@ check('typed', line(5, 10) == 'XY-3|0391234567| 99.50| 41|This is longer than te
 check('SAY PICTURE', line(5, 11) == '$$$$99.50', s[5])
 check('balance as it was', new == old)
 
+# ---- The sample that works with any table: macros ----
+for drive in (), ('-sd',):
+    s, f = play('look', open(os.path.join(ROOT, 'samples/look.prg')).read(), 'nothing{RET}{SNAP} ' '{CLR}customer{RET}{SNAP}' 'nn{SNAP}' 'cNew{SRET}{SNAP}' 'g40{RET}'
+                'c{DOWN}{DOWN}{DOWN}{CLR}Somewhere{RET}{RET}{RET}12.5{RET}{RET}n{SRET}d{SNAP}l' '{CLR}orders{RET}{SNAP}l' '{CLR}{RET} ', disk + [('orders.dbf', orders)], more=drive)
+    check('no such table', 'not on this disk' in s[0], s[0])
+    check('all fields', all(n in s[1] for n in old[0] if n != 'deleted') and 'Smith & Sons' in s[1] and '1250.50' in s[1] and 'record 1 of 40' in s[1], s[1])
+    check('record 3', 'record 3 of 40' in s[2] and old[2]['PHONE'].strip() in s[2], s[2])
+    check('deleted', 'DELETED' in s[4] and 'Somewhere' in s[4], s[4])
+    check('another table', 'NUMBER' in s[5] and 'AMOUNT' in s[5] and '474.93' in s[5], s[5])
+    new = table(f['CUSTOMER.DBF'])
+    want = [dict(r) for r in old]
+    want[2]['LASTNAME'] = 'New' + want[2]['LASTNAME'][3:]
+    want[39].update(CITY='Somewhere'.ljust(14), BALANCE='     12.50', ACTIVE='F', deleted=True)
+    check('changed with macros', new == want, [(n, w) for n, w in zip(new, want) if n != w])
+
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i
 DECLARE t[2]
@@ -343,10 +358,14 @@ s, f = play('missing', 'USE customer\nREPLACE city WITH "Here"\n? "before"\nDO p
 check('in the file', 'in the file' in s[0], s[0])
 other = ketch.Compiler('DO piece\n? 1', one)
 other.compile()
+c = ketch.Compiler('USE customer\n? "before"\n\nDO piece', one)
+p = c.compile()
+text, how = run.run_pcode('missing', p, '-dTEXT_ONLY', disk=disk + c.parts[:1])
+check('line numbers from the disk', 'Error in line 4: A file of the program' in text, text)
 for what, more in ('not there', []), ('of another one', other.parts):
     c = ketch.Compiler('USE customer\nREPLACE city WITH "Here"\n? "before"\nDO piece', one)
     text, how = run.run_pcode('missing', c.compile(), '-dTEXT_ONLY', disk=disk + more)
-    check(what, 'Error in line 4: A file of the program' in text and how.startswith('back'), text + how)
+    check(what, 'Error in place ' in text and ': A file of the program' in text and how.startswith('back'), text + how)
     check(what + ': saved', table(files(os.path.join(run.OUT, 'missing.d64'))['CUSTOMER.DBF'])[0]['CITY'].strip() == 'Here')
 
 # ---- The sample with two tables ----

@@ -26,8 +26,8 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   8
-#define TEXT_END  0xbb00        // texts end here, the areas below begin
+#define VERSION   9
+#define TEXT_END  0xbc00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
@@ -74,9 +74,16 @@ using namespace Soft80;
 #pragma section(tape, 0, , , bss)
 #pragma region(tape, 0x0334, 0x0400, , , {tape})
 #pragma section(cells, 0, , , bss)
-#pragma region(cells, 0xbb00, 0xc200, , , {cells})
-#pragma region(state, 0xc200, 0xc330, , , {dbf_state})
-#pragma region(vars, 0xc330, 0xcc00, , , {bss, heap, stack})
+// Small holes: BASIC's input line, what the KERNAL leaves free below its vectors, and the end of the screen with the colours
+#pragma section(hole1, 0, , , bss)
+#pragma region(hole1, 0x0200, 0x0259, , , {hole1})
+#pragma section(hole2, 0, , , bss)
+#pragma region(hole2, 0x02a7, 0x0300, , , {hole2})
+#pragma section(hole3, 0, , , bss)
+#pragma region(hole3, 0xcfe8, 0xcff8, , , {hole3})
+#pragma region(cells, 0xbc00, 0xc300, , , {cells})
+#pragma region(state, 0xc300, 0xc430, , , {dbf_state})
+#pragma region(vars, 0xc430, 0xcc00, , , {bss, heap, stack})
 // $CC00 colours, $D000-$DBFF code under the I/O chips (see IN_RAM), and the line table and names if there is room;
 // $DC00 font, $E000 picture
 #pragma overlay(ketchram, 4)
@@ -92,7 +99,7 @@ extern void RamDataEnd;
 // of the same name without it to call it.
 #define IN_RAM(call) { char old = mmap_set(MMAP_RAM); call; mmap_set(old); }
 #pragma heapsize(0)
-#pragma stacksize(660)
+#pragma stacksize(628)
 
 // ---- The cells ---------------------------------------------------------------------
 #pragma bss(cells)
@@ -127,11 +134,16 @@ byte save_name[MAX_SAVES], save_cell[MAX_SAVES];
 // Calls that are still going on
 static const byte MAX_CALLS = 32;
 #pragma bss(tape)
-byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS], f_vtop[MAX_CALLS];
+byte f_lo[MAX_CALLS], f_hi[MAX_CALLS], f_saves[MAX_CALLS];
+#pragma bss(low)
+byte f_vtop[MAX_CALLS];
 #pragma bss(bss)
-byte f_args[MAX_CALLS];
-byte f_nargs[MAX_CALLS], f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
+#pragma bss(hole1)
+byte f_args[MAX_CALLS], f_nargs[MAX_CALLS];
+#pragma bss(hole2)
+byte f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
 byte f_base[MAX_CALLS];                 // fbase of the caller
+#pragma bss(bss)
 byte fbase;                             // the first cell of the LOCALs of the running procedure
 byte calls;
 
@@ -145,18 +157,19 @@ char* text_end;                         // TEXT_END, or lower while there is an 
 //     p-code that stays | loaded files, one after another | text_start ... texts ... text_top | free
 // Offsets in the p-code count through all files, so an offset tells the file. Loaded code can move or go
 // away at every new_text(): keep offsets, not addresses. Only cells can have the address of a text in it.
-static const byte MAX_FILES = 32;
+static const byte MAX_FILES = 100;
 #pragma bss(tape)
-word f_start[MAX_FILES + 1];             // the offsets where they start, and where the last one ends
+byte p_lo[MAX_FILES];                   // where a file is. When p_hi is 0: 1 if it was in memory before
 #pragma bss(low)
-byte p_lo[MAX_FILES], p_hi[MAX_FILES];  // where a file is; p_hi 0: not in memory
-bool p_seen[MAX_FILES];                 // it was in memory before
+byte p_hi[MAX_FILES];                   // 0: not in memory
 byte f_part[MAX_CALLS];                 // for the calls that are still going on: the file of the caller
 #pragma bss(bss)
 byte part;                              // the file that runs now, 0: p-code that stays
-struct SourceFile { word start, lines; };
+struct SourceFile { word start, name; };         // the offset where its code begins; where its name is (see far())
 byte files_n, files_stay;               // how many files, and how many of those stay in memory
 const SourceFile* source_files;         // (one more than there are: where the last one ends)
+__noinline word start_of(byte k) { return source_files[k].start; }
+__noinline word size_of(byte k) { return start_of(k + 1) - start_of(k); }
 
 #ifdef COUNT
 unsigned long executed;
@@ -184,7 +197,7 @@ static const char messages[] =              // in the order of ERR_...
     "no such field\0"
     "not a key for an index\0"
     "no index is open\0"
-    "A file of the program (KETCH.* or *.KP) is not on this disk, or is another version\0"
+    "A file of the program (KETCH.* or *.KP) is missing or too old\0"
     "CONTINUE without LOCATE\0"
     "SELECT: at most 6 tables\0"
     "no table with this alias is open\0"
@@ -262,49 +275,28 @@ __noinline byte ram_byte(word at) {
 }
 inline byte far(word at) { return ram_byte(far_at + at); }
 
-static void print_far(word p) { for (byte n = far(p); n; n--) put(far(++p)); }
-
 // The source file of an offset in the p-code
 __noinline byte part_at(word offset) {
-    byte k = files_n - 1;
-    while (k && offset < f_start[k]) k--;
-    return k;
+    byte lo = 0, hi = files_n;
+    while ((byte)(hi - lo) > 1) {
+        byte mid = (lo + hi) >> 1;
+        if (offset < start_of(mid)) hi = mid; else lo = mid;
+    }
+    return lo;
 }
 
+// An error is only noted here, and the program stops. report() tells the user (report.h)
 static const byte halt[12] = {0};        // QUIT: where ip goes after an error
-const char* disk_message();
+byte err_code;
+word err_at;
 __noinline void error(byte e) {
     if (stopped) return;
     stopped = true;
-    word at = ip - base - 1, line = 0;
-    byte k = part_at(at);
-    word pc = f_start[k], p = source_files[k].lines;
-    word name = p;
-    byte len = far(p);
-    p += len + 1;
-    for (;;) {
-        byte a = far(p), b = far(p + 1);
-        if (!a && !b) break;
-        if (pc + a > at) break;
-        pc += a;
-        line += b;
-        p += 2;
-    }
+    err_code = e;
+    err_at = ip - base - 1;
     ip = halt;
-    put(13);
-    print("Error in ");
-    print_far(name);
-    if (len && line) print(", ");
-    if (line) { print("line "); print_word(line); }
-    print(": ");
-    if (e == ERR_DISK) print(disk_message());
-    else {
-        p = (word)messages;
-        while (e) if (!ram_byte(p++)) e--;
-        while (byte c = ram_byte(p++)) put(c);
-    }
-    put(13);
 }
+void report();                          // tell it, if there was one
 
 // ---- Texts -------------------------------------------------------------------------
 
@@ -407,7 +399,7 @@ __noinline static void shift_(char* from, word d) {
 
 // Take file k out of memory. Variables can have texts that stand in its code: copy those first. False: no room
 __noinline static bool evict_(byte k) {
-    word size = f_start[k + 1] - f_start[k];
+    word size = size_of(k);
     char* a = loaded_at(k);
     for (byte x = 0; x < NONE; x++)
         if (vT[x] == 'C' && cell_lives(x)) {
@@ -425,6 +417,7 @@ __noinline static bool evict_(byte k) {
             }
         }
     p_hi[k] = 0;
+    p_lo[k] = 1;
     shift_(a + size, -size);
     return true;
 }
@@ -748,7 +741,9 @@ __asm num_up {
 }
 
 static const byte SPARE = 255;          // a cell that nobody uses
+#pragma bss(hole2)
 char digits[10];
+#pragma bss(bss)
 static const unsigned long POWERS[10] = { 1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1 };
 // Q to digits[], ten of them
 __asm num_digits {
@@ -1237,7 +1232,9 @@ __noinline static void mul_div(byte which) {
 }
 
 // The number in cell x as a text with dec decimals, in num[]; returns its length
+#pragma bss(hole1)
 char num[24];
+#pragma bss(bss)
 void copy_cell(byte to, byte from);
 byte format(byte x, byte dec) {
     byte have = dec_of(x), n = 0, i = 0;
@@ -1572,19 +1569,23 @@ __noinline bool use_part(byte p) {
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
+// The name of source file k with .KP, or of the program with .KL
+__noinline void file_of(char* name, byte k, char last) {
+    word p = source_files[k].name;
+    for (byte n = far(p); n; n--) *name++ = far(++p);
+    name[0] = '.'; name[1] = 'K'; name[2] = last; name[3] = 0;
+}
+
 // Load source file k behind the others
 word file_stamp;                        // the first two bytes of its files belong to this program
 __noinline bool load_file(byte k) {
-    word size = f_start[k + 1] - f_start[k];
-    if (!make_room(size, p_seen[k] ? FOR_FILE_AGAIN : FOR_FILE)) return false;
-    p_seen[k] = true;
+    word size = size_of(k);
+    if (!make_room(size, p_lo[k] ? FOR_FILE_AGAIN : FOR_FILE)) return false;
+    p_lo[k] = 1;
     char* at = text_start;
     shift(at, size);
-    char name[14];
-    word p = source_files[k].lines;
-    byte n = far(p);
-    for (byte i = 0; i < n; i++) name[i] = far(++p);
-    name[n] = '.'; name[n + 1] = 'K'; name[n + 2] = 'P'; name[n + 3] = 0;
+    char name[17];
+    file_of(name, k, 'P');
     if (read_file(name, file_stamp + k, at, size) == size) {
         set_address(k, at);
         return true;
@@ -1601,7 +1602,7 @@ __noinline void go_far(word offset) {
     if (k < files_stay) k = 0;
     else {
         if (p_hi[k] == 0 && !load_file(k)) return;
-        b = (const byte*)loaded_at(k) - f_start[k];
+        b = (const byte*)loaded_at(k) - start_of(k);
     }
     part = k;
     base = b;
@@ -1637,7 +1638,121 @@ __noinline static byte scan_number(const char* s, byte n, byte x) {
 }
 
 #include "tables.h"
-const char* disk_message() { return tab.last_status(); }
+
+// ---- Macros ------------------------------------------------------------------------
+// &name: the text in the variable is the name of a field or a variable. MACRO looks up its number, and the instruction
+// after it has 255 as its name, which means that one.
+byte macro;
+#pragma bss(hole2)
+char wanted[13];                        // that name, from the second character on
+#pragma bss(bss)
+// The number of the name in cell x, or 255. In assembler for its size, with the zero page of the calculations
+__noinline static byte find_name(byte x) {
+    if (vT[x] != 'C') { error(ERR_TYPE); return 255; }
+    const char* f = Dbf::fields[0].name;
+    word p = far_at + names_at;
+    byte n = fields_n;
+    char old = mmap_set(MMAP_RAM);                      // (the names can be under the I/O chips)
+    byte found = (byte)__asm volatile {
+        ldx x
+        lda f
+        sta $78
+        lda f + 1
+        sta $79
+        lda p
+        sta $7d
+        lda p + 1
+        sta $7e
+        lda n
+        sta $7a
+        lda v0, x
+        sta $76
+        lda v1, x
+        sta $77
+        lda vD, x
+        sta $7b
+        ldx #0
+        ldy #0
+    w1: cpy $7b                     // wanted[] = the text in capitals, up to its end, a blank or 10 characters
+        bcs w3
+        cpy #10
+        bcs w3
+        lda ($76), y
+        cmp #32
+        beq w3
+        cmp #97
+        bcc w2
+        cmp #123
+        bcs w2
+        sbc #31
+    w2: iny
+        sta wanted, y
+        bne w1
+    w3: sty $7c                     // its length, and zeros behind it
+        lda #0
+    w4: iny
+        sta wanted, y
+        cpy #11
+        bcc w4
+        tax
+    w5: cpx $7a                     // is it a field?
+        beq w8
+        ldy #10
+    w6: lda ($78), y
+        cmp wanted + 1, y
+        bne w7
+        dey
+        bpl w6
+        ldy #14                     // Dbf::FieldDesc: name_no
+        lda ($78), y
+        tax
+        bcs w19
+    w7: clc
+        lda $78
+        adc #18                     // its size
+        sta $78
+        bcc w10
+        inc $79
+    w10: inx
+        bne w5
+    w8: ldx #255                    // a name in the program? They stand one after another, with their length in front
+        ldy #0
+        lda ($7d), y
+        sta $7a
+        sty $7b
+    w11: inx
+        cpx $7a
+        bcs w18
+        sec                         // go on to the next: 1 and the length of the one before
+        lda $7d
+        adc $7b
+        sta $7d
+        bcc w12
+        inc $7e
+    w12: ldy #0
+        lda ($7d), y
+        sta $7b
+        cmp $7c
+        bne w11
+        tay
+        beq w11
+    w13: lda ($7d), y
+        cmp wanted, y
+        bne w11
+        dey
+        bne w13
+        beq w19
+    w18: ldx #255
+    w19: stx accu
+    };
+    mmap_set(old);
+    return found;
+}
+// The name behind an instruction
+__noinline static byte take_name() {
+    byte s = *ip++;
+    return s == 255 ? macro : s;
+}
 void release_index() { index.release(); }
 
 // ---- Built-in functions ------------------------------------------------------------
@@ -1648,7 +1763,7 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -1949,6 +2064,26 @@ static void function(byte f, byte n) {
         arg_n = n;
         print_part(f, x);
         break;
+    case F_FCOUNT: set_int(x, fields_n); break;
+    case F_FIELD: {                                     // the name of field n, or an empty text
+        byte i = (byte)int_of(x) - 1, n = 0;
+        if (stopped) return;
+        const char* s = Dbf::fields[i].name;
+        if (i < fields_n) while (s[n]) n++;
+        result_text(x, s, n);
+        break;
+    }
+    case F_TYPE: {
+        byte s = find_name(x);
+        if (stopped) return;
+        wanted[0] = 'U';
+        if (s != 255) {
+            byte f = field_of(s), c = *bind_of(s);
+            if (f != 255) wanted[0] = Dbf::fields[f].type; else if (c) wanted[0] = vT[c];
+        }
+        result_text(x, wanted, 1);
+        break;
+    }
     case F_SELECT:
         set_int(x, area + 1);
         break;
@@ -2013,7 +2148,7 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 
 // (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
 #pragma bss(low)
-byte FAST_OPS[96 * 2];                  // (more than there are)
+byte FAST_OPS[97 * 2];                  // (more than there are)
 #pragma bss(bss)
 
 __asm op_slow {
@@ -2524,10 +2659,10 @@ void run() {
         case 5: set_logical(sp, true); sp++; break;
         case 6: set_logical(sp, false); sp++; break;
         case 7:                                         // VAR
-            push_value(*ip++);
+            push_value(take_name());
             break;
         case 8: {                                       // STORE
-            byte s = *ip++;
+            byte s = take_name();
             rx = *bind_of(s);               // (a variable, even if a field has this name)
             if (!rx) {
                 rx = make_private(s);
@@ -2691,7 +2826,7 @@ void run() {
         case 95: push_get(get_now); break;              // GETVAL: what RANGE looks at
         case 90: if (*ip++) route = TO_SCREEN; else console(); break;      // ROUTE: 0 as for ?, 1 the screen
         case 46: {                                      // GET
-            byte s = *ip++;
+            byte s = take_name();
             word valid = *(const word*)ip;
             ip += 3;
             if (out_set & OUT_DEVICE) { if (ip[-1] & 1) sp--; break; }
@@ -2733,7 +2868,7 @@ void run() {
         }
         case 60: append_blank(); break;
         case 61: {                                      // REPLACE
-            byte f = field_of(*ip++);
+            byte f = field_of(take_name());
             sp--;
             if (f == 255) { error(fields_n ? ERR_NOFIELD : ERR_NO_TABLE); break; }
             replace(f, sp);
@@ -2743,7 +2878,16 @@ void run() {
         case 63: delete_record(false); break;
         case 64: all_areas(DO_COMMIT); break;
         // Indexes
-        case 65: ip += 2; sp--; do_index(ip[-2], ip[-1], sp); break;
+        case 65: {                                      // INDEX
+            byte s = take_name();
+            sp--;
+            do_index(s, *ip++, sp);
+            break;
+        }
+        case 96:                                        // MACRO
+            macro = find_name(--sp);
+            if (macro == 255) error(ERR_NOVAR);
+            break;
         case 66: sp--; do_index(0, 255, sp); break;
         case 67: close_index(); break;
         case 68: seek(sp - 1); sp--; break;
@@ -2852,7 +2996,20 @@ void run() {
 __export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
 __export byte font_there = 0;           // (not cleared by RUN: the font is still there then)
 
-// What is only needed at the start: in KETCH.OPEN, which is in memory then
+#pragma optimize(push)
+#pragma optimize(size, outline)
+#pragma code(p1code)
+#pragma data(p1data)
+#define TELL tell_simple
+#include "report.h"
+#undef TELL
+#pragma code(p3code)
+#pragma data(p3data)
+#define TELL tell_files
+#define LINES_ON_DISK
+#include "report.h"
+#pragma data(data)
+// What is only needed at the start: in KETCH.OPEN too
 word restart;                           // what is below this is needed for a second RUN
 #pragma code(p1code)
 __noinline void start_up() {
@@ -2863,16 +3020,17 @@ __noinline void start_up() {
     files_n = h[0];
     files_stay = h[1];
     file_stamp = *(const word*)(h + 2);
-    source_files = (const SourceFile*)(h + 4);
+    source_files = (const SourceFile*)(h + 6);
     // A small table is only kept in memory as a whole if the biggest file fits beside it
-    for (byte k = 0; k < MAX_FILES; k++) { p_hi[k] = 0; p_seen[k] = false; }
-    for (byte k = 0; k <= files_n; k++) f_start[k] = source_files[k].start;
-    stay_end = f_start[files_stay];
+    for (byte k = 0; k < MAX_FILES; k++) p_hi[k] = p_lo[k] = 0;
+    stay_end = start_of(files_stay);
     text_room = 1024;
     for (byte k = files_stay; k < files_n; k++) {
-        word size = f_start[k + 1] - f_start[k] + 512;
+        word size = size_of(k) + 512;
         if (size > text_room) text_room = size;
     }
+    // ... and not if more tables are coming, and their indexes: it would only have to go again
+    if (h[4] > 1) text_room += 2048;
     // What is behind the code: line tables and names, the font, and the code for $D000
     const char* font = (const char*)base + far_end;
     char* ram_free = (char*)&RamDataEnd;
@@ -2900,7 +3058,7 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 96; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
+    for (byte i = 0; i < 97; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
     ((word*)FAST_OPS)[77] = (word)op_lvar;
     ((word*)FAST_OPS)[78] = (word)op_lstore;
     ((word*)FAST_OPS)[79] = (word)op_laddi;
@@ -2922,6 +3080,21 @@ __noinline void start_up() {
     make_locals(base[12], 0, 0);                        // those of the main program
 }
 #pragma code(code)
+
+#pragma optimize(pop)
+__noinline void report() {
+    byte e = err_code;
+    err_code = 0;
+    if (e) {
+        bool files = far(source_files[0].name) != 0;
+        bool there = load_part(files ? PART_BIG : PART_OPEN);
+        err_code = e;
+        if (there) { if (files) tell_files(); else tell_simple(); }
+        else { print("\rError "); print_word(e); print(" in place "); print_word(err_at); put(13); }
+        err_code = 0;
+    }
+    stopped = false;
+}
 
 // (A function of its own: see select_area())
 __noinline void init_tables() {
@@ -2953,8 +3126,8 @@ int main() {
         print_word(executed / 1000);
 #endif
         // QUIT, the end or an error: changes are saved in every case
-        stopped = false;
-        if (pr_len || pr_open) { print_part(PR_END, 0); stopped = false; }
+        report();
+        if (pr_len || pr_open) { print_part(PR_END, 0); report(); }
         all_areas(DO_CLOSE);
         Dbf::close_command();
     }

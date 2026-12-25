@@ -1,0 +1,1246 @@
+# C64 Ketch: reference
+
+Every statement and every function, in alphabetical order. `MANUAL.md` explains the language from the beginning; this is to look things up.
+
+**How to read it.** Words in capitals are typed as they are (small letters work too). `[ ]` can be left out, `|` means one of
+these, `...` more of the same. *condition* is anything that is `.T.` or `.F.`. The examples have been compiled and run by the tests; they use the
+tables `customer.dbf` (40 customers) and `orders.dbf` from `samples`.
+
+**Contents:** [Statements](#statements) · [Scope: which records](#scope) · [Functions](#functions) · [Operators](#operators) ·
+[Picture](#picture) · [Keys](#keys) · [Limits](#limits)
+
+---
+
+# Statements
+
+### ? and ??
+
+    ? [value, value ...]
+    ?? value [, value ...]
+
+Shows values. `?` begins a new line first, `??` goes on where the cursor is. Between the values comes a blank. Numbers are shown 10 wide, and the
+decimals behind that; use `STR()` or `TRANSFORM()` for another form. `?` alone gives an empty line. At the bottom the screen scrolls.
+
+After `SET PRINT ON` it is printed as well, after `SET CONSOLE OFF` it isn't shown.
+
+```ketch
+? "Total", 12.5, .T.
+?? " and more"
+? STR(12.5, 6, 2)
+```
+```output
+Total         12.5 .T. and more
+ 12.50
+```
+
+### * and &&
+
+    * text
+    statement      && text
+
+Comments. A `*` or the word `NOTE` at the beginning makes the whole line a comment; `&&` begins one behind a statement.
+
+### ;
+
+A `;` at the end of a line: the statement goes on in the next line.
+
+### = and :=
+
+    name = value
+    name := value
+    name[n] = value
+    &name = value
+
+Gives a variable or an array element a value. If the variable isn't there, it is made, and is private to this procedure. Both signs do the
+same. This never changes a field, also if it has that name: use `REPLACE`.
+
+### @ ... SAY
+
+    @ line, column SAY value [PICTURE picture]
+
+Shows a value at a place on the screen: line 0 to 24, column 0 to 79. After `SET DEVICE TO PRINT` it is a place on paper. See [Picture](#picture).
+
+```ketch
+@ 5, 10 SAY "Amount"
+@ 5, 20 SAY 1234.5 PICTURE "9,999.99"
+```
+
+### @ ... GET
+
+    @ line, column [SAY value] GET name [PICTURE picture] [RANGE low, high] [VALID condition]
+
+Puts a field on the screen that the user can fill in at the next `READ`. *name* is a variable, an array element, a field of the selected table, or a macro
+(`&f`). It must have a value already: that decides the kind and the width.
+
+- `RANGE low, high`: for numbers and dates. One of them can be left out: `RANGE 1,` or `RANGE , today`.
+- `VALID condition`: calculated when the user leaves the field. `.F.` keeps the cursor there. It can call a function of your own, which can show a message or
+  search in a table, but can't have a form itself.
+
+At most 24 fields at a time. RUN/STOP leaves the form; then `LASTKEY()` is 27.
+
+```ketch
+LOCAL name := SPACE(20), age := 0
+@ 5, 5 SAY "Name" GET name VALID .NOT. EMPTY(name)
+@ 6, 5 SAY "Age " GET age PICTURE "999" RANGE 0, 120
+READ
+```
+
+### @ ... TO
+
+    @ line, column TO line, column [DOUBLE]
+
+Draws a box, from the top left corner to the bottom right one. `DOUBLE`: with double lines.
+
+### @ ... CLEAR
+
+    @ line, column CLEAR [TO line, column]
+
+Makes a part of the screen empty; without `TO` everything to the bottom right.
+
+### @ ... PROMPT
+
+    @ line, column PROMPT text
+
+A choice of a menu; see [MENU TO](#menu-to). At most 16.
+
+### APPEND BLANK
+
+Adds an empty record at the end of the table, which is then the current one. Fill it with `REPLACE`, and save with `COMMIT`.
+
+```ketch
+USE customer
+APPEND BLANK
+REPLACE lastname WITH "Zeilstra", city WITH "Sneek"
+? RECNO(), lastname, city
+```
+```output
+        41 Zeilstra         Sneek
+```
+
+### AVERAGE
+
+    AVERAGE value [, value ...] TO name [, name ...] [scope]
+
+The average over all records, or those of the [scope](#scope). See [SUM](#sum).
+
+### CLEAR
+
+Makes the screen empty. Fields that `GET` has put there are forgotten.
+
+### CLOSE
+
+    CLOSE DATABASES
+    CLOSE INDEX
+
+`CLOSE DATABASES` saves and closes all tables with their indexes. `CLOSE INDEX` closes the index of the selected table; `USE` alone closes the
+selected table.
+
+### COMMIT
+
+Writes all changes of all tables to the disk now. Without it, changes are written by `CLOSE`, `USE`, the end of the program (also after an error), and when about 2 KB of them are
+waiting. Until then a power cut loses them: use it after each complete record.
+
+### CONTINUE
+
+Goes on with the search of the last [LOCATE](#locate).
+
+### COUNT
+
+    COUNT TO name [scope]
+
+Counts records.
+
+```ketch
+USE customer
+COUNT TO n FOR country = "Canada"
+? n
+```
+```output
+         2
+```
+
+### DECLARE
+
+    DECLARE name[n] [, name[n] ...]
+
+Makes arrays: rows of n variables, `name[1]` to `name[n]`. They are private: this procedure and those it calls can use them. `LOCAL`, `STATIC` and `PUBLIC`
+can make arrays too. The elements have no value at first. All variables and elements together: 207.
+
+```ketch
+DECLARE part[3]
+part[1] = "bow"
+part[2] = "mast"
+part[3] = "stern"
+FOR i = 1 TO LEN(part)
+   ?? part[i] + " "
+NEXT
+```
+```output
+bow mast stern
+```
+
+### DELETE
+
+    DELETE [scope]
+
+Marks the current record, or those of the [scope](#scope), as deleted. It stays in the table until `PACK`; `RECALL` takes the mark off. After
+`SET DELETED ON` such records are passed over.
+
+### DO
+
+    DO name [WITH value, value ...]
+
+Calls a procedure. If it isn't in the program, the compiler takes the file `name.prg`, which is loaded from the disk when it is called.
+
+A variable alone (`WITH a`) is handed over itself: the procedure can change it. A calculation, or a variable between brackets (`WITH (a)`), gives a copy. An array is always
+the array itself.
+
+```ketch
+a = 5
+DO Double WITH a
+? a
+DO Double WITH (a)
+? a
+
+PROCEDURE Double(n)
+   n = n * 2
+RETURN
+```
+```output
+        10
+        10
+```
+
+### DO CASE
+
+    DO CASE
+    CASE condition
+       statements
+    [CASE condition ...]
+    [OTHERWISE
+       statements]
+    ENDCASE
+
+Does the statements of the first case that is true, and no other. `OTHERWISE`: if none is.
+
+### DO WHILE
+
+    DO WHILE condition
+       statements
+       [LOOP]
+       [EXIT]
+    ENDDO
+
+Repeats as long as the condition is true. It is looked at before each round. `LOOP` goes on with the next round, `EXIT` leaves the loop.
+
+### EJECT
+
+Goes to the next page on the printer, and to line 0. On a printer that is done with empty lines (a page has 66), in a file with a form feed.
+
+### EXIT
+
+Leaves the `DO WHILE` or `FOR` around it.
+
+### FOR
+
+    FOR name = first TO last [STEP n]
+       statements
+    NEXT
+
+Repeats with a counter. `STEP` can be negative or have decimals. After the loop the counter is past the last value. `LOOP` and `EXIT` work as in `DO WHILE`.
+
+```ketch
+FOR i = 10 TO 0 STEP -5
+   ?? i
+NEXT
+? "then", i
+```
+```output
+        10         5         0
+then         -5
+```
+
+### FUNCTION
+
+    FUNCTION name[(name, name ...)]
+       statements
+    RETURN value
+
+Begins a function of your own: call it with `name(...)` in a value, or alone on a line. The names between brackets are the
+parameters, and `LOCAL`. The caller gives copies, unless there is `@` in front: `f(@total)`.
+
+### GO
+
+    GO n
+    GO TOP
+    GO BOTTOM
+
+To record number n, the first one or the last one. With an index, `TOP` and `BOTTOM` are those of the index. `GO n` also goes to a record that a filter hides. `GOTO` is the same.
+
+### IF
+
+    IF condition
+       statements
+    [ELSEIF condition
+       statements ...]
+    [ELSE
+       statements]
+    ENDIF
+
+### INDEX ON
+
+    INDEX ON UPPER(textfield) TO name
+    INDEX ON numberfield TO name
+    INDEX ON datefield TO name
+
+Makes an index, a file NAME.64X with the order of a field, and opens it. The table is then in that order, and `SEEK` can find values. A text field needs `UPPER()`: the order is that of the
+capitals. The first 10 characters decide. One index at a time for each table. The field can be a macro: `INDEX ON &f TO name`.
+
+It reads the whole table. The next time, `SET INDEX TO name` is quicker.
+
+### LOCAL
+
+    LOCAL name [:= value] [, name[n] ...]
+
+Makes variables that only this procedure can see. Every call has new ones, and they are gone when it ends. Declare them before you use them. (From Clipper 5.)
+
+### LOCATE
+
+    LOCATE [scope] FOR condition
+
+Goes to the first record for which the condition is true, looking at one after another. `FOUND()` tells if there is one; if not, the table is at
+`EOF()`. `CONTINUE` finds the next. It needs no index; for a big table `SEEK` is much quicker.
+
+```ketch
+USE customer
+LOCATE FOR country = "Ireland"
+DO WHILE FOUND()
+   ? lastname, city
+   CONTINUE
+ENDDO
+```
+```output
+O'Brien          Dublin
+Murphy           Cork
+```
+
+### LOOP
+
+Goes on with the next round of the `DO WHILE` or `FOR` around it.
+
+### MENU TO
+
+    MENU TO name
+
+Lets the user choose one of the `PROMPT`s on the screen, with the cursor keys and RETURN, or with the first letter. *name* becomes 1 for the first one, 2 for the
+second; 0 with RUN/STOP. If it has a number already, the menu begins at that choice.
+
+```ketch
+LOCAL choice := 1
+@ 5, 30 PROMPT "Yes"
+@ 6, 30 PROMPT "No"
+MENU TO choice
+```
+
+### PACK
+
+Takes the records out of the table that are marked with `DELETE`. The whole file is written again, so there must be room for a second copy on the disk. The records get
+new numbers; the index is made again.
+
+### PARAMETERS
+
+    PARAMETERS name [, name ...]
+
+The names for what the caller gives, as Summer '87 has it: these are private and not local. Shorter: put them behind the name of the procedure.
+
+### PRIVATE
+
+    PRIVATE name [:= value] [, name[n] ...]
+
+Makes variables for this procedure and those it calls. One with the same name that the caller has is hidden meanwhile. A variable that isn't declared at all is private too.
+
+### PROCEDURE
+
+    PROCEDURE name[(name, name ...)]
+       statements
+    RETURN
+
+Begins a procedure; call it with `DO name`. The names between brackets are the parameters, and `LOCAL`.
+
+### PUBLIC
+
+    PUBLIC name [:= value] [, name[n] ...]
+
+Makes variables for the whole program, until it ends. The first value is `.F.`
+
+### QUIT
+
+Ends the program. All tables are saved and closed.
+
+### READ
+
+Lets the user fill in the fields that `GET` has put on the screen. Afterwards `LASTKEY()` tells how the user left it: 27 is RUN/STOP. See [Keys](#keys).
+
+### RECALL
+
+    RECALL [scope]
+
+Takes the mark of `DELETE` off.
+
+### REINDEX
+
+Makes the open index again. Needed when the table was changed without its index.
+
+### REPLACE
+
+    REPLACE [scope] field WITH value [, field WITH value ...]
+
+Changes fields of the current record, or of all records of the [scope](#scope). A text is cut off or filled with blanks; a number that doesn't fit stops the program. It can be a field of another
+table: `REPLACE customer->balance WITH 0`, or a macro: `REPLACE &f WITH x`.
+
+If the field has the open index, use `SET ORDER TO 0` before a `REPLACE` for many records.
+
+```ketch
+USE customer
+REPLACE ALL balance WITH balance * 1.1 FOR country = "Canada" .AND. balance > 0
+SUM balance TO total FOR country = "Canada"
+? total
+```
+```output
+       411.40
+```
+
+### RETURN
+
+    RETURN [value]
+
+Back to the caller; from a function with a value. At the end of a procedure it can be left out. In the main program it ends the program.
+
+### SEEK
+
+    SEEK value
+
+Finds a value in the open index, and goes to that record. For a text the first letters are enough. `FOUND()` tells if it worked; if not, the table is at `EOF()`, or
+after `SET SOFTSEEK ON` at the next one in the order. In an index on `UPPER()` look for capitals.
+
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SEEK "OBR"
+? FOUND(), EOF()
+SEEK UPPER("smi")
+? FOUND(), TRIM(lastname), city
+```
+```output
+.F. .T.
+.T. Smith Auckland
+```
+
+### SELECT
+
+    SELECT n
+    SELECT alias
+
+Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. Each area has its own table,
+index, filter and current record.
+
+### SET CONSOLE
+
+    SET CONSOLE ON | OFF
+
+`OFF`: `?` doesn't show anything on the screen, for example while it prints.
+
+### SET DATE
+
+    SET DATE BRITISH | FRENCH | AMERICAN | ANSI
+
+How dates are shown and typed: DD/MM/YYYY (the first two, and at the start), MM/DD/YYYY, or YYYY-MM-DD.
+
+### SET DELETED
+
+    SET DELETED ON | OFF
+
+`ON`: records that are marked as deleted are passed over. At the start it is `OFF`.
+
+### SET DEVICE
+
+    SET DEVICE TO PRINT | SCREEN
+
+Where `@ ... SAY` goes. On paper, line 0 to 65 and column 0 to 79 are a page; a line above the last one begins a new page. `GET` does nothing meanwhile.
+
+### SET EXACT
+
+    SET EXACT ON | OFF
+
+How `=` compares texts. `OFF`, at the start: `"Smith" = "Sm"` is true, because only as many characters are compared as the right side has. `ON`: both must be the same, but
+for blanks at the end.
+
+### SET FILTER
+
+    SET FILTER TO [condition]
+
+From now on only the records are seen for which the condition is true. Without a condition: all of them again. The current record stays where it is until the next move,
+so use `GO TOP`. It is calculated for every record: `SEEK` with an index is quicker. `LOCAL` variables can't be used in it.
+
+```ketch
+USE customer
+SET FILTER TO country = "Canada"
+GO TOP
+DO WHILE .NOT. EOF()
+   ? lastname, city
+   SKIP
+ENDDO
+```
+```output
+Tremblay         Montreal
+Williams         Toronto
+```
+
+### SET INDEX
+
+    SET INDEX TO [name]
+
+Opens an index that is on the disk already. If it doesn't fit the table any more, it is made again. Without a name: closes the index.
+
+### SET ORDER
+
+    SET ORDER TO 0 | 1
+
+0: the order of the file, 1: that of the index. The index stays open, and follows changes. A loop over a big table is much faster in the order of the file.
+
+### SET PRINT
+
+    SET PRINT ON | OFF
+
+`ON`: what `?` and `??` show is printed as well.
+
+### SET PRINTER
+
+    SET PRINTER TO name
+    SET PRINTER TO [LPT1 | LPT2]
+
+With a name: what is printed goes to a text file on the disk, with `.PRN` behind its name if it has no ending. An old one is replaced. Without a name: the file is closed, and it is the printer
+again, device 4 (`LPT1`) or 5 (`LPT2`).
+
+### SET PROCEDURE
+
+    SET PROCEDURE TO name
+
+In the main program: adds the procedures and functions of `name.prg` to those that are always in memory.
+
+### SET SOFTSEEK
+
+    SET SOFTSEEK ON | OFF
+
+`ON`: a `SEEK` that finds nothing stops at the next one in the order, instead of `EOF()`.
+
+### SKIP
+
+    SKIP [n]
+
+n records further, or back if n is negative; without a number 1. After the last one the table is at `EOF()`.
+
+### STATIC
+
+    STATIC name [:= value] [, name[n] ...]
+
+Makes variables that only this procedure can see, but that keep their value between calls. The first value is given only once. (From Clipper 5.)
+
+### STORE
+
+    STORE value TO name [, name ...]
+
+Gives several variables the same value.
+
+### SUM
+
+    SUM value [, value ...] TO name [, name ...] [scope]
+
+Adds up over all records, or those of the [scope](#scope). More totals in one go are quicker than one after another; 1 as a value counts.
+
+```ketch
+USE orders
+SUM 1, amount, IIF(paid, 0, amount) TO n, all, open
+? n, all, open
+```
+```output
+        24      10789.58       6189.03
+```
+
+### USE
+
+    USE name [INDEX name] [ALIAS name]
+    USE (expression)
+    USE
+
+Opens a table in the selected work area, at its first record; the one that was open there is closed. The alias is the name of the file, or another name for `name->field`. `USE` alone closes the
+table. The name can come from a variable: `USE (file)` or `USE &file`.
+
+### WAIT
+
+    WAIT [text]
+
+Shows a text and waits for a key; without a text "Press any key to continue...". `LASTKEY()` is the key.
+
+---
+
+# Scope
+
+Many statements work on more than one record. Which ones?
+
+| | |
+|---|---|
+| `ALL` | all records |
+| `NEXT n` | n records, from the current one on |
+| `REST` | from the current one to the end |
+| `RECORD n` | only record n |
+| `FOR condition` | those for which it is true |
+| `WHILE condition` | from the current one on, until it is false for the first time |
+
+`FOR` and `WHILE` can be used with the others. Without a scope `COUNT`, `SUM`, `AVERAGE` and `LOCATE` take all records, and `REPLACE`, `DELETE` and `RECALL` only the current one.
+After a statement that goes through the whole table, it is at `EOF()`.
+
+---
+
+# Functions
+
+The example shows what comes out.
+
+### ABS(number)
+
+The number without its minus sign.
+
+```ketch
+? ABS(-3.5)
+```
+```output
+         3.5
+```
+
+### ACOPY(from, to [, first [, n [, place]]])
+
+Copies elements of one array to another: n of them, beginning with `first`, to `place` in the other. What doesn't fit is left out.
+
+### ADEL(array, n)
+
+Takes element n out. The ones behind it move up; the last one has no value any more.
+
+### AFILL(array, value [, first [, n]])
+
+Gives all elements a value, or n of them from `first` on.
+
+### AINS(array, n)
+
+Makes room for a new element n. The ones behind it move down; the last one is lost.
+
+### ALLTRIM(text)
+
+Without the blanks in front and at the end.
+
+```ketch
+? "[" + ALLTRIM("  Ketch ") + "]"
+```
+```output
+[Ketch]
+```
+
+### ASC(text)
+
+The code of the first character.
+
+```ketch
+? ASC("A")
+```
+```output
+        65
+```
+
+### ASCAN(array, value [, first [, n]])
+
+The number of the first element with this value, or 0. Texts are compared as `=` does: the first letters can be enough.
+
+### ASORT(array [, first [, n]])
+
+Puts the elements in order, the smallest first. They must be of the same kind.
+
+```ketch
+DECLARE a[4]
+a[1] = 7
+a[2] = 3
+a[3] = 9
+a[4] = 1
+ASORT(a)
+? a[1], a[2], a[3], a[4]
+? "Place of 7:", ASCAN(a, 7)
+```
+```output
+         1          3          7          9
+Place of 7:          3
+```
+
+### AT(what, text)
+
+Where the first text begins in the second; 0 if it isn't in it.
+
+```ketch
+? AT("t", "Ketch")
+? AT("x", "Ketch")
+```
+```output
+         3
+         0
+```
+
+### BOF()
+
+`.T.` after `SKIP -1` at the first record.
+
+### CHR(number)
+
+The character with this code. `CHR(13)` is RETURN.
+
+```ketch
+? CHR(75)
+```
+```output
+K
+```
+
+### COL()
+
+The column of the cursor, 0 to 79.
+
+### CTOD(text)
+
+Makes a date of a text, written as `SET DATE` says. The year can have two digits: 30 to 99 are 1930 to 1999, 00 to 29 are 2000 to 2029. A date that can't exist gives an empty one.
+
+```ketch
+? CTOD("25/12/2026") + 1
+? EMPTY(CTOD("31/02/2026"))
+```
+```output
+26/12/2026
+.T.
+```
+
+### DAY(date)
+
+The day of the month.
+
+```ketch
+? DAY(CTOD("25/12/2026"))
+```
+```output
+        25
+```
+
+### DELETED()
+
+Is the current record marked as deleted?
+
+### DOW(date)
+
+The day of the week: 1 is Sunday, 7 Saturday. 0 for an empty date.
+
+```ketch
+? DOW(CTOD("25/12/2026"))
+```
+```output
+         6
+```
+
+### DTOC(date)
+
+The date as a text, as `SET DATE` says.
+
+```ketch
+? "On " + DTOC(CTOD("25/12/2026"))
+```
+```output
+On 25/12/2026
+```
+
+### DTOS(date)
+
+The date as YYYYMMDD: good for the order of texts.
+
+```ketch
+? DTOS(CTOD("25/12/2026"))
+```
+```output
+20261225
+```
+
+### EMPTY(value)
+
+`.T.` for a text of only blanks, 0, `.F.` and an empty date.
+
+```ketch
+? EMPTY("   ")
+? EMPTY(5)
+```
+```output
+.T.
+.F.
+```
+
+### EOF()
+
+Is the table past its last record?
+
+### FCOUNT()
+
+The number of fields of the selected table; 0 if none is open.
+
+### FIELD(n)
+
+The name of field n in capitals, or an empty text. `FIELDNAME()` is the same.
+
+```ketch
+USE orders
+FOR i = 1 TO FCOUNT()
+   f = FIELD(i)
+   ? f, TYPE(f), &f
+NEXT
+```
+```output
+NUMBER N       2001
+NAME C O'Brien
+DAY D 24/01/2026
+AMOUNT N        474.93
+PAID L .F.
+```
+
+### FILE(name)
+
+Is this file on the disk? Without an ending it means `.DBF`. Looking takes a moment.
+
+### FOUND()
+
+Did the last `SEEK`, `LOCATE` or `CONTINUE` in this work area find something?
+
+### IIF(condition, a, b)
+
+a if the condition is true, else b. Only that one is calculated. `IF()` is the same.
+
+```ketch
+? IIF(3 > 2, "yes", "no")
+```
+```output
+yes
+```
+
+### INKEY([seconds])
+
+The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds. See [Keys](#keys).
+
+### INT(number)
+
+The number without its decimals; it doesn't round.
+
+```ketch
+? INT(2.9)
+? INT(-2.9)
+```
+```output
+         2
+        -2
+```
+
+### ISPRINTER()
+
+Is there a printer? `.T.` too when it prints to a file.
+
+### LASTKEY()
+
+The number of the last key that was used. 27 is RUN/STOP, 13 RETURN.
+
+### LASTREC()
+
+The number of records in the table, deleted ones included. `RECCOUNT()` is the same.
+
+### LEFT(text, n)
+
+The first n characters.
+
+```ketch
+? LEFT("Ketch", 3)
+```
+```output
+Ket
+```
+
+### LEN(text or array)
+
+The number of characters, or of elements.
+
+```ketch
+? LEN("Ketch")
+```
+```output
+         5
+```
+
+### LOWER(text)
+
+In small letters.
+
+```ketch
+? LOWER("Ketch")
+```
+```output
+ketch
+```
+
+### LTRIM(text)
+
+Without the blanks in front.
+
+```ketch
+? "no. " + LTRIM(STR(7))
+```
+```output
+no. 7
+```
+
+### MAX(a, b)
+
+The bigger of two numbers, or the later of two dates.
+
+```ketch
+? MAX(3, 7)
+```
+```output
+         7
+```
+
+### MIN(a, b)
+
+The smaller of two numbers, or the earlier of two dates.
+
+```ketch
+? MIN(3, 7)
+```
+```output
+         3
+```
+
+### MOD(a, b)
+
+What is left after dividing; the same as `a % b`. The sign is that of a.
+
+```ketch
+? MOD(17, 5)
+```
+```output
+         2
+```
+
+### MONTH(date)
+
+The month, 1 to 12.
+
+```ketch
+? MONTH(CTOD("25/12/2026"))
+```
+```output
+        12
+```
+
+### PCOL()
+
+The column on the printed page.
+
+### PCOUNT()
+
+How many values the caller has given to this procedure or function.
+
+```ketch
+? Area(3, 4), Area(5)
+
+FUNCTION Area(a, b)
+RETURN IIF(PCOUNT() = 1, a * a, a * b)
+```
+```output
+        12         25
+```
+
+### PROW()
+
+The line on the printed page, from 0. `EJECT` sets it to 0.
+
+### RECNO()
+
+The number of the current record.
+
+### REPLICATE(text, n)
+
+The text n times.
+
+```ketch
+? REPLICATE("-=", 5)
+```
+```output
+-=-=-=-=-=
+```
+
+### RIGHT(text, n)
+
+The last n characters.
+
+```ketch
+? RIGHT("Ketch", 3)
+```
+```output
+tch
+```
+
+### ROUND(number, decimals)
+
+Rounded to so many decimals; a half goes up.
+
+```ketch
+? ROUND(2.345, 2)
+? ROUND(19.99 * 0.21, 2)
+```
+```output
+         2.35
+         4.20
+```
+
+### ROW()
+
+The line of the cursor, 0 to 24.
+
+### SECONDS()
+
+A clock that counts seconds with two decimals: for measuring how long something takes.
+
+### SELECT()
+
+The number of the selected work area.
+
+### SETPRC(line, column)
+
+Tells Ketch where the paper is: these are the new `PROW()` and `PCOL()`. Nothing is printed.
+
+### SPACE(n)
+
+n blanks: for the first value of a field in a form.
+
+```ketch
+? "[" + SPACE(3) + "]"
+```
+```output
+[   ]
+```
+
+### STR(number [, width [, decimals]])
+
+The number as a text, with blanks in front: 10 wide and without decimals if you say nothing. If it doesn't fit you get stars.
+
+```ketch
+? STR(12.345, 8, 2)
+? STR(12345, 3)
+? LTRIM(STR(7))
+```
+```output
+   12.35
+***
+7
+```
+
+### SUBSTR(text, from [, n])
+
+A part of the text, n characters from place `from`; without n to the end. A negative place counts from the end.
+
+```ketch
+? SUBSTR("Ketch", 2, 3)
+? SUBSTR("Ketch", -2)
+```
+```output
+etc
+ch
+```
+
+### TRANSFORM(value, picture)
+
+The value as a text in this form. See [Picture](#picture).
+
+```ketch
+? TRANSFORM(1234.5, "9,999.99")
+? TRANSFORM("smith", "@!")
+```
+```output
+1,234.50
+SMITH
+```
+
+### TRIM(text)
+
+Without the blanks at the end. `RTRIM()` is the same. Fields always have their full width, so you need it often.
+
+```ketch
+? TRIM("Smith   ") + "."
+```
+```output
+Smith.
+```
+
+### TYPE(name)
+
+The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`, `A` for an array, or `U` if it isn't there.
+
+```ketch
+? TYPE("nothing")
+```
+```output
+U
+```
+
+### UPPER(text)
+
+In capitals. Letters with an accent stay as they are.
+
+```ketch
+? UPPER("Ketch")
+```
+```output
+KETCH
+```
+
+### VAL(text)
+
+The number at the beginning of a text; 0 if there is none.
+
+```ketch
+? VAL("12.50 each")
+```
+```output
+        12.50
+```
+
+### YEAR(date)
+
+The year, with four digits.
+
+```ketch
+? YEAR(CTOD("25/12/2026"))
+```
+```output
+      2026
+```
+
+---
+
+# Operators
+
+| | | |
+|---|---|---|
+| `+ - * /` | numbers | `7 / 2` is 3.50 |
+| `%` | what is left after dividing | `17 % 5` is 2 |
+| `+` | joins texts | `"C" + "64"` |
+| `+ -` | dates and days | `today + 30`, `due - today` |
+| `= <>` | the same, not the same (`#` and `!=` are `<>` too) | |
+| `==` | texts: exactly the same, whatever `SET EXACT` says | |
+| `< <= > >=` | numbers, dates, texts | |
+| `$` | is the left text in the right one? | `"etc" $ "Ketch"` is .T. |
+| `.NOT. .AND. .OR.` | conditions (`!` is `.NOT.`) | |
+
+What comes first: `( )`, then the minus of a number, `* / %`, `+ -`, comparing, `.NOT.`, `.AND.`, `.OR.` The right side of `.AND.` and `.OR.` is only calculated if it matters.
+
+`&name` is a macro: the text in the variable is the name of the field or variable that is meant.
+`alias->field` is a field of another table, `M->name` always the variable.
+
+---
+
+# Picture
+
+For `@ ... SAY`, `GET` and `TRANSFORM()`: `"@functions template"`, or one of the two.
+
+| Functions | |
+|---|---|
+| `!` | capitals |
+| `A` | only letters |
+| `K` | the first character typed replaces the whole field |
+| `R` | the fixed characters of the template are only shown, and not in the value |
+| `S20` | show 20 characters of a longer text, and scroll |
+| `Z` `B` `(` `X` | numbers: 0 as blanks; to the left; negative in ( ); DB behind a negative one |
+
+| Template | |
+|---|---|
+| `X` | any character |
+| `A` | a letter |
+| `N` | a letter or digit |
+| `9` | a digit, or a place of a number |
+| `#` | a digit, blank or sign |
+| `!` | a capital |
+| `L` `Y` | yes or no: T F Y N; only Y N |
+| `,` `.` | in a number: the thousands and the decimal point |
+| `$` `*` | in a number: shown instead of the blanks in front |
+| others | stand for themselves |
+
+A number needs all its places in the template: `"9,999.99"` goes up to 9,999.99, and shows stars above that.
+
+```ketch
+? TRANSFORM(1234.5, "$$$,$$9.99")
+? TRANSFORM(-12, "@( 9,999.99")
+? TRANSFORM("0211234567", "@R (999) 999-9999")
+? "[" + TRANSFORM(0, "@Z 999.99") + "]"
+```
+```output
+$$1,234.50
+  (12.00)
+(021) 123-4567
+[      ]
+```
+
+---
+
+# Keys
+
+In a form (`READ`):
+
+| Key | |
+|---|---|
+| RETURN, cursor down | the next field; after the last one the form ends |
+| cursor up | the field before |
+| cursor left, right | in the field |
+| SHIFT + RETURN | ready, from any field |
+| RUN/STOP | leave the form, without the change in this field |
+| INST/DEL | take out the character to the left |
+| SHIFT + INST/DEL | make room |
+| CLR/HOME, SHIFT + CLR/HOME | to the beginning; clear the field |
+
+The numbers that `INKEY()` and `LASTKEY()` give, as in Clipper:
+
+| | | | |
+|---|---|---|---|
+| RETURN | 13 | cursor up | 5 |
+| RUN/STOP | 27 | cursor down | 24 |
+| SHIFT + RETURN | 23 | cursor left | 19 |
+| INST/DEL | 8 | cursor right | 4 |
+| CLR/HOME | 1 | F1 | 28 |
+
+Letters and digits give their code: `CHR(INKEY(0))` is the character.
+
+---
+
+# Limits
+
+| | |
+|---|---|
+| Numbers | up to 2,147,483,647, or 21,474,836.47 with two decimals; at most 6 decimals |
+| Texts | 255 characters |
+| Dates | adding at most 32,767 days at a time |
+| Variables and array elements | 207 at a time; 248 names in the whole program |
+| Names | 10 characters count |
+| Procedures and functions | 254 |
+| Calls inside each other | 32 |
+| Files of a program | 100, together 64 KB of p-code (some 4,000 lines) |
+| Tables open | 6, each with one index |
+| A table | 65,000 records, 32 fields, 512 characters a record; numbers at most 10 wide |
+| A form | 24 `GET`s; a menu 16 `PROMPT`s |
+| A page | 66 lines, 160 columns (most printers have 80) |
+
+Memory is often the first limit: see "Bigger programs" in `MANUAL.md`.

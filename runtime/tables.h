@@ -289,7 +289,7 @@ __noinline static bool all_areas(byte what) {
         if (a_size[k]) {
             select_area(k);
             if (what == DO_COMMIT) commit();
-            else if (what == DO_CLOSE) { close_table(); stopped = false; }
+            else if (what == DO_CLOSE) { close_table(); report(); }
             else done = less_memory();
         }
     select_area(home);
@@ -562,7 +562,7 @@ static void attach_table() {
     word size = all < 512 ? 512 : (word)all;
     if (on_disk_only) {
         if (all > work_least()) size = tab_size > WORK_LEAST ? WORK_LEAST : work_least();       // (one step less each time)
-    } else if (all > WORK_LEAST && all + text_room > room) size = room > WORK_SIZE + 4096 ? WORK_SIZE : WORK_LEAST;
+    } else if (all > WORK_LEAST && all + text_room > room) size = room > WORK_SIZE + 3072 + text_room ? WORK_SIZE : WORK_LEAST;
     if (room < size) { error(ERR_MEMORY); return; }
     tab_size = size;
     text_end = area_end - state_size - idx_size - size;
@@ -582,10 +582,11 @@ static void use_table(byte x) {
     if (stopped) return;
     // Which names of the program are fields?
     fields_n = tab.field_count();
-    for (byte i = 0; i < fields_n; i++) Dbf::fields[i].name_no = 255;
     a_size[area] = 1;
     word p = names_at;
     byte names = far(p++);
+    // (those that aren't get a number above the names, so that a macro can use them; 248 and up are for other things)
+    for (byte i = 0; i < fields_n; i++) Dbf::fields[i].name_no = names + i < 248 ? names + i : 255;
     for (byte k = 0; k < names; k++) {
         byte len = far(p++);
         char nm[10];

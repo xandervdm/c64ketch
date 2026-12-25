@@ -1,8 +1,7 @@
-# C64 Ketch: the language
+# C64 Ketch: the manual
 
-How to write programs in C64 Ketch, from the first line to a program with tables, forms and lists. It ends with
-all statements and functions in alphabetical order. For those who know Clipper: `LANGUAGE.md` is a short list of what works
-and what differs.
+The whole language, explained step by step, with examples. **Never programmed a database before? Begin with `TUTORIAL.md`**: there you make a real program in an evening.
+`REFERENCE.md` has all the details of every statement and function. For those who know Clipper: `LANGUAGE.md` is a short list of what works and what differs.
 
 Every example here is compiled by the tests, and those that show a result have been run.
 
@@ -18,10 +17,11 @@ Every example here is compiled by the tests, and those that show a result have b
 [10 More than one table](#10-more-than-one-table) ·
 [11 Dates](#11-dates) ·
 [12 Printing](#12-printing) ·
-[13 Bigger programs](#13-bigger-programs) ·
-[14 When something goes wrong](#14-when-something-goes-wrong) ·
-[15 All statements](#15-all-statements) ·
-[16 All functions](#16-all-functions)
+[13 Macros](#13-macros) ·
+[14 Bigger programs](#14-bigger-programs) ·
+[15 When something goes wrong](#15-when-something-goes-wrong) ·
+[16 All statements](#16-all-statements) ·
+[17 All functions](#17-all-functions)
 
 ---
 
@@ -49,6 +49,11 @@ Load `first.c64.prg` on the C64 (or drag it into VICE) and type RUN. If the prog
 disk with everything on it, which also has the tables you name:
 
     python3 compiler/ketch.py first.prg -d customer.dbf         makes build/first.d64
+
+With `-r` instead of `-d`, VICE is started too. Both make a **new disk** each time: what was entered on the old one is gone. Copy the table back to the PC first if you
+want to keep it: `c1541 -attach build/first.d64 -read customer.dbf customer.dbf`.
+
+A new table is made with `python3 tools/makedbf.py customer.dbf "name C 20, balance N 10 2"`.
 
 **The rules of writing**
 
@@ -693,7 +698,55 @@ In VICE, `./build.sh run customer print` puts what is printed in `build/printer.
 
 ---
 
-## 13 Bigger programs
+## 13 Macros
+
+Sometimes a program doesn't know beforehand which field it will use: the user chooses, or the same screen must work for any table. Then the *name* can
+be in a variable, with `&` in front:
+
+```ketch
+USE customer
+f = "city"
+? &f
+f = "balance"
+? &f, &f * 2
+REPLACE &f WITH 100
+? balance
+```
+```output
+Auckland
+      1250.50       2501.00
+       100.00
+```
+
+`&f` means: the field or variable whose name is in f. It can be used in a value, in `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, and before `=`.
+
+With three functions a program finds out by itself what is in a table: `FCOUNT()` is the number of fields, `FIELD(n)` the name of one, and `TYPE()` its kind:
+
+```ketch
+USE orders
+FOR i = 1 TO FCOUNT()
+   f = FIELD(i)
+   ? f, TYPE(f), &f
+NEXT
+```
+```output
+NUMBER N       2001
+NAME C O'Brien
+DAY D 24/01/2026
+AMOUNT N        474.93
+PAID L .F.
+```
+
+`samples/look.prg` does just that: it shows and changes any table, in 80 lines.
+
+- Only a **name** can be in the variable, not a calculation or a condition. (In Clipper it could be anything; that needs a compiler on the C64.)
+- A macro is slower than the name itself. In a loop over a big table, choose with `DO CASE` instead.
+- For the name of a file you don't need one: `USE (file)`.
+- `price1`, `price2`, `price3`? Use an array (chapter 5).
+
+---
+
+## 14 Bigger programs
 
 Put a procedure in a file of its own, and it is only loaded when it is called. `invoice.prg`:
 
@@ -716,14 +769,18 @@ Invoice       2001
 Invoice       2002
 ```
 
-- The compiler finds the file next to the main program, and makes `invoice.kp`, which must be on the same disk. The option `-d` sees to that.
+- The compiler finds the file next to the main program, and makes `invoice.kp`, which must be on the same disk. So must the `.kl` file: it has the line
+  numbers for messages. The option `-d` sees to all of that.
 - Loaded code stays in memory as long as there is room. The second call is then quick.
 - **What goes where?** Keep the menu and small functions that everybody uses in the main file. Put every form, list and report in a file of its own. A file
   should not be bigger than about 1 KB of p-code; the compiler tells how big they are.
 - `SET PROCEDURE TO tools` adds the procedures of `tools.prg` to the main program, always in memory.
 
+**How big can it be?** What is on the disk hardly counts: a test with 2,500 lines in 92 files ran with two tables open. The limits are 100 files and 64 KB of p-code
+for all together, some 4,000 lines.
+
 **Memory.** The compiler ends with `... free for texts`. Tables, indexes, loaded files and texts share that. With one table 3,000 bytes is
-comfortable, with two 5,000.
+comfortable, with two 5,000. (A program with only a menu begins with about 7,000.)
 
 **Speed.** The disk is what takes time, not the calculating. So:
 
@@ -738,7 +795,7 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 
 ---
 
-## 14 When something goes wrong
+## 15 When something goes wrong
 
 **The compiler** stops at the first mistake and tells the line. "Not there yet" means that Clipper has it, but Ketch doesn't.
 
@@ -751,7 +808,7 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 | number too big | a result over the limit, or a number that doesn't fit in its field |
 | division by zero | |
 | text longer than 255 | |
-| out of memory | too many tables or too much code at the same time: see chapter 13 |
+| out of memory | too many tables or too much code at the same time: see chapter 14 |
 | too many variables | more than 207 at a time, the elements of arrays included |
 | no such element | the number of an array element is 0, or higher than the array is long |
 | too many calls | more than 32: often a procedure that calls itself |
@@ -765,12 +822,15 @@ and a day to pay, payments, a list of orders that are too late, invoices and lis
 | CONTINUE without LOCATE | |
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
+| Error in place 1234 | the file with the line numbers (`.KL`) isn't on the disk. `ketch.py -l` lists the places |
 | A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
 
-## 15 All statements
+## 16 All statements
+
+The details are in `REFERENCE.md`.
 
 `[ ]`: can be left out. `|`: one of these. *scope*: see chapter 9.
 
@@ -844,7 +904,9 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 
 ---
 
-## 16 All functions
+## 17 All functions
+
+The details are in `REFERENCE.md`.
 
 | Function | gives | Example |
 |---|---|---|
@@ -852,6 +914,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `ACOPY(from, to [, first [, n [, place]]])` | copies elements | |
 | `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
 | `AFILL(a, value [, first [, n]])` | gives elements this value | |
+| `ALLTRIM(text)` | without blanks in front and at the end | |
 | `ASC(text)` | the code of the first character | `ASC("A")` is 65 |
 | `ASCAN(a, value [, first [, n]])` | the number of the element with this value, or 0 | |
 | `ASORT(a [, first [, n]])` | puts elements in order | |
@@ -867,6 +930,8 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `DTOS(date)` | the date as YYYYMMDD | `"20261225"` |
 | `EMPTY(value)` | only blanks, 0, .F. or no date? | `EMPTY("  ")` is .T. |
 | `EOF()` | past the last record? | |
+| `FCOUNT()` | the number of fields | |
+| `FIELD(n)` | the name of field n | |
 | `FILE(name)` | is this file on the disk? Without an ending it means .DBF | `FILE("names.64x")` |
 | `FOUND()` | did the last SEEK, LOCATE or CONTINUE find something? | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
@@ -897,6 +962,7 @@ File names stand without quotes, or as an expression between brackets: `USE (nam
 | `SUBSTR(text, from [, n])` | a part | `SUBSTR("Ketch", 2, 3)` is "etc" |
 | `TRANSFORM(value, picture)` | as text in this form | `TRANSFORM(1234.5, "9,999.99")` is "1,234.50" |
 | `TRIM(text)`, `RTRIM(text)` | without blanks at the end | |
+| `TYPE(name)` | the kind of this field or variable | |
 | `UPPER(text)` | in capitals | |
 | `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |
 | `YEAR(date)` | | |

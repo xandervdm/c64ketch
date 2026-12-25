@@ -1,0 +1,25 @@
+         5          6 N U C
+         7
+         8          8
+         9 LASTNAME BALANCE []
+LASTNAME C Smith
+FIRSTNAME C John
+COMPANY C Smith & Sons Ltd
+CITY C Auckland
+COUNTRY C New Zealand
+PHONE C 09 555 0101
+BALANCE N       1250.50
+SINCE D 12/03/1984
+ACTIVE L .T.
+none
+none!          Smith & Sons Ltd
+Auckland
+Kowalski                  0.00
+         4
+     58408.14
+       474.93                both.
+089 555 0177
+Mller
+A
+
+Error in line 50: no such variable

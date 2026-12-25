@@ -14,22 +14,24 @@ All words are little endian. Offsets count from the first byte of the p-code.
 | 2 | byte | version |
 | 3 | byte | number of procedures |
 | 4 | word | length of all of it |
-| 6 | word | offset of the line table |
+| 6 | word | offset of the names of the files |
 | 8 | word | offset of the names |
 | 10 | 4 bytes each | the procedures: word where it starts, byte number of LOCALs, byte how many of them are parameters. Number 0 is the main program |
 | then | byte | number of source files; the main program is the first |
 | | byte | how many of them stay in memory; these come first |
 | | word | a check number, for the files on the disk |
-| | 4 bytes each | the source files: word where its code starts, word offset of its line table. One more at the end, for where the last one ends |
+| | byte, 0 | how many `USE`s there are that open a table |
+| | 4 bytes each | the source files: word where its code starts, word offset of its name. One more at the end, for where the last one ends |
 | | | code of the files that stay in memory |
-| | | line tables, one for each source file, which begins with its name (length in front; empty for the main program): for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
+| | | the name of each source file, with its length in front. If there are files on the disk, the first is the name of the program, and the line tables are in NAME.KL. Else the first is empty, and its line table comes behind it: for each statement a byte (bytes of code since the last one) and a byte (lines since the last one). 255 in either: 255 more, and go on with the next pair. Ends with 0, 0 |
 | | | names: how many, then each with its length in front. `USE` looks here which names are fields |
 
 Behind it `ketch.py` puts the font (1 KB) and the part of the runtime that works under the I/O chips ($D000). At the start the runtime
 moves these to their places, and the line tables and names behind the code there if they fit; else they stay. From there on
 texts are written.
 
-The line table is only read to tell the line of an error, so it takes memory but no time.
+**NAME.KL** has the line tables of a program with files on the disk: a word, the check number - 1, then one table for each source file. It is only read
+to tell the line of an error. Without it the message has the place in the p-code instead (`ketch.py -l` shows those).
 
 **Files on the disk.** The code of the other source files is in NAME.KP: a word, the check number + the number of the file, then the
 code. Offsets count on through all files, as if their code stood behind each other, so an offset also tells the file. The code itself has no
@@ -131,6 +133,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 93 | ESTORE | pop a value, a number and an array: store it there |
 | 94 | EREF | pop a number and an array, push where the element is, for GET with b + 8 |
 | 95 | GETVAL | in a RANGE: push the value of the GET |
+| 96 | MACRO | pop a text: the name that the next instruction means, which has 255 as its s |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

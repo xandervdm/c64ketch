@@ -62,9 +62,9 @@ def image(files, title='KETCH'):
         entries.append(b'\x82' + bytes(places[0]) + name.upper().encode()[:16].ljust(16, b'\xa0') + bytes(9)
                        + len(parts).to_bytes(2, 'little'))
     free[18].discard(0)
-    dirs = [1 + 3 * k % 18 for k in range(18)]          # 1 4 7 ... are free; no more than 6 blocks: 48 files
-    if len(entries) > 48:
-        sys.exit('more than 48 files')
+    dirs = [s for first in (1, 2, 3) for s in range(first, 19, 3)]          # 1 4 7 ... 2 5 8 ...: all of track 18
+    if len(entries) > 144:
+        sys.exit('more than 144 files')
     for k in range(0, max(len(entries), 1), 8):
         more = len(entries) > k + 8
         put(18, dirs[k // 8], bytes((18, dirs[k // 8 + 1]) if more else (0, 255)) + b'\0\0'.join(entries[k:k + 8]))

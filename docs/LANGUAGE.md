@@ -1,6 +1,7 @@
 # What works in C64 Ketch
 
-The short list, for those who know Clipper. `MANUAL.md` explains the language with examples.
+The short list, for those who know Clipper. `TUTORIAL.md` is for beginners, `MANUAL.md` explains the language with examples, and
+`REFERENCE.md` has the details of every statement and function.
 
 Anything not listed here doesn't work yet. The compiler says so, with the line.
 
@@ -30,10 +31,12 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 `INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
 `SET ORDER TO 0` or `1`, `SEEK value`, `REINDEX`.
 
+**Macros:** `&name`, where the text is the name of a field or variable: in values, `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER` and before `=`.
+
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ACOPY ADEL AFILL AINS ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
-LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM
+**Functions:** `ABS ACOPY ADEL AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDNAME FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
+LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
 UPPER VAL YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -65,8 +68,9 @@ UPPER VAL YEAR`.
 - `SET PROCEDURE TO tools`, in the main program, adds the procedures of `tools.prg` to the part that is always in memory: for
   small functions that are used everywhere.
 - Good files are big and seldom used, such as a form or a report. A loop that calls a file which doesn't fit beside
-  its caller loads code all the time. Up to 32 files; the p-code of all together can be 64 KB.
-- An error tells the file and its line: `Error in INVOICE, line 12: ...`.
+  its caller loads code all the time. Up to 100 files; the p-code of all together can be 64 KB, some 4,000 lines.
+- An error tells the file and its line: `Error in INVOICE, line 12: ...`. The line numbers are in a file too, `MY.KL` for `my.prg`. Without it on the disk
+  the message has a "place" instead of a line.
 - All files belong together: after compiling, copy all of them to the disk (`ketch.py my.prg -d` makes a disk with everything).
 
 ## LOCAL and STATIC, from Clipper 5
@@ -167,7 +171,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Division** keeps up to 6 decimals and shows 2, or more if one of the numbers has more. So
   `1 / 3 * 3` is 0.999999, shown as 1.00, but `1 / 3 * 3 = 1` is .F.
 - **Texts** have at most 255 characters.
-- **Limits:** 207 variables and array elements at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
+- **Limits:** 207 variables and array elements at a time, 248 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
@@ -175,4 +179,5 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`. `ADIR`, `AFIELDS` and `ACHOICE` aren't there yet.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
-- `-` between texts, `**` and `&` macros don't exist.
+- `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it, `&f.2` and `alias->&f` don't work. `TYPE()` takes a name
+  too, not an expression.

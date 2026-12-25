@@ -1,36 +1,72 @@
 # C64 Ketch
 
-A language in the style of dBASE III and Clipper Summer '87 for writing Commodore 64 programs. The
-compiler runs on a PC or Mac (Python 3); the program runs on a stock C64.
+**Write business programs for the Commodore 64, in a language made for them.** Ketch is in the style of dBASE III and Clipper Summer '87, which
+ran many small businesses in the eighties. You write on a PC or Mac; the program runs on a stock C64 with a disk drive.
 
-**An experiment.** It has variables, procedures, menus, forms with checked input, and tables
-(standard `.DBF` files), each with an index. It prints to a printer or a text file. **`docs/MANUAL.md` is the manual of the language**; `docs/LANGUAGE.md`
-is the short list of what works.
+```
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SEEK "SMITH"
+IF FOUND()
+   @ 5, 10 SAY "Balance" GET balance PICTURE "99,999.99" RANGE 0,
+   READ
+   COMMIT
+ENDIF
+SUM balance TO total FOR country = "Canada"
+? "Together", total
+```
+
+- **Tables** in real `.DBF` files, which Excel and LibreOffice can read, with an index to find things quickly
+- **Forms** with checked input, **menus**, and **80 columns** on the screen
+- **Exact decimals**: amounts are always right to the cent
+- **Dates**, arrays, macros, up to six tables at a time, and printing to a printer or a text file
+- **Big programs**: parts are loaded from the disk when they are needed, up to some 4,000 lines
+
+**New here? Begin with [docs/TUTORIAL.md](docs/TUTORIAL.md):** in an evening you make a program for the stock of a small shop.
+
+| | |
+|---|---|
+| [docs/TUTORIAL.md](docs/TUTORIAL.md) | getting started, step by step |
+| [docs/MANUAL.md](docs/MANUAL.md) | the whole language explained, with examples |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | every statement and function, to look things up |
+| [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
+| [docs/PCODE.md](docs/PCODE.md) | how it works inside |
+
+**It is young.** It has been tested in VICE and with thousands of generated programs, but not on real hardware yet.
+
+## Building it
+
+You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, in the PATH or in `$OSCAR64`. For the tests also a C++ compiler (`c++`).
 
     ./build.sh            build the runtime, the samples and two disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), look (any table), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything
 
-Your own program: `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
+## Your own program
+
+    python3 compiler/ketch.py my.prg -r customer.dbf        compile it, put it on a disk with this table, start VICE
+    python3 tools/makedbf.py customer.dbf "name C 20, balance N 10 2"      make a table
+
+`-r` and `-d` make a new disk each time: what was entered on the old one is gone, unless you copy the table back first (`c1541 -attach build/my.d64 -read customer.dbf customer.dbf`).
+
+`python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
 runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
 needs. By hand: if it uses tables, copy `build/ketchopen.prg`, `ketchindex.prg`,
-`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg` and `ketchprint.prg` to its disk too, as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` files that the
+`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg` and `ketchprint.prg` to its disk too, as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
 compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
+
+## What is where
 
 | | |
 |---|---|
 | `compiler/ketch.py` | the compiler |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
-| `docs/MANUAL.md` | the manual of the language: explanation, examples, all statements and functions |
-| `docs/LANGUAGE.md` | for those who know Clipper: what works, and what differs from Summer '87 |
-| `docs/PCODE.md` | the p-code between the two |
-| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals |
-| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the manual; `c64`: the simulator they run in |
-| `tools` | disk images, the speed measurement, what takes the memory |
+| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `tutorial`: the program of the tutorial |
+| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
+| `tools` | making tables, disk images, the speed measurement, what takes the memory |
 
-The tests need a C++ compiler (`c++`). Building the runtime needs [Oscar64](https://github.com/drmortalwombat/oscar64).

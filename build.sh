@@ -1,7 +1,7 @@
 #!/bin/sh
-#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, build/big.d64
+#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
-#   ./build.sh run hello    ... or hello, orders, bench, big
+#   ./build.sh run hello    ... or hello, look, orders, bench, big
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 cd "$(dirname "$0")"
@@ -19,24 +19,24 @@ python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg"
-for p in samples/customer samples/hello samples/orders samples/big bench/bench; do
+for p in samples/customer samples/look samples/hello samples/orders samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
-KP=
+KP=customer.kl=build/customer.kl
 for p in newone find change showorders stillopen browse neworder invoice payment overdue printdue printto total months house; do KP="$KP $p.kp=build/$p.kp"; done
 python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.dbf=samples/customer.dbf \
     orders.dbf=samples/orders.dbf $KP $PARTS \
-    hello=build/hello.c64.prg bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
+    bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
 python3 tools/shorten.py samples/customer.dbf build/cust20.dbf 20
 python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=samples/orders.dbf \
-    customer.dbf=build/cust20.dbf $PARTS || exit 1
+    customer.dbf=build/cust20.dbf look=build/look.c64.prg hello=build/hello.c64.prg $PARTS || exit 1
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch
     [ "$P" = "big" ] && DISK=big
-    [ "$P" = "orders" ] && DISK=orders
+    [ "$P" = "orders" ] || [ "$P" = "look" ] || [ "$P" = "hello" ] && DISK=orders
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done
     # (-joydev2 0: else VICE can use keys such as the space bar as a joystick)
