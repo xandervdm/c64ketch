@@ -4,7 +4,7 @@
 Oscar64 now and then makes wrong machine code; a few chosen examples don't find that.
 What must come out is worked out here with Python's Decimal, by the rules in docs/LANGUAGE.md.
 """
-import random, sys
+import datetime, random, sys
 from decimal import Decimal as Dec, ROUND_HALF_UP, getcontext
 import run
 import ketch
@@ -89,13 +89,53 @@ def show(r):
     return s
 
 
+def dates(rng, n):
+    """Lines that calculate with dates, and what they must print"""
+    out = []
+    first, days = datetime.date(1801, 1, 1), 145000
+    def text(d):
+        return d.strftime('%d/%m/%Y') if d.year >= 1000 else ''
+    while len(out) < n:
+        a, b = (first + datetime.timedelta(rng.randrange(days)) for _ in 'ab')
+        k = rng.choice((1, 3, 30, 60, 400, 9999, 32767))
+        k = rng.randint(-k, k)
+        ca, cb = ('CTOD("%s")' % text(d) for d in (a, b))
+        what = rng.randrange(6)
+        if what == 0:
+            c = a + datetime.timedelta(k)
+            out.append(('%s + (%d)' % (ca, k), text(c)))
+        elif what == 1:
+            out.append(('%s - (%d)' % (ca, k), text(a - datetime.timedelta(k))))
+        elif what == 2:
+            out.append(('%s - %s' % (ca, cb), str((a - b).days)))
+        elif what == 3:
+            out.append(('DOW(%s)' % ca, str(a.isoweekday() % 7 + 1)))
+        elif what == 4:
+            out.append(('YEAR(%s) * 10000 + MONTH(%s) * 100 + DAY(%s)' % (ca, ca, ca), a.strftime('%Y%m%d')))
+        else:                                           # typed: right or wrong
+            d, m, y = rng.randint(0, 32), rng.randint(0, 13), rng.choice((1900, 2000, 2024, 2026, 2100, a.year))
+            if rng.random() < .3:
+                d, m = rng.randint(28, 30), 2
+            short = 1930 <= y < 2030 and rng.random() < .5
+            typed = rng.choice(('%d/%d/', '%02d.%02d.', '%02d-%d-')) % (d, m) + ('%02d' % (y % 100) if short else str(y))
+            try:
+                want = text(datetime.date(y, m, d))
+            except ValueError:
+                want = '/  /'
+            out.append(('CTOD("%s")' % typed, want))
+    return [('? ' + t, (t, w)) for t, w in out]
+
+
 def main():
     rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 5
     rng = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 64)
     bad = total = 0
     for n in range(rounds):
         lines, want = [], []
-        while len(lines) < 250:
+        for line, w in dates(rng, 36):
+            lines.append(line)
+            want.append(w)
+        while len(lines) < 180:
             a, b, op = number(rng), number(rng), rng.choice('+-*/%<=>')
             text = '%s %s %s' % (a.v, op, b.v if b.v >= 0 else '(%s)' % b.v)
             if op in '<=>':
@@ -115,7 +155,7 @@ def main():
         got = [l.strip() for l in text.strip('\n').split('\n')]
         for (t, w), g in zip(want, got + ['nothing'] * len(want)):
             total += 1
-            same = g == w or (w[0] != '.' and g.lstrip('-') == w.lstrip('-') and Dec(w) == 0)
+            same = g == w or (w[0] in '-0123456789' and '/' not in w and g.lstrip('-') == w.lstrip('-') and Dec(w) == 0)
             if not same:
                 bad += 1
                 if bad <= 20:

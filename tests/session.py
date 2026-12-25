@@ -4,7 +4,7 @@
     python3 tests/session.py [-v]       -v also shows the screens
 
 The screens are read from the picture; the tables are read from the disk image afterwards."""
-import os, sys
+import datetime, os, sys
 import run, screen
 from session_tools import files, table
 import ketch
@@ -51,34 +51,86 @@ disk = [('customer.dbf', sample)]
 
 # ---- The sample program: menu, form with VALID, saving ----
 source = open(os.path.join(ROOT, 'samples/customer.prg')).read()
+orders = open(os.path.join(ROOT, 'samples/orders.dbf'), 'rb').read()
+rows = table(orders)
 s, f = play('customer', source,
-            '{SNAP}{RET}'                               # New customer
-            '{RET}{SNAP}'                               # no name: VALID says no
-            'Smith{RET}{SNAP}'                          # is there already
-            '{CLR}Zeilstra{RET}Sneek{RET}'
-            '-5{RET}{SNAP} 1234.567{RET}'               # RANGE 0,
-            '31/2/2026{RET}{SNAP} 1.12.2026{UP}'        # no such date; back to the number
-            '{RET}{RET}{SNAP}'
-            't{SNAP} '                                 # Total (a letter chooses)
-            'fzeil{RET}{SNAP}{RET}Jan{RET}{RET}{CLR}Drachten{STOP}'      # Find by the first letters, change
-            'fqqq{RET}{SNAP} ' 'b{SNAP}   {STOP}{SNAP} ', disk, find=ketch.finder(os.path.join(ROOT, 'samples/customer.prg')))
+            '{SNAP}{RET}{SNAP}'                         # 0, 1: the day, the menu
+            'n{RET}{SNAP}'                              # 2: New customer; no name: VALID says no
+            'Smith{RET}{SNAP}'                          # 3: is there already
+            '{CLR}Zeilstra{RET}{RET}{RET}Sneek{RET}{RET}{RET}'
+            '-5{RET}{SNAP} 1234.567{RET}'               # 4: RANGE 0,
+            '31/2/2026{RET}{SNAP} 1.12.2026{UP}'        # 5: no such date; back to the number
+            '{RET}{RET}{SNAP}'                          # 6
+            't{SNAP}{RET}'                              # 7: Totals (a letter chooses)
+            'fzeil{RET}{SNAP}'                          # 8: Find by the first letters
+            'c{RET}Jan{RET}{RET}{CLR}Drachten{STOP}{SNAP}l'     # 9: change
+            'fsmi{RET}o{SNAP}{RET}'                     # 10: the orders of Smith
+            'd{SNAP}{RET}l'                             # 11: can't be deleted
+            'ftre{RET}n{SNAP}pc{CLR}Trembley{SRET}o{SNAP}{RET}l'  # 12, 13: the orders get the new name too
+            'ftan{RET}d{SNAP}l'                         # 14: deleted
+            'ezei{RET}{RET}100{RET}{RET}{SNAP}y'        # 15: an order
+            'p2001{RET}{SNAP}y2002{RET}{SNAP}{RET}999{RET}{SNAP}{RET}{RET}'   # 16 - 18: payments
+            'o{SNAP}{RET}'                              # 19: overdue
+            'm{SNAP}{RET}'                              # 20: months
+            'bo{SNAP}{RET}{RET}{SNAP}{RET}'             # 21, 22: browse those that owe money
+            'h{SNAP}yy{SNAP}{RET}'                      # 23, 24: housekeeping
+            'fqqq{RET}{SNAP}{RET}'                      # 25
+            'ba{SNAP}{STOP}l{SNAP} ',                   # 26, 27
+            disk + [('orders.dbf', orders)], find=ketch.finder(os.path.join(ROOT, 'samples/customer.prg')))
 new = table(f['CUSTOMER.DBF'])
-check('menu', '40 customers in the file' in s[0])
-check('empty name', 'Please type a name' in s[1])
-check('name known', 'in the file already' in s[2], s[2])
-check('negative', '-5.00' in s[3] and 'Range: 0 to' in s[3], s[3])
-check('bad date', 'Not a valid value' in s[4] and '1,234.57' in s[4], s[4])
-check('41 now', '41 customers in the file' in s[5], s[5])
-total = sum(round(float(r['BALANCE']) * 100) for r in old) + 123457
-check('total', '{:,.2f}'.format(total / 100) in s[6], s[6])
-check('found', 'Zeilstra' in s[7] and 'Sneek' in s[7], s[7])
-check('not found', 'Not found.' in s[8], s[8])
-names = [l.split()[1] for l in s[9].split('\n') if l.strip()[:1].isdigit()]
-check('browse in order', len(names) > 15 and names == sorted(names, key=str.upper), s[9])
-check('goodbye', 'Goodbye.' in s[10] and 'Press a key' in s[10], s[10])
-check('old records', new[:40] == old)
-check('new record', len(new) == 41 and new[40]['LASTNAME'].strip() == 'Zeilstra' and new[40]['BALANCE'] == '   1234.57' and new[40]['FIRSTNAME'].strip() == 'Jan'
-      and new[40]['CITY'].strip() == 'Sneek' and new[40]['SINCE'] == '20261201' and new[40]['ACTIVE'] == 'T', new[40:])
+TODAY = datetime.date(2026, 12, 25)
+def day(r):
+    return datetime.date(int(r['DAY'][:4]), int(r['DAY'][4:6]), int(r['DAY'][6:]))
+def euro(cents):
+    return '{:,.2f}'.format(cents / 100)
+def cents(r, field='AMOUNT'):
+    return round(float(r[field]) * 100)
+check('today', 'date today? ' in s[0] and '25/12/2026' in s[0], s[0])
+check('menu', '40 customers in the file' in s[1] and '24 orders' in s[1], s[1])
+check('empty name', 'Please type a name' in s[2])
+check('name known', 'in the file already' in s[3], s[3])
+check('negative', '-5.00' in s[4] and 'Range: 0 to' in s[4], s[4])
+check('bad date', 'Not a valid value' in s[5] and '1,234.57' in s[5], s[5])
+check('41 now', '41 customers in the file' in s[6], s[6])
+total = sum(cents(r, 'BALANCE') for r in old) + 123457
+check('total', euro(total) in s[7] and euro(sum(map(cents, rows))) in s[7] and euro(sum(cents(r) for r in rows if r['PAID'] == 'F')) in s[7], s[7])
+check('found', 'Zeilstra' in s[8] and 'Sneek' in s[8] and '0 years' in s[8], s[8])
+check('changed', 'Jan' in s[9] and 'Sneek' in s[9] and 'Drachten' not in s[9], s[9])
+smith = [r for r in rows if r['NAME'].strip() == 'Smith']
+check('his orders', all(r['NUMBER'].strip() in s[10] and '%.2f' % float(r['AMOUNT']) in s[10] for r in smith) and s[10].count('open') == sum(r['PAID'] == 'F' for r in smith), s[10])
+check('open orders', 'has open orders' in s[11], s[11])
+check('next', 'Name     Tr' not in s[12] and 'Name     Um' in s[12] or 'Name     V' in s[12], s[12])
+check('new name', 'Name     Trembley' in s[13] and '2008' in s[13] and '814.92' in s[13], s[13])
+check('deleted', 'Tanaka' in s[14] and 'DELETED' in s[14], s[14])
+check('order', '2025' in s[15] and '21.00' in s[15] and '121.00' in s[15] and '24/01/2027' in s[15], s[15])
+check('payment', "O'Brien" in s[16] and '474.93' in s[16] and '%d days ago' % (TODAY - day(rows[0])).days in s[16], s[16])
+check('paid already', 'paid already' in s[17], s[17])
+check('no such order', 'no such order' in s[18], s[18])
+late = [r for r in rows if r['PAID'] == 'F' and r is not rows[0] and (TODAY - day(r)).days > 30]
+lines = [l for l in s[19].split('\n') if '/' in l and l.strip()[:2] == '20']
+check('overdue', len(lines) == len(late) and all(int(l.split('  ')[-1].strip(' !')) == (TODAY - day(r)).days - 30 for l, r in zip(lines, late)), s[19])
+check('overdue together', euro(sum(map(cents, late))) in s[19], s[19])
+for m, l in enumerate(s[20].split('\n')[5:17]):
+    x = sum(cents(r) for r in rows if day(r).month == m + 1) + (12100 if m == 11 else 0)
+    check('month %d' % (m + 1), euro(x) in l and l.count('=') == min(50, x // 4000), l)
+names = [l.split()[1 - (l[0] != '*' and 1)] for l in (s[21] + s[22]).split('\n') if '/' in l and '.' in l]
+owe = [r for r in new if float(r['BALANCE']) > 0]
+check('browse those that owe', '%d customers' % (len(owe) + 1) in s[22] and names == sorted(names, key=str.upper), s[21] + s[22])
+check('housekeeping', '2 deleted customers' in s[23] and 'Ready' in s[24], s[23] + s[24])
+check('not found', 'Not found.' in s[25], s[25])
+check('browse all', s[26].count('/') > 34, s[26])
+check('goodbye', 'Goodbye.' in s[27] and 'Press a key' in s[27], s[27])
+want = [dict(r) for r in old if r['LASTNAME'].strip() != 'Tanaka' and not r['deleted']]
+want[1].update(LASTNAME='Trembley'.ljust(16))
+want[3].update(BALANCE='%10.2f' % (float(want[3]['BALANCE']) - 474.93))      # (O'Brien)
+check('old records', new[:38] == want, [(n, w) for n, w in zip(new, want) if n != w])
+check('new record', len(new) == 39 and new[38]['LASTNAME'].strip() == 'Zeilstra' and new[38]['BALANCE'] == '   1355.57' and new[38]['FIRSTNAME'].strip() == 'Jan'
+      and new[38]['CITY'].strip() == 'Sneek' and new[38]['SINCE'] == '20261201' and new[38]['ACTIVE'] == 'T', new[38:])
+now = table(f['ORDERS.DBF'])
+want = [dict(r, NAME=r['NAME'].replace('Tremblay', 'Trembley')) for r in rows]
+want[0]['PAID'] = 'T'
+want.append(dict(deleted=False, NUMBER='  2025', NAME='Zeilstra'.ljust(16), DAY='20261225', AMOUNT='   121.00', PAID='F'))
+check('orders', now == want, [(n, w) for n, w in zip(now, want) if n != w])
 
 # ---- tests/prg/tables.prg again, for what it leaves on the disk ----
 source = open(os.path.join(ROOT, 'tests/prg/tables.prg')).read()
@@ -261,7 +313,6 @@ for what, more in ('not there', []), ('of another one', other.parts):
     check(what + ': saved', table(files(os.path.join(run.OUT, 'missing.d64'))['CUSTOMER.DBF'])[0]['CITY'].strip() == 'Here')
 
 # ---- The sample with two tables ----
-orders = open(os.path.join(ROOT, 'samples/orders.dbf'), 'rb').read()
 for drive in [], ['-sd']:
     s, f = play('orders', open(os.path.join(ROOT, 'samples/orders.prg')).read(), '{SNAP} {SNAP}  ',
                 [('customer.dbf', run.shorten.first(sample, 20)), ('orders.dbf', orders)], more=drive)

@@ -30,6 +30,8 @@ FUNCTIONS = {
     'LASTKEY': (0, 0), 'DTOC': (1, 1), 'CTOD': (1, 1), 'DTOS': (1, 1), 'EMPTY': (1, 1), 'ROW': (0, 0),
     'COL': (0, 0), 'FOUND': (0, 0),
     'TRANSFORM': (2, 2), '(RANGE)': (3, 3), 'SELECT': (0, 0),
+    'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2), 'ROUND': (2, 2),
+    'FILE': (1, 1),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC'}
@@ -392,6 +394,24 @@ class Compiler:
             self.patch(out)
             self.expect(')')
             return
+        if name in ('LEFT', 'RIGHT', 'MOD') and name not in self.own:       # these are others in disguise
+            self.expr()
+            self.expect(',')
+            if name == 'LEFT':                          # SUBSTR(s, 1, n)
+                self.emit('INT', 1)
+                self.expr()
+            elif name == 'RIGHT':                       # SUBSTR(s, -n, n)
+                at = self.i
+                self.expr()
+                self.emit('NEG')
+                self.i = at
+                self.expr()
+            else:
+                self.expr()
+                self.emit('MOD')
+            if name != 'MOD':
+                self.emit('FUNC', FUNCTION_NO['SUBSTR'], 3)
+            return self.expect(')')
         name = SAME_FUNCTION.get(name, name)
         if name in FUNCTIONS and name not in self.own:
             start = len(self.code)
@@ -1547,7 +1567,7 @@ def main():
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
             on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
-            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'save', 'big')]
+            on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge')]
             on += [(os.path.basename(f), f) for f in files[1:]]
             image = os.path.join(build, name + '.d64')
             data = disk.image([(n, open(f, 'rb').read()) for n, f in on])

@@ -31,28 +31,38 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x8f80, , , {code, data})
-// THE SLOT. Three parts of the runtime take turns here: KETCH.OPEN opens tables and makes small
-// indexes, KETCH.SAVE saves both, KETCH.BIG is for the indexes that stay on the disk. The first is
-// in the program file already; else use_part() loads them.
+#pragma region(main, 0x0880, 0x91c0, , , {code, data})
+// THE SLOT. Five parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
+// writes new files, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
+// them. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x8f80
-#define SLOT_END   0xa120
+#define SLOT_START 0x91c0
+#define SLOT_END   0x9e70
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x8f80, 0xa120, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x91c0, 0x9e70, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x8f80, 0xa120, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x91c0, 0x9e70, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x8f80, 0xa120, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x91c0, 0x9e70, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma overlay(ketchindex, 5)
+#pragma section(p4stamp, 0)
+#pragma section(p4code, 0)
+#pragma section(p4data, 0)
+#pragma region(part4, 0x91c0, 0x9e70, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma overlay(ketchmerge, 6)
+#pragma section(p5stamp, 0)
+#pragma section(p5code, 0)
+#pragma section(p5data, 0)
+#pragma region(part5, 0x91c0, 0x9e70, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -169,9 +179,9 @@ static const char messages[] =              // in the order of ERR_...
     "no such field\0"
     "not a key for an index\0"
     "no index is open\0"
-    "A file of the program (KETCH.... or .KP) is not on this disk, or of another version\0"
+    "A file of the program (KETCH.* or *.KP) is not on this disk, or is another version\0"
     "CONTINUE without LOCATE\0"
-    "SELECT: 0 to 6 tables, and only as many as fit in memory\0"
+    "SELECT: at most 6 tables\0"
     "no table with this alias is open\0"
     ;
 #pragma data(data)
@@ -453,6 +463,8 @@ inline byte dec_of(byte x)  { return vD[x] & 15; }
 inline byte show_of(byte x) { return vD[x] >> 4; }
 inline byte max8(byte a, byte b) { return a > b ? a : b; }
 
+#pragma optimize(push)
+#pragma optimize(size, outline)
 static const long BIG10 = 214748364;            // more than this can't be multiplied by 10
 
 // v without its last n digits, rounded once: one digit after another would make 0.12 of 0.1149
@@ -558,7 +570,88 @@ byte less4() {
     };
 }
 
+// ---- Dates ----
+// A date is a number like 20261225. Going from one to another is done month by month: that is quick enough (a
+// century takes a tenth of a second), and needs no big numbers.
+#pragma optimize(push)
+#pragma optimize(size, outline)
+#pragma code(ram_code)
+static word dy;                         // a date in pieces
+static byte dm, dd;
+__noinline static void take_apart(byte x) {
+    unsigned long v = get(x);
+    dy = (word)(v / 10000);
+    word rest = (word)(v % 10000);
+    dm = (byte)(rest / 100);
+    dd = (byte)(rest % 100);
+}
+__noinline static byte month_days() { return Dbf::month_days_(dy, dm); }
+__noinline static void next_month() { if (++dm == 13) { dm = 1; dy++; } }
+
+// Cell x, a date that isn't empty, + n days
+__noinline static void add_days_(byte x, int n) {
+    take_apart(x);
+    n += dd;
+    while (n < 1) {
+        if (!--dm) { dm = 12; dy--; }
+        n += month_days();
+    }
+    while (n > month_days()) { n -= month_days(); next_month(); }
+    set(x, dy * 10000L + (word)(dm * 100 + n));
+}
+// The days from the date in cell x to that in cell y, which is later or the same
+__noinline static long days_between_(byte x, byte y) {
+    take_apart(y);
+    word ty = dy;
+    byte tm = dm;
+    long n = dd;
+    take_apart(x);
+    n -= dd;
+    while (dy != ty || dm != tm) { n += month_days(); next_month(); }
+    return n;
+}
+// YEAR(), MONTH(), DAY()
+__noinline static word date_part_(byte x, byte which) {
+    take_apart(x);
+    return which == 0 ? dy : which == 1 ? dm : dd;
+}
+#pragma code(code)
+
+// The days from the date in cell x to that in cell y; if one is empty: 0
+__noinline static long days_between(byte x, byte y) {
+    long a = get(x), b = get(y);
+    if (!a || !b) return 0;
+    long n;
+    if (a > b) { IN_RAM(n = days_between_(y, x)); return -n; }
+    IN_RAM(n = days_between_(x, y));
+    return n;
+}
+
+void copy_cell(byte to, byte from);
+int int_of(byte x);
+// date - date, date + number, number + date, date - number
+__noinline static void date_sum(bool minus) {
+    if (vT[ry] == 'D') {
+        if (vT[rx] == 'D' && minus) {
+            long n = days_between(ry, rx);
+            vT[rx] = 'N';
+            set(rx, n);
+            return;
+        }
+        copy_cell(sp, rx);                      // number + date: the other way round
+        copy_cell(rx, ry);
+        ry = sp;
+        if (minus) vT[ry] = 'U';
+    }
+    int n = int_of(ry);
+    if (stopped || !get(rx)) return;
+    if (minus) n = -n;
+    IN_RAM(add_days_(rx, n));
+}
+#pragma optimize(pop)
+
 static void add_sub(bool minus) {
+    if (vT[rx] == 'D' || vT[ry] == 'D') { date_sum(minus); return; }
     if (vT[rx] != 'N' || vT[ry] != 'N') { error(ERR_TYPE); return; }
     if (vD[rx] != vD[ry]) {
         byte show = max8(show_of(rx), show_of(ry));
@@ -960,6 +1053,7 @@ void vm_call_at(word offset) {
     run_nested();
 }
 
+#pragma optimize(pop)
 // ---- The parts on disk ----------------------------------------------------------
 
 #define STAMP __DATE__ " " __TIME__
@@ -970,9 +1064,13 @@ __export const char stamp1[] = STAMP;
 __export const char stamp2[] = STAMP;
 #pragma data(p3stamp)
 __export const char stamp3[] = STAMP;
+#pragma data(p4stamp)
+__export const char stamp4[] = STAMP;
+#pragma data(p5stamp)
+__export const char stamp5[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -999,8 +1097,11 @@ __noinline word read_file(const char* name, word first, char* to, word size) {
 __noinline bool load_part(byte p) {
     if (part_now == p) return true;
     part_now = PART_NONE;
-    if (!read_file(p == PART_OPEN ? "KETCH.OPEN" : p == PART_SAVE ? "KETCH.SAVE" : "KETCH.BIG", SLOT_START, (char*)SLOT_START,
-                   SLOT_END - SLOT_START)) return false;
+    char name[12];
+    memcpy(name, "KETCH.", 6);
+    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGE" - 5 + p * 5, 5);
+    name[11] = 0;
+    if (!read_file(name, SLOT_START, (char*)SLOT_START, SLOT_END - SLOT_START)) return false;
     for (byte i = 0; i < sizeof(stamp); i++)
         if (((const char*)SLOT_START)[i] != stamp[i]) return false;
     part_now = p;
@@ -1062,14 +1163,15 @@ void release_index() { index.release(); }
 
 enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
-       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT };
+       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
+       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
 extern byte last_key;
 
 // The number in cell x without its decimals, as an int
-static int int_of(byte x) {
+int int_of(byte x) {
     if (vT[x] != 'N') { error(ERR_TYPE); return 0; }
     if (!vD[x]) return v0[x] | (v1[x] << 8);
     long v = get(x);
@@ -1099,6 +1201,39 @@ static void repeat(byte x, int n, char c) {
     vD[x] = n;
     set_text(x, to);
 }
+
+#pragma optimize(push)
+#pragma optimize(size, outline)
+// YEAR() to ROUND()
+__noinline static void small_function(byte f, byte x) {
+    if (f == F_MAX || f == F_MIN) {
+        copy_cell(sp, x);
+        rx = sp;
+        ry = x + 1;
+        compare(f == F_MAX ? OP_LT : OP_GT);
+        if (v0[sp]) copy_cell(x, x + 1);
+        return;
+    }
+    if (vT[x] != (f == F_ROUND ? 'N' : 'D')) { error(ERR_TYPE); return; }
+    if (f == F_ROUND) {
+        int m = int_of(x + 1);
+        byte d = dec_of(x);
+        if (m >= 0 && m < d) {
+            set(x, drop_digits(get(x), d - (byte)m));
+            vD[x] = (byte)m * 17;
+        }
+        return;
+    }
+    int m = 0;
+    if (f != F_DOW) IN_RAM(m = date_part_(x, f - F_YEAR))
+    else if (get(x)) {                          // counted from a Sunday long ago
+        vT[sp] = 'D';
+        set(sp, 19000107);
+        m = ((int)(days_between(sp, x) % 7) + 7) % 7 + 1;
+    }
+    set_int(x, m);
+}
+#pragma optimize(pop)
 
 static void function(byte f, byte n) {
     byte x = sp - n;
@@ -1299,6 +1434,14 @@ static void function(byte f, byte n) {
     case F_RANGE: range(x); break;
     case F_FOUND: set_logical(x, is_found); break;
     case F_COL: set_int(x, Console::wherex()); break;
+    case F_YEAR:
+    case F_MONTH:
+    case F_DAY:
+    case F_DOW:
+    case F_MAX:
+    case F_MIN:
+    case F_ROUND: small_function(f, x); break;
+    case F_FILE: if (use_part(PART_MERGE)) set_logical(x, file_there(x)); break;
     case F_SELECT:
         set_int(x, area + 1);
         break;

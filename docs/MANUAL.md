@@ -1,0 +1,737 @@
+# C64 Ketch: the language
+
+How to write programs in C64 Ketch, from the first line to a program with tables, forms and lists. It ends with
+all statements and functions in alphabetical order. For those who know Clipper: `LANGUAGE.md` is a short list of what works
+and what differs.
+
+Every example here is compiled by the tests, and those that show a result have been run.
+
+**Contents:** [1 Your first program](#1-your-first-program) ·
+[2 Values and variables](#2-values-and-variables) ·
+[3 Choosing and repeating](#3-choosing-and-repeating) ·
+[4 Procedures and functions](#4-procedures-and-functions) ·
+[5 The screen](#5-the-screen) ·
+[6 Tables](#6-tables) ·
+[7 Finding and sorting](#7-finding-and-sorting) ·
+[8 Many records at once](#8-many-records-at-once) ·
+[9 More than one table](#9-more-than-one-table) ·
+[10 Dates](#10-dates) ·
+[11 Bigger programs](#11-bigger-programs) ·
+[12 When something goes wrong](#12-when-something-goes-wrong) ·
+[13 All statements](#13-all-statements) ·
+[14 All functions](#14-all-functions)
+
+---
+
+## 1 Your first program
+
+Write this in any text editor and save it as `first.prg`:
+
+```ketch
+* My first program
+name = "world"
+? "Hello,", name
+? "Six times seven is", 6 * 7
+```
+```output
+Hello, world
+Six times seven is         42
+```
+
+Then, on the PC or Mac:
+
+    ./build.sh                                  once, to build the runtime
+    python3 compiler/ketch.py first.prg         makes build/first.c64.prg
+
+Load `first.c64.prg` on the C64 (or drag it into VICE) and type RUN. If the program uses tables, let the compiler make a
+disk with everything on it, which also has the tables you name:
+
+    python3 compiler/ketch.py first.prg -d customer.dbf         makes build/first.d64
+
+**The rules of writing**
+
+- One statement on a line. A `;` at the end continues it on the next line.
+- `*` at the beginning of a line makes it a comment; `&&` begins a comment behind a statement.
+- Capitals or not makes no difference: `Total`, `TOTAL` and `total` are the same. We write statements in capitals and names in
+  small letters, but you don't have to. (Between quotes it does matter.)
+- Names have letters, digits and `_`, and count to 10 characters.
+- Statements can be shortened to four letters: `REPL` for `REPLACE`.
+
+`?` begins a new line and prints, with a blank between the values. `??` goes on on the same line. `?` alone gives an empty line.
+
+---
+
+## 2 Values and variables
+
+There are four kinds of values:
+
+| Kind | Examples | |
+|---|---|---|
+| text | `"Smith"`, `'say "hi"'`, `[it's]` | at most 255 characters |
+| number | `12`, `-3.50` | exact, with at most 6 decimals |
+| date | `CTOD("25/12/2026")` | chapter 10 |
+| logical | `.T.` (true), `.F.` (false) | |
+
+A variable exists from the moment you give it a value. It can get a value of another kind later.
+
+```ketch
+price = 24.95
+count = 12
+STORE 0 TO a, b, c
+? "Together", count * price
+price = "too much"
+? price
+```
+```output
+Together        299.40
+too much
+```
+
+**Numbers are exact.** `0.1 + 0.2` is 0.3 here, and an amount of money is always right to the cent. The limit is about 2,147,000,000 without
+decimals, or 21,474,836.47 with two of them. Division keeps up to 6 decimals and shows 2.
+
+**Calculating:** `+ - * /`, `%` for the remainder, and `( )`. `+` also joins texts, and adds days to a date.
+
+**Comparing:** `=  <>  <  >  <=  >=`, and `$`: "is this text in that one?" The answer is `.T.` or `.F.`
+
+```ketch
+? 7 / 2, 7 % 2, (1 + 2) * 3
+? "Smith" = "Sm", "Smith" == "Sm", "mit" $ "Smith"
+? 3 > 2 .AND. .NOT. 5 > 6
+? ROUND(19.99 * 0.21, 2)
+```
+```output
+         3.50          1          9
+.T. .F. .T.
+.T.
+         4.20
+```
+
+**Mind the `=` between texts:** it only looks at as many characters as the text on the right has, so `"Smith" = "Sm"` is true. That is
+handy for searching. `==` is true only when both are the same. (`SET EXACT ON` makes `=` strict too; it then ignores blanks at the end.)
+
+---
+
+## 3 Choosing and repeating
+
+```ketch
+age = 17
+IF age >= 18
+   ? "Welcome"
+ELSEIF age = 17
+   ? "Next year"
+ELSE
+   ? "Sorry"
+ENDIF
+```
+```output
+Next year
+```
+
+With many possibilities `DO CASE` is easier to read. The first case that is true is done, and no other:
+
+```ketch
+weight = 480
+DO CASE
+CASE weight <= 100
+   post = 1.10
+CASE weight <= 500
+   post = 3.30
+OTHERWISE
+   post = 7.45
+ENDCASE
+? "Postage", post
+```
+```output
+Postage          3.30
+```
+
+`IIF(condition, this, that)` chooses in the middle of a line: `? IIF(paid, "paid", "open")`.
+
+**Counting** with `FOR`, and **as long as** something is true with `DO WHILE`:
+
+```ketch
+FOR i = 1 TO 3
+   ?? i * i
+NEXT
+FOR i = 10 TO 0 STEP -5
+   ?? i
+NEXT
+money = 1000.00
+years = 0
+DO WHILE money < 1200
+   money = ROUND(money * 1.05, 2)
+   years = years + 1
+ENDDO
+? "After", LTRIM(STR(years)), "years:", money
+```
+```output
+         1         4         9        10         5         0
+After 4 years:       1215.51
+```
+
+In both, `EXIT` leaves the loop and `LOOP` goes on with the next round.
+
+---
+
+## 4 Procedures and functions
+
+A **procedure** is a piece of program with a name. A **function** is one that gives a value back. Both come after the main program.
+
+```ketch
+DO Line WITH "Rope", 2, 39.50
+DO Line WITH "Anchor", 1, 189.00
+? "With VAT", Vat(39.50)
+
+PROCEDURE Line(what, count, price)
+   ? PadRight(what, 12) + STR(count * price, 8, 2)
+RETURN
+
+FUNCTION Vat(amount)
+RETURN ROUND(amount * 1.21, 2)
+
+FUNCTION PadRight(text, width)
+RETURN LEFT(text + SPACE(width), width)
+```
+```output
+Rope           79.00
+Anchor        189.00
+With VAT         47.80
+```
+
+**Which variables can it see?** That is important in bigger programs.
+
+- `LOCAL` variables, and the parameters in `( )`, belong to this procedure alone. Nobody else can see or change them. Use them wherever you can.
+- A variable that isn't declared, or is declared `PRIVATE`, can also be seen and changed by the procedures that this one calls.
+- `PUBLIC` variables can be seen everywhere, until the program ends. Use them for the few things that everybody needs.
+- A `STATIC` variable is as private as a `LOCAL`, but keeps its value between two calls.
+
+```ketch
+PUBLIC firm
+LOCAL i
+firm = "Ketch & Co"
+FOR i = 1 TO 3
+   ? Ticket()
+NEXT
+
+FUNCTION Ticket
+   STATIC n := 100
+   LOCAL i := 7                 && another i than that of the main program
+   n = n + 1
+RETURN firm + " no." + STR(n, 4)
+```
+```output
+Ketch & Co no. 101
+Ketch & Co no. 102
+Ketch & Co no. 103
+```
+
+`:=` gives the first value in the same line as the declaration. Declare variables at the top of the procedure.
+
+**Changing a variable of the caller.** `DO Swap WITH a, b` hands over the variables themselves, so `Swap` can change them. A function gets
+a copy, unless you write `@`: `ok = Read_it(@amount)`. Between extra brackets, `WITH (a)`, a procedure gets a copy too.
+
+`ketch.py -w` tells which procedures change a variable that they haven't declared: often a forgotten `LOCAL`.
+
+---
+
+## 5 The screen
+
+The screen has 25 lines (0 to 24) of 80 characters (0 to 79). `@ line, column` tells where.
+
+```ketch
+CLEAR
+@ 2, 10 TO 12, 69 DOUBLE                && a box
+@ 2, 14 SAY " INVOICE "
+@ 5, 14 SAY 1234.5 PICTURE "9,999.99"
+@ 20, 0 CLEAR                           && from here to the bottom
+WAIT "Press a key"
+```
+
+**A form** has fields that the user can fill in. `GET` puts a variable on the screen, `READ` lets the user go through them:
+
+```ketch
+LOCAL name := SPACE(20), code := "    ", amount := 0.00, date := CTOD("25/12/2026")
+CLEAR
+@ 4, 10 SAY "Name  " GET name VALID .NOT. EMPTY(name)
+@ 5, 10 SAY "Code  " GET code PICTURE "!!99"
+@ 6, 10 SAY "Amount" GET amount PICTURE "9,999.99" RANGE 0, 5000
+@ 7, 10 SAY "Date  " GET date
+READ
+IF LASTKEY() <> 27                      && 27: the user left with RUN/STOP
+   ? "Thank you,", name
+ENDIF
+```
+
+- The variable must have a value first, which decides the kind and the width: `SPACE(20)` gives a field of 20 characters.
+- `PICTURE` tells what may be typed, and how it looks. `9` is a digit, `!` a capital, `A` a letter, `X` anything. A number needs all its places:
+  `"9,999.99"`. `"@!"` makes all of it capitals. The full list is in `LANGUAGE.md`.
+- `RANGE low, high` gives the limits; one of them can be left out: `RANGE 0,`.
+- `VALID` is a condition, or a function of your own. As long as it gives `.F.` the cursor stays in the field. Such a function can also show a message, or look something up.
+
+| Key | |
+|---|---|
+| RETURN, cursor down | next field; after the last one `READ` ends |
+| cursor up | the field before |
+| SHIFT + RETURN | done, from any field |
+| RUN/STOP | leave, without the change in this field |
+| INST/DEL | take out the character to the left; with SHIFT: make room |
+| SHIFT + CLR/HOME | clear the field |
+
+**A menu.** The user chooses with the cursor keys and RETURN, or with the first letter:
+
+```ketch
+LOCAL choice := 1
+DO WHILE choice <> 0 .AND. choice <> 3
+   CLEAR
+   @ 5, 30 PROMPT "New"
+   @ 6, 30 PROMPT "List"
+   @ 7, 30 PROMPT "Stop"
+   MENU TO choice                       && 1, 2 or 3; 0 with RUN/STOP
+   DO CASE
+   CASE choice = 1
+      ? "Something new"
+   CASE choice = 2
+      ? "A list"
+   ENDCASE
+   WAIT
+ENDDO
+```
+
+**One key.** `INKEY(0)` waits for a key and gives its number, `INKEY(5)` waits at most 5 seconds, `INKEY()` doesn't wait. `UPPER(CHR(INKEY(0)))` is
+the letter. The function `Ask()` in `samples/customer.prg` shows how to use that for a question.
+
+---
+
+## 6 Tables
+
+A table is a file with records that all have the same fields. Ketch uses the `.DBF` files of dBASE: make them with C64 BASE, dBASE, FoxPro,
+LibreOffice or Python. (Ketch can't make a new one yet.) The examples use `samples/customer.dbf`, with 40 customers.
+
+```ketch
+USE customer
+? LASTREC(), "customers"
+? lastname, city, balance               && the first one
+SKIP
+? lastname, city, balance               && the next one
+GO 10
+? RECNO(), TRIM(lastname) + ", " + city
+CLOSE DATABASES
+```
+```output
+        40 customers
+Smith            Auckland             1250.50
+Tremblay         Montreal              310.00
+        10 Dubois, Lyon
+```
+
+One record is the **current** one. The names of its fields can be used like variables. A text field always has its full width; `TRIM()` takes
+the blanks at the end away.
+
+**Going through all of them** is the most used loop of all:
+
+```ketch
+LOCAL total := 0
+USE customer
+DO WHILE .NOT. EOF()                    && EOF: past the last record
+   IF country = "Ireland"
+      ? lastname, city, balance
+      total = total + balance
+   ENDIF
+   SKIP
+ENDDO
+? "Together", total
+```
+```output
+O'Brien          Dublin                785.40
+Murphy           Cork                  275.00
+Together       1060.40
+```
+
+**Changing** the current record: `REPLACE`. Mind that `city = "Cork"` makes a variable; only `REPLACE` changes the field.
+
+```ketch
+USE customer
+GO 5
+REPLACE city WITH "Kobe", balance WITH balance + 100
+APPEND BLANK                            && a new record at the end, which is now the current one
+REPLACE lastname WITH "Zeilstra", since WITH CTOD("25/12/2026"), active WITH .T.
+COMMIT                                  && now it is on the disk
+? LASTREC(), lastname, since
+```
+```output
+        41 Zeilstra         25/12/2026
+```
+
+- Changes are kept in memory until `COMMIT`, `CLOSE`, or the end of the program (also after an error in it). Use `COMMIT` when a record is
+  complete: whoever switches the C64 off before that loses the change.
+- A `GET` on a field works on the record itself: `@ 5, 10 GET city`, then `READ` and `COMMIT`.
+- `DELETE` only marks a record. `RECALL` takes the mark off, `DELETED()` tells whether it is there, and `SET DELETED ON` hides marked records.
+  `PACK` takes them out for good; that writes the whole file again.
+
+---
+
+## 7 Finding and sorting
+
+An **index** puts the records in the order of a field, and finds one quickly. It is a file of its own (`.64X`).
+
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+? TRIM(lastname)                        && the first in the alphabet
+SEEK "SMI"
+IF FOUND()
+   ? TRIM(firstname), TRIM(lastname), "from", city
+ELSE
+   ? "Not found"
+ENDIF
+```
+```output
+Adams
+John Smith from Auckland
+```
+
+- A text field needs `UPPER()`. The keys are then capitals, so look for capitals too: `SEEK UPPER(name)`. The first letters are enough.
+- Number and date fields can have an index as well: `INDEX ON balance TO custbal`.
+- `INDEX ON` reads the whole table. Next time, open the index instead of making it again:
+
+```ketch
+USE customer
+IF FILE("custname.64x")
+   SET INDEX TO custname
+ELSE
+   INDEX ON UPPER(lastname) TO custname
+ENDIF
+```
+
+- While it is open, the index follows all changes. If you changed the table without it, make it again with `REINDEX`.
+- `SET ORDER TO 0` goes back to the order of the file, `SET ORDER TO 1` to that of the index. For a loop over everything in a big table, the order of the
+  file is much faster.
+- `SET SOFTSEEK ON`: a `SEEK` that finds nothing stops at the next one in the order.
+
+**Without an index**, `LOCATE` looks at one record after another, for any condition:
+
+```ketch
+USE customer
+LOCATE FOR country = "Canada" .AND. balance > 0
+DO WHILE FOUND()
+   ? lastname, city, balance
+   CONTINUE                             && the next one that fits
+ENDDO
+```
+```output
+Tremblay         Montreal              310.00
+Williams         Toronto                64.00
+```
+
+**Only some of the records:** after `SET FILTER TO balance > 5000`, `GO TOP`, `SKIP` and `SEEK` pass over the others. `SET FILTER TO` ends it.
+
+---
+
+## 8 Many records at once
+
+These work on all records, without a loop:
+
+```ketch
+USE customer
+COUNT TO n FOR country = "New Zealand"
+SUM balance TO total FOR country = "New Zealand"
+AVERAGE balance TO mean
+? n, total, mean
+REPLACE ALL balance WITH 0 FOR balance < 100
+COUNT TO n FOR balance = 0
+? n
+```
+```output
+        10      38555.70       3078.95
+         2
+```
+
+Which records? Put one or more of these behind the command:
+
+| | |
+|---|---|
+| `ALL` | all of them |
+| `NEXT 10` | 10, from the current one on |
+| `REST` | from the current one to the end |
+| `RECORD 7` | only that one |
+| `FOR condition` | those for which it is true |
+| `WHILE condition` | from the current one on, until it isn't true any more |
+
+`COUNT`, `SUM` and `AVERAGE` take all records if you say nothing; **`REPLACE`, `DELETE` and `RECALL` only the current one.**
+
+`WHILE` with an index is a quick way to one group: `SEEK "SMITH"`, then `SUM balance TO x WHILE lastname = "Smith"`.
+
+**More totals in one go** is faster than one after another, because the disk is read once:
+
+```ketch
+USE customer
+SUM 1, balance, IIF(balance > 5000, 1, 0) TO n, total, big
+? n, total, big
+```
+```output
+        40     123158.14          9
+```
+
+---
+
+## 9 More than one table
+
+Every open table has its own **work area**, 1 to 6. `SELECT` tells which one you work with.
+
+```ketch
+SELECT 1
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SELECT 2
+USE orders
+DO WHILE .NOT. EOF()
+   IF .NOT. paid .AND. amount > 800
+      SELECT customer                   && by name is easier than by number
+      SEEK UPPER(orders->name)
+      ? orders->number, customer->lastname, customer->city, orders->amount
+      SELECT orders
+   ENDIF
+   SKIP
+ENDDO
+```
+```output
+      2008 Tremblay         Montreal              814.92
+      2017 Smith            Auckland              893.58
+```
+
+- `customer->city` is a field of another table: of the record that is current *there*. `SELECT` isn't needed for that.
+- `REPLACE customer->balance WITH 0` works as well.
+- `USE orders ALIAS o` gives it another name: `o->amount`.
+- `M->name` is the variable, if a field has the same name.
+- `SELECT 0` goes to an area that is free.
+- Every table has its own index, filter and current record.
+
+**Memory is the limit.** A table takes 1 to 2 KB, and an index 12 bytes for each record (up to 200 records; a bigger one stays on the disk). Three small tables fit well in a program that isn't
+too big.
+
+---
+
+## 10 Dates
+
+`CTOD("25/12/2026")` makes a date from a text, `DTOC()` a text from a date. Dates can be compared, and you can calculate with them:
+
+```ketch
+day = CTOD("25/12/2026")
+due = day + 30
+? "Pay before", due
+? "Days in between:", due - day
+? YEAR(due), MONTH(due), DAY(due)
+? "Day of the week:", DOW(day), SUBSTR("SunMonTueWedThuFriSat", DOW(day) * 3 - 2, 3)
+IF due < CTOD("01/02/2027")
+   ? "Still in January"
+ENDIF
+```
+```output
+Pay before 24/01/2027
+Days in between:         30
+      2027          1         24
+Day of the week:          6 Fri
+Still in January
+```
+
+- `date + number` and `date - number` give a date, `date - date` the number of days between. Months and leap years are taken care of. At most 32,767 days at a time.
+- **The last day of a month:** the first of the next month, minus 1.
+- `SET DATE AMERICAN` makes it MM/DD/YYYY, `SET DATE ANSI` YYYY-MM-DD. `BRITISH` (DD/MM/YYYY) is what you get at the start.
+- A date that can't exist, such as `CTOD("31/02/2026")`, becomes an empty one: `EMPTY(day)` is then `.T.`. Calculating with an empty date gives an empty date, or 0 days.
+- For the order of dates as text, `DTOS()` gives `"20261225"`.
+- **A C64 doesn't know what day it is.** Ask for it when the program starts, as `samples/customer.prg` does.
+
+---
+
+## 11 Bigger programs
+
+Put a procedure in a file of its own, and it is only loaded when it is called. `invoice.prg`:
+
+```ketch
+* file: invoice.prg
+PROCEDURE Invoice(number)
+   ? "Invoice", number
+RETURN
+```
+
+The main program needs nothing special:
+
+```ketch
+FOR i = 1 TO 2
+   DO Invoice WITH 2000 + i
+NEXT
+```
+```output
+Invoice       2001
+Invoice       2002
+```
+
+- The compiler finds the file next to the main program, and makes `invoice.kp`, which must be on the same disk. The option `-d` sees to that.
+- Loaded code stays in memory as long as there is room. The second call is then quick.
+- **What goes where?** Keep the menu and small functions that everybody uses in the main file. Put every form, list and report in a file of its own. A file
+  should not be bigger than about 1 KB of p-code; the compiler tells how big they are.
+- `SET PROCEDURE TO tools` adds the procedures of `tools.prg` to the main program, always in memory.
+
+**Memory.** The compiler ends with `... free for texts`. Tables, indexes, loaded files and texts share that. With one table 3,000 bytes is
+comfortable, with two 5,000.
+
+**Speed.** The disk is what takes time, not the calculating. So:
+
+- read a table once and not three times (chapter 8);
+- in the order of the file if the order doesn't matter: `SET ORDER TO 0`;
+- open an index with `SET INDEX TO`, rather than making it again;
+- open all tables first, and the indexes after that: the C64 then loads each part of the runtime once;
+- show a message when something takes more than a few seconds.
+
+**A complete example** is `samples/customer.prg`, with nine more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
+and a day to pay, payments, a list of orders that are too late, totals, a chart of the months, and housekeeping.
+
+---
+
+## 12 When something goes wrong
+
+**The compiler** stops at the first mistake and tells the line. "Not there yet" means that Clipper has it, but Ketch doesn't.
+
+**On the C64** the program ends with a message such as `Error in line 12: wrong type`, or `Error in INVOICE, line 3: ...`. Changes in tables are saved first.
+
+| Message | Often the cause is |
+|---|---|
+| wrong type | a text where a number is needed, or the other way round: use `STR()` or `VAL()` |
+| no such variable | a typing error, or a field while its table isn't the selected one |
+| number too big | a result over the limit, or a number that doesn't fit in its field |
+| division by zero | |
+| text longer than 255 | |
+| out of memory | too many tables or too much code at the same time: see chapter 11 |
+| too many variables | more than 207 at a time |
+| too many calls inside each other | more than 32: often a procedure that calls itself |
+| no table is open | `USE` is missing, or another work area is selected |
+| no such field | `INDEX ON` or `REPLACE` with a name that isn't in this table |
+| not a key for an index | use `UPPER(textfield)`, a number field, or a date field |
+| no index is open | `SEEK` without `INDEX ON` or `SET INDEX TO` |
+| bad file name | more than 16 characters with its ending, or empty |
+| not on the screen | a line over 24 or a column over 79 |
+| too many GETs or PROMPTs | more than 24 |
+| CONTINUE without LOCATE | |
+| no table with this alias is open | |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE or a .KP file isn't on the disk, or comes from another build |
+| 62,FILE NOT FOUND and the like | what the drive said |
+
+---
+
+## 13 All statements
+
+`[ ]`: can be left out. `|`: one of these. *scope*: see chapter 8.
+
+| Statement | |
+|---|---|
+| `? value, value ...` | print on a new line |
+| `?? value, value ...` | print on the same line |
+| `name = value`, `name := value` | give a variable a value |
+| `@ line, col SAY value [PICTURE p]` | print at a place |
+| `@ line, col [SAY text] GET name [PICTURE p] [RANGE low, high] [VALID condition]` | a field of a form; at most 24 |
+| `@ line, col TO line, col [DOUBLE]` | a box |
+| `@ line, col CLEAR [TO line, col]` | make part of the screen empty |
+| `@ line, col PROMPT text` | a line of a menu |
+| `APPEND BLANK` | add an empty record |
+| `AVERAGE values TO names [scope]` | the average of all records |
+| `CLEAR` | make the screen empty |
+| `CLOSE DATABASES` | save and close all tables |
+| `CLOSE INDEX` | close the index of this table |
+| `COMMIT` | save all changes now |
+| `CONTINUE` | the next record for `LOCATE` |
+| `COUNT TO name [scope]` | count records |
+| `DELETE [scope]` | mark as deleted |
+| `DO name [WITH value, value ...]` | call a procedure |
+| `DO CASE` · `CASE condition` · `OTHERWISE` · `ENDCASE` | choose one of many |
+| `DO WHILE condition` · `ENDDO` | repeat as long as it is true |
+| `EXIT` | leave the loop |
+| `FOR name = first TO last [STEP n]` · `NEXT` | repeat and count |
+| `FUNCTION name[(names)]` | begin a function |
+| `GO n`, `GO TOP`, `GO BOTTOM` | to a record, the first, the last |
+| `IF condition` · `ELSEIF condition` · `ELSE` · `ENDIF` | choose |
+| `INDEX ON UPPER(field) TO name` | make an index; without `UPPER()` for a number or a date |
+| `LOCAL name [:= value], ...` | variables of this procedure only |
+| `LOCATE [scope] FOR condition` | find a record without an index |
+| `LOOP` | the next round of the loop |
+| `MENU TO name` | let the user choose one of the `PROMPT`s |
+| `PACK` | take deleted records out of the file |
+| `PARAMETERS name, name ...` | names for what the caller gives; or put them in `( )` |
+| `PRIVATE name [:= value], ...` | variables of this procedure and those it calls |
+| `PROCEDURE name[(names)]` | begin a procedure |
+| `PUBLIC name [:= value], ...` | variables for the whole program |
+| `QUIT` | end the program |
+| `READ` | let the user fill in the `GET`s |
+| `RECALL [scope]` | take the mark of `DELETE` off |
+| `REINDEX` | make the open index again |
+| `REPLACE [scope] field WITH value, ...` | change fields |
+| `RETURN [value]` | back to the caller |
+| `SEEK value` | find in the index |
+| `SELECT n`, `SELECT alias` | work with another table |
+| `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI` | how dates look |
+| `SET DELETED ON`, `OFF` | hide deleted records or not |
+| `SET EXACT ON`, `OFF` | how `=` compares texts |
+| `SET FILTER TO [condition]` | only see some of the records |
+| `SET INDEX TO [name]` | open an index |
+| `SET ORDER TO 0`, `1` | the order of the file, or that of the index |
+| `SET PROCEDURE TO name` | add the procedures of another file |
+| `SET SOFTSEEK ON`, `OFF` | what `SEEK` does when it finds nothing |
+| `SKIP [n]` | n records further (1); `SKIP -1` goes back |
+| `STATIC name [:= value], ...` | private variables that keep their value |
+| `STORE value TO name, name ...` | give more variables the same value |
+| `SUM values TO names [scope]` | add up over all records |
+| `USE name [INDEX name] [ALIAS name]` | open a table; `USE` alone closes it |
+| `WAIT [text]` | print a text and wait for a key |
+
+File names stand without quotes, or as an expression between brackets: `USE (name)`.
+
+---
+
+## 14 All functions
+
+| Function | gives | Example |
+|---|---|---|
+| `ABS(n)` | the number without its minus | `ABS(-3)` is 3 |
+| `ASC(text)` | the code of the first character | `ASC("A")` is 65 |
+| `AT(what, text)` | where it begins, or 0 | `AT("l", "Hello")` is 3 |
+| `BOF()` | tried to go before the first record? | |
+| `CHR(n)` | the character with this code | `CHR(65)` is "A" |
+| `COL()` | the column of the cursor | |
+| `CTOD(text)` | a date | `CTOD("25/12/2026")` |
+| `DAY(date)` | 1 to 31 | |
+| `DELETED()` | is the record marked as deleted? | |
+| `DOW(date)` | day of the week, 1 is Sunday | |
+| `DTOC(date)` | the date as text | `"25/12/2026"` |
+| `DTOS(date)` | the date as YYYYMMDD | `"20261225"` |
+| `EMPTY(value)` | only blanks, 0, .F. or no date? | `EMPTY("  ")` is .T. |
+| `EOF()` | past the last record? | |
+| `FILE(name)` | is this file on the disk? Without an ending it means .DBF | `FILE("names.64x")` |
+| `FOUND()` | did the last SEEK, LOCATE or CONTINUE find something? | |
+| `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
+| `INKEY([seconds])` | the number of the key pressed, or 0 | |
+| `INT(n)` | without decimals | `INT(-2.7)` is -2 |
+| `LASTKEY()` | the last key; 27 is RUN/STOP, 13 RETURN | |
+| `LASTREC()`, `RECCOUNT()` | the number of records | |
+| `LEFT(text, n)` | the first n characters | `LEFT("Ketch", 3)` is "Ket" |
+| `LEN(text)` | the number of characters | `LEN("Ketch")` is 5 |
+| `LOWER(text)` | in small letters | |
+| `LTRIM(text)` | without blanks in front | `LTRIM(STR(5))` is "5" |
+| `MAX(a, b)`, `MIN(a, b)` | the bigger, the smaller; dates too | `MAX(3, 7)` is 7 |
+| `MOD(a, b)` | the remainder, as `a % b` | `MOD(17, 5)` is 2 |
+| `MONTH(date)` | 1 to 12 | |
+| `PCOUNT()` | how many values the caller gave | |
+| `RECNO()` | the number of the record | |
+| `REPLICATE(text, n)` | the text n times | `REPLICATE("-", 5)` is "-----" |
+| `RIGHT(text, n)` | the last n characters | `RIGHT("Ketch", 3)` is "tch" |
+| `ROUND(n, decimals)` | rounded | `ROUND(2.345, 2)` is 2.35 |
+| `ROW()` | the line of the cursor | |
+| `SECONDS()` | seconds, to measure how long something takes | |
+| `SELECT()` | the number of the work area | |
+| `SPACE(n)` | n blanks | |
+| `STR(n [, width [, decimals]])` | the number as text | `STR(7.5, 6, 2)` is "  7.50" |
+| `SUBSTR(text, from [, n])` | a part | `SUBSTR("Ketch", 2, 3)` is "etc" |
+| `TRANSFORM(value, picture)` | as text in this form | `TRANSFORM(1234.5, "9,999.99")` is "1,234.50" |
+| `TRIM(text)`, `RTRIM(text)` | without blanks at the end | |
+| `UPPER(text)` | in capitals | |
+| `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |
+| `YEAR(date)` | | |

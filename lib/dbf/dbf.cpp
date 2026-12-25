@@ -84,76 +84,60 @@ const char* date_pattern() {
     return date_order == DATE_MDY ? "MM/DD/YYYY" : date_order == DATE_YMD ? "YYYY-MM-DD" : "DD/MM/YYYY";
 }
 
-// Copy a 1 or 2 digit part as 2 digits; returns its value.
-static byte put2(char* d, const char* s, byte len) {
-    d[0] = len == 2 ? s[0] : '0';
-    d[1] = s[len - 1];
-    return (byte)((d[0] - '0') * 10 + (d[1] - '0'));
+// Two digits
+__noinline static void put2(char* to, byte n) {
+    to[0] = '0' + n / 10;
+    to[1] = '0' + n % 10;
 }
 
 // Splits the text at the separators into up to three parts, remembering where each
 // begins (part[]) and how many digits it has (len[]). Then finds out which part is the
 // year, the month and the day, and checks them.
 #pragma code(dbf_rcode)
+#pragma optimize(push)
+#pragma optimize(size)
+// How many days month m of year y has. (Leap years: by 4, but by 400 for 1900, 2000 ...)
+__noinline byte month_days_(word y, byte m) {
+    if (m == 2) return y & (y % 100 ? 3 : 15) ? 28 : 29;
+    return 30 + ((m + (m >> 3)) & 1);
+}
+
+// (Ketch: written anew, half as big)
 __noinline static bool parse_date_(const char* s, byte n, char* ymd) {
-    while (n && *s == ' ') { s++; n--; }
-    while (n && s[n - 1] == ' ') n--;
-    // part/len as above; p: the part we are in
-    const char* part[3];
-    byte len[3] = {0, 0, 0};
-    byte p = 0;
-    part[0] = s;
+    // The three numbers, and how many digits each has
+    word v[3];
+    byte len[3], p = 0;
+    v[0] = v[1] = v[2] = 0;
+    len[0] = len[1] = len[2] = 0;
     for (byte i = 0; i < n; i++) {
         char c = s[i];
+        if (c == ' ') continue;
         if (is_digit(c)) {
+            // Without separators: YYYYMMDD
+            if (len[p] == (p ? 2 : 4) && p < 2) p++;
+            v[p] = v[p] * 10 + (c - '0');
             len[p]++;
-        } else if ((c == '/' || c == '.' || c == '-') && p < 2 && len[p]) {
-            part[++p] = s + i + 1;
-        } else {
-            return false;
-        }
+        } else if ((c == '/' || c == '.' || c == '-') && p < 2 && len[p]) p++;
+        else return false;
     }
-    // year, month, day: where each is in the text, and its number of digits
-    const char *yp, *mp, *dp;
-    byte yl, ml, dl;
-    if (p == 0 && len[0] == 8) {                    // YYYYMMDD
-        yp = s; mp = s + 4; dp = s + 6;
-        yl = 4; ml = dl = 2;
-    } else {
-        if (p != 2) return false;
-        // a 4 digit first part can only be a year: YYYY-MM-DD in any order setting
-        byte order = len[0] == 4 ? DATE_YMD : date_order;
-        byte yi = order == DATE_YMD ? 0 : 2;
-        byte mi = order == DATE_MDY ? 0 : 1;
-        byte di = order == DATE_DMY ? 0 : order == DATE_MDY ? 1 : 2;
-        yp = part[yi]; yl = len[yi];
-        mp = part[mi]; ml = len[mi];
-        dp = part[di]; dl = len[di];
-    }
-    if (ml > 2 || dl > 2 || !ml || !dl) return false;
-    if (yl == 2) {                                  // 00-29 = 20xx, 30-99 = 19xx
-        bool c21 = yp[0] < '3';
-        ymd[0] = c21 ? '2' : '1';
-        ymd[1] = c21 ? '0' : '9';
-        ymd[2] = yp[0];
-        ymd[3] = yp[1];
-    } else if (yl == 4) {
-        memcpy(ymd, yp, 4);
-    } else {
-        return false;
-    }
-    byte m = put2(ymd + 4, mp, ml);
-    byte d = put2(ymd + 6, dp, dl);
+    // Which is what?
+    byte yi = 2, mi = 1;
+    if (len[0] == 4 || date_order == DATE_YMD) yi = 0;
+    else if (date_order == DATE_MDY) mi = 0;
+    word y = v[yi];
+    byte m = (byte)v[mi], d = (byte)v[3 - yi - mi];
+    if (len[yi] == 2) y += y < 30 ? 2000 : 1900;
+    else if (len[yi] != 4) return false;
+    if (!m || m > 12 || !d || len[mi] > 2 || len[3 - yi - mi] > 2) return false;
+    if (d > month_days_(y, m)) return false;
+    put2(ymd, (byte)(y / 100));
+    put2(ymd + 2, (byte)(y % 100));
+    put2(ymd + 4, m);
+    put2(ymd + 6, d);
     ymd[8] = 0;
-    // (yy: last two digits of the year, cc: the first two. "& 3" is the remainder by 4 without a
-    // division, which a 6502 can't do itself.)
-    // leap year: by 4, but not 1800/1900/2100... (by 100 and not by 400)
-    byte yy = (byte)((ymd[2] - '0') * 10 + (ymd[3] - '0'));
-    byte cc = (byte)((ymd[0] - '0') * 10 + (ymd[1] - '0'));
-    bool leap = yy ? (yy & 3) == 0 : (cc & 3) == 0;
-    byte most = m == 2 ? (leap ? 29 : 28) : (m == 4 || m == 6 || m == 9 || m == 11) ? 30 : 31;
-    return m >= 1 && m <= 12 && d >= 1 && d <= most;
+    return true;
 }
+#pragma optimize(pop)
 #pragma code(code)
 bool parse_date(const char* s, byte n, char* ymd) {
     char old = mmap_set(MMAP_RAM);
@@ -1173,92 +1157,6 @@ Error Table::write_record() {
 #pragma data(dbf_fdata)
 // ---- Saving ----------------------------------------------------------------------
 
-// Write the complete table to the file opened as 'lfn': the way to save when it can't
-// be done in place. rec_buf is used to carry the data, a piece at a time.
-// ERR_FILE if the old file can't be read completely.
-Error Table::write_file(byte lfn, bool pack) {
-    read_failed = false;
-    word rb = hdr.record_bytes;
-    word total = record_count();
-
-    // count the records that will be written
-    // keep: how many records the new file will have. It must be known first, because it is in the
-    // header, and a file on these drives can only be written from start to end.
-    word keep = total;
-    if (pack) {
-        keep = 0;
-        for (word r = 0; r < total; r++) {
-            if (read_record(r) != OK) return ERR_FILE;
-            if (!is_deleted()) keep++;
-        }
-    }
-
-    // 1. Header: copied byte for byte from the file, with the new record count
-    if (seek(0) != OK) return ERR_FILE;
-    // (The header is copied and not made again, so that anything another program keeps in its
-    // unused bytes survives.)
-    word left = hdr.header_bytes;
-    bool first = true;
-    while (left) {
-        word chunk = left > DBF_MAX_RECORD ? DBF_MAX_RECORD : left;
-        read_bytes(rec_buf, chunk);
-        if (first) {
-            rec_buf[4] = (char)keep;
-            rec_buf[5] = (char)(keep >> 8);
-            rec_buf[6] = 0;
-            rec_buf[7] = 0;
-            first = false;
-        }
-        serial_write(lfn, rec_buf, chunk);
-        left -= chunk;
-    }
-    if (read_failed) return ERR_FILE;
-    cur_rec = NO_RECORD;          // rec_buf was used as a transfer buffer
-
-    // 2. Records: the RAM copy, or the unchanged ones from the file in order. As many as
-    // fit in rec_buf at a time: changing between reading and writing takes a while.
-    if (!in_cache && disk_count && seek(hdr.header_bytes) != OK) return ERR_FILE;
-    // per: records that fit in rec_buf at a time; change: the next record that has a change slot
-    word per = DBF_MAX_RECORD / rb;
-    word change = in_cache ? 0xFFFF : next_change(0xFFFF);
-    for (word r = 0; r < total;) {
-        // k: records to do in this round
-        word k = total - r;
-        if (k > per) k = per;
-        if (!in_cache && r < disk_count) {
-            // d: how many of them the file has; the rest were added since
-            word d = disk_count - r;
-            read_bytes(rec_buf, (d < k ? d : k) * rb);       // also the changed ones
-            if (read_failed) return ERR_FILE;
-        }
-        // at: the next record that was read; to: where the next record to be written goes. They
-        // only differ after a deleted record was left out (or was added, so not read at all).
-        const char* at = rec_buf;
-        char* to = rec_buf;
-        for (; k; k--) {
-            const char* src = at;
-            if (in_cache || r >= disk_count || r == change) {
-                src = record_source(r);
-                if (r == change) change = next_change(r);
-            }
-            if (!pack || src[0] != '*') {
-                if (src != to) memcpy(to, src, rb);
-                to += rb;
-            }
-            at += rb;
-            r++;
-        }
-        serial_write(lfn, rec_buf, (int)(to - rec_buf));
-    }
-    cur_rec = NO_RECORD;
-
-    // 3. dBASE end-of-file marker
-    char eof = 0x1A;
-    serial_write(lfn, &eof, 1);
-
-    return OK;
-}
-
 // ---- Saving in place (Commodore disk formats) ---------------------------------
 //
 // The file's blocks are reached with the drive's block commands through a
@@ -1355,36 +1253,8 @@ bool Table::blk_patch(unsigned long pos, const char* src, word n) {
     return true;
 }
 
-// Goes through the changed records in ascending order: the next one after 'after'
-// (0xFFFF = start), or 0xFFFF if there are no more. Added records are not included.
-word Table::next_change(word after) {
-    // start: the lowest number that will do
-    word start = after == 0xFFFF ? 0 : after + 1;
-    if (in_cache) {
-        // The bitmap is in order already, so the first bit found is the answer.
-        word end = disk_count < DBF_CHANGE_BITS ? disk_count : DBF_CHANGE_BITS;
-        for (word r = start; r < end; r++)
-            if (changed[r >> 3] & (1 << (r & 7))) return r;
-        return 0xFFFF;
-    }
-    // The slots are in the order the changes were made, so all are looked at for the lowest one.
-    word best = 0xFFFF;
-    const char* p = work_buf;
-    for (word i = 0; i < slot_count; i++) {
-        word r = *(const word*)p;
-        if (r >= start && r < disk_count && r < best) best = r;
-        p += hdr.record_bytes + 2;
-    }
-    return best;
-}
-
-// Where the current contents of a changed or added record are in RAM; null if the
-// record wasn't changed (then it is only on disk).
-const char* Table::record_source(word r) {
-    if (in_cache) return work_buf + r * hdr.record_bytes;
-    int s = find_slot(r);
-    return s >= 0 ? slot_data((word)s) : nullptr;
-}
+#define CHANGES(name) name
+#include "changes.h"
 
 // Update the file where it is on the disk, rather than writing all of it again. The
 // order of the steps matters: at no moment is there a table on the disk that can't be
@@ -1555,6 +1425,113 @@ reopen_fail:
     return result;
 }
 
+// Write the changes to the disk, in place. ERR_REWRITE: that isn't possible here, and nothing was changed: use rewrite()
+Error Table::save() {
+    if (!opened) return ERR_NOT_OPEN;
+    last_in_place = false;
+    if (!dirty) return OK;
+    byte r = save_in_place();
+    if (r == INPLACE_NO) return ERR_REWRITE;            // not a Commodore disk format
+    if (r == INPLACE_FAILED) return ERR_FILE;
+    last_in_place = true;
+    if (disk_count) read_record(0);
+    return OK;
+}
+
+
+// ---- Writing a new file (Ketch: a part of its own) ------------------------------
+
+#pragma code(dbf_wcode)
+#pragma data(dbf_wdata)
+#define CHANGES(name) name##3
+#include "changes.h"
+
+// Write the complete table to the file opened as 'lfn': the way to save when it can't
+// be done in place. rec_buf is used to carry the data, a piece at a time.
+// ERR_FILE if the old file can't be read completely.
+Error Table::write_file(byte lfn, bool pack) {
+    read_failed = false;
+    word rb = hdr.record_bytes;
+    word total = record_count();
+
+    // count the records that will be written
+    // keep: how many records the new file will have. It must be known first, because it is in the
+    // header, and a file on these drives can only be written from start to end.
+    word keep = total;
+    if (pack) {
+        keep = 0;
+        for (word r = 0; r < total; r++) {
+            if (read_record(r) != OK) return ERR_FILE;
+            if (!is_deleted()) keep++;
+        }
+    }
+
+    // 1. Header: copied byte for byte from the file, with the new record count
+    if (seek(0) != OK) return ERR_FILE;
+    // (The header is copied and not made again, so that anything another program keeps in its
+    // unused bytes survives.)
+    word left = hdr.header_bytes;
+    bool first = true;
+    while (left) {
+        word chunk = left > DBF_MAX_RECORD ? DBF_MAX_RECORD : left;
+        read_bytes(rec_buf, chunk);
+        if (first) {
+            rec_buf[4] = (char)keep;
+            rec_buf[5] = (char)(keep >> 8);
+            rec_buf[6] = 0;
+            rec_buf[7] = 0;
+            first = false;
+        }
+        serial_write(lfn, rec_buf, chunk);
+        left -= chunk;
+    }
+    if (read_failed) return ERR_FILE;
+    cur_rec = NO_RECORD;          // rec_buf was used as a transfer buffer
+
+    // 2. Records: the RAM copy, or the unchanged ones from the file in order. As many as
+    // fit in rec_buf at a time: changing between reading and writing takes a while.
+    if (!in_cache && disk_count && seek(hdr.header_bytes) != OK) return ERR_FILE;
+    // per: records that fit in rec_buf at a time; change: the next record that has a change slot
+    word per = DBF_MAX_RECORD / rb;
+    word change = in_cache ? 0xFFFF : next_change3(0xFFFF);
+    for (word r = 0; r < total;) {
+        // k: records to do in this round
+        word k = total - r;
+        if (k > per) k = per;
+        if (!in_cache && r < disk_count) {
+            // d: how many of them the file has; the rest were added since
+            word d = disk_count - r;
+            read_bytes(rec_buf, (d < k ? d : k) * rb);       // also the changed ones
+            if (read_failed) return ERR_FILE;
+        }
+        // at: the next record that was read; to: where the next record to be written goes. They
+        // only differ after a deleted record was left out (or was added, so not read at all).
+        const char* at = rec_buf;
+        char* to = rec_buf;
+        for (; k; k--) {
+            const char* src = at;
+            if (in_cache || r >= disk_count || r == change) {
+                src = record_source3(r);
+                if (r == change) change = next_change3(r);
+            }
+            if (!pack || src[0] != '*') {
+                if (src != to) memcpy(to, src, rb);
+                to += rb;
+            }
+            at += rb;
+            r++;
+        }
+        serial_write(lfn, rec_buf, (int)(to - rec_buf));
+    }
+    cur_rec = NO_RECORD;
+
+    // 3. dBASE end-of-file marker
+    char eof = 0x1A;
+    serial_write(lfn, &eof, 1);
+
+    return OK;
+}
+
 // Delete a file on the drive whose command channel is 'lfn'.
 byte Table::scratch_on(byte lfn, const char* file) {
     char cmd[24];
@@ -1565,107 +1542,47 @@ byte Table::scratch_on(byte lfn, const char* file) {
     return command_on(lfn, cmd);
 }
 
-// First tries to save in place. If that isn't possible, writes the whole table to a new
-// file. On the same drive that is a temporary file, which only takes the place of the
-// original when it is complete: an error or a full disk never costs the user the table.
-Error Table::save(byte dest_device, bool pack) {
+// Write the whole table to a new file, without the deleted records if you want. That is a temporary file, which only takes
+// the place of the original when it is complete: an error or a full disk never costs the user the table.
+Error Table::rewrite(bool pack) {
     if (!opened) return ERR_NOT_OPEN;
     last_in_place = false;
-    // Same drive and not packing: only the changes have to be written, if the disk allows it.
-    if ((dest_device == 0 || dest_device == dev) && !pack) {
-        if (!dirty) return OK;
-        byte r = save_in_place();
-        if (r == INPLACE_DONE) {
-            last_in_place = true;
-            if (disk_count) read_record(0);
-            return OK;
-        }
-        if (r == INPLACE_FAILED) return ERR_FILE;
-        // INPLACE_NO: not a Commodore disk format - write a new file below
-    }
-    // same: replace the table where it is; cmd_lfn: the command channel of the drive written to
-    bool same = (dest_device == 0 || dest_device == dev);
-    byte target_dev = same ? dev : dest_device;
-    byte cmd_lfn = DBF_LFN_CMD;
     char cmd[40];
-
-    if (!same) {
-        // command channel of the other drive
-        krnio_setnam("");
-        strcpy(status, "DEVICE NOT PRESENT");
-        if (!krnio_open(DBF_LFN_CMD2, target_dev, 15)) return ERR_FILE;
-        if (krnio_status() & KRNIO_NODEVICE) {
-            krnio_close(DBF_LFN_CMD2);
-            return ERR_FILE;
-        }
-        cmd_lfn = DBF_LFN_CMD2;
-        read_status_on(cmd_lfn);      // clear the power-on message
-    }
-
-    const char* out_name = same ? DBF_TEMP_NAME : fname;
-
-    // remove an old copy of the output file
-    scratch_on(cmd_lfn, out_name);
-
-    strcpy(cmd, "0:");
-    strcat(cmd, out_name);
+    scratch_on(DBF_LFN_CMD, DBF_TEMP_NAME);             // an old one
     // "0:NAME,P,W": a program file (PRG), for writing
-    strcat(cmd, ",P,W");
-    krnio_setnam(cmd);
-    Error result = OK;
-    if (!krnio_open(DBF_LFN_WRITE, target_dev, 4)) {
-        result = ERR_FILE;
-    } else if (read_status_on(cmd_lfn) != 0) {
-        krnio_close(DBF_LFN_WRITE);
-        result = ERR_FILE;
-    } else {
-        result = write_file(DBF_LFN_WRITE, pack);
+    krnio_setnam("0:" DBF_TEMP_NAME ",P,W");
+    Error result = ERR_FILE;
+    bool there = krnio_open(DBF_LFN_WRITE, dev, 4);
+    if (there) {
+        if (read_status_on(DBF_LFN_CMD) == 0) result = write_file(DBF_LFN_WRITE, pack);
         krnio_close(DBF_LFN_WRITE);
         // a full disk or write error shows up in the status after closing
-        if (result == OK && read_status_on(cmd_lfn) != 0)
-            result = ERR_FILE;
+        if (result == OK && read_status_on(DBF_LFN_CMD) != 0) result = ERR_FILE;
         // (after a failed read, 'status' still has the reason, if the drive gave one)
         if (!status[0]) strcpy(status, "PART OF THE FILE IS UNREADABLE");
     }
-
     if (result != OK) {
         // keep the error text, remove the incomplete output, keep editing
-        char err[40];
-        strcpy(err, status);
-        scratch_on(cmd_lfn, out_name);
-        strcpy(status, err);
-        if (!same) krnio_close(DBF_LFN_CMD2);
+        strcpy(cmd, status);
+        scratch_on(DBF_LFN_CMD, DBF_TEMP_NAME);
+        strcpy(status, cmd);
         return result;
     }
-
-    char work_status[40];
-
-    if (same) {
-        // The new file is complete: now replace the original with it.
-        // Close our read channel first - a drive won't scratch an open file.
-        close_on(data);
-        scratch_on(DBF_LFN_CMD, fname);
-        strcpy(cmd, "R0:");
-        strcat(cmd, fname);
-        strcat(cmd, "=");
-        strcat(cmd, DBF_TEMP_NAME);
-        if (command_on(DBF_LFN_CMD, cmd) != 0) {
-            // Should not happen; the data is safe in the temporary file.
-            strcpy(work_status, "SAVED AS " DBF_TEMP_NAME " - RENAME FAILED");
-            close_command();
-            opened = false;
-            strcpy(status, work_status);
-            return ERR_FILE;
-        }
-    } else {
-        krnio_close(DBF_LFN_CMD2);
-    }
-
-    // (Ketch: the program must open the file again; the code for that isn't in memory now)
-    // (as close() does: open() needs this channel again)
+    // The new file is complete: now replace the original with it.
+    // Close our read channel first - a drive won't scratch an open file.
+    close_on(data);
+    scratch_on(DBF_LFN_CMD, fname);
+    strcpy(cmd, "R0:");
+    strcat(cmd, fname);
+    strcat(cmd, "=" DBF_TEMP_NAME);
+    bool good = command_on(DBF_LFN_CMD, cmd) == 0;
+    // (as close() does: open() needs this channel again. The program must open the file again: the code for that isn't
+    // in memory now)
     close_command();
     opened = false;
-    return ERR_REOPEN;
+    if (good) return ERR_REOPEN;
+    strcpy(status, "SAVED AS " DBF_TEMP_NAME " - RENAME FAILED");       // (should not happen; the data is safe there)
+    return ERR_FILE;
 }
 
 
@@ -2277,8 +2194,8 @@ Error Index::write_ram(Table& t, const char* filename) {
 
 // ---- Building big indexes: with the rarely used parts ---------------------------
 
-#pragma code(dbf_scode)
-#pragma data(dbf_sdata)
+#pragma code(dbf_wcode)
+#pragma data(dbf_wdata)
 // (The same helpers as in namespace Idx once more: the two parts are never in memory together.)
 namespace Big {
 #include "idxtools.h"
@@ -2306,6 +2223,9 @@ Error Index::build_file(Table& t, byte field_idx, const char* filename) {
     return ERR_FILE;
 }
 
+// (Ketch: with the part that puts changes in big ones, because there is room)
+#pragma code(dbf_mcode)
+#pragma data(dbf_mdata)
 // The index must belong to exactly this state of the table: the number of records and
 // the date in the header must be the same. (A change to the table made by another
 // program that alters neither isn't noticed.)
@@ -2339,41 +2259,16 @@ Error Index::load(Table& t, const char* filename) {
     return result;
 }
 
-// ---- Everything for indexes that stay on the disk (Ketch: a part of its own) ----------
+// ---- Indexes that stay on the disk: putting changes in (Ketch: a part of its own) ------
 
-#pragma code(dbf_bcode)
-#pragma data(dbf_bdata)
-namespace Huge {
+#pragma code(dbf_mcode)
+#pragma data(dbf_mdata)
+namespace Merge {
 #include "idxtools.h"
 }
 
-// (Copies of next_change() and record_source(), which are in the part that saves)
-word Table::next_change2(word after) {
-    // start: the lowest number that will do
-    word start = after == 0xFFFF ? 0 : after + 1;
-    if (in_cache) {
-        // The bitmap is in order already, so the first bit found is the answer.
-        word end = disk_count < DBF_CHANGE_BITS ? disk_count : DBF_CHANGE_BITS;
-        for (word r = start; r < end; r++)
-            if (changed[r >> 3] & (1 << (r & 7))) return r;
-        return 0xFFFF;
-    }
-    // The slots are in the order the changes were made, so all are looked at for the lowest one.
-    word best = 0xFFFF;
-    const char* p = work_buf;
-    for (word i = 0; i < slot_count; i++) {
-        word r = *(const word*)p;
-        if (r >= start && r < disk_count && r < best) best = r;
-        p += hdr.record_bytes + 2;
-    }
-    return best;
-}
-
-const char* Table::record_source2(word r) {
-    if (in_cache) return work_buf + r * hdr.record_bytes;
-    int s = find_slot(r);
-    return s >= 0 ? slot_data((word)s) : nullptr;
-}
+#define CHANGES(name) name##2
+#include "changes.h"
 
 // Merge the index file, open as DBF_LFN_INDEX, with the sorted entries b[0..nb) into
 // DBF_LFN_WRITE: take the smaller of the two first ones, again and again. Entries of the
@@ -2394,7 +2289,7 @@ static void merge_changes(const IndexEntry* b, word nb, const word* gone, word n
             }
             if (lo < ng && gone[lo] == ea.rec_no) continue;
         }
-        while (b != end && (!ha || Huge::entry_less(*b, ea)))
+        while (b != end && (!ha || Merge::entry_less(*b, ea)))
             serial_write(DBF_LFN_WRITE, (const char*)b++, sizeof(IndexEntry));
         if (ha) serial_write(DBF_LFN_WRITE, (const char*)&ea, sizeof(IndexEntry));
     } while (ha);
@@ -2444,7 +2339,7 @@ Error Index::merge(Table& t, const char* filename) {
     IndexEntry* e = entries + DBF_INDEX_WINDOW;
     // Two sorted lists are merged by always taking the smaller of the two front entries, which
     // needs almost no memory: one entry of the file and the notes.
-    Huge::sort(e, nd);
+    Merge::sort(e, nd);
     // the changed records (whose old entries are left out), sorted, in the window
     // (an insertion sort: simple, and good enough for the few hundred there can be)
     word* gone = (word*)entries;
@@ -2460,28 +2355,28 @@ Error Index::merge(Table& t, const char* filename) {
 
     t.park();
     word total = n - ng + nd;
-    if (!Huge::idx_create_index(t, "DBFIX.TMP", fld, total)) return ERR_FILE;
+    if (!Merge::idx_create_index(t, "DBFIX.TMP", fld, total)) return ERR_FILE;
     Error result = ERR_FILE;
     if (t.seek_on(file, sizeof(IndexHeader)) == OK) {
         merge_changes(e, nd, gone, ng);
         result = OK;
     }
     t.close_on(file);
-    if (!Huge::idx_close(t)) result = ERR_FILE;
+    if (!Merge::idx_close(t)) result = ERR_FILE;
     if (result == OK) {
-        Huge::idx_cmd(t, "S0:", filename);
+        Merge::idx_cmd(t, "S0:", filename);
         char* cmd = (char*)entries;                // (free again now)
         strcpy(cmd, "R0:");
         strcat(cmd, filename);
         strcat(cmd, "=");
-        if (Huge::idx_cmd(t, cmd, "DBFIX.TMP")) result = ERR_FILE;
+        if (Merge::idx_cmd(t, cmd, "DBFIX.TMP")) result = ERR_FILE;
     }
     if (result == OK) {
         n = total;
         base = t.record_count();
         nd = 0;
     } else {
-        Huge::idx_cmd(t, "S0:", "DBFIX.TMP");
+        Merge::idx_cmd(t, "S0:", "DBFIX.TMP");
     }
     return result;
 }
@@ -2494,8 +2389,16 @@ Error Index::save_big(Table& t, const char* filename) {
     Error e = merge(t, filename);
     new_file(file, filename);
     no_window();
-    if (e != OK) Huge::idx_cmd(t, "S0:", filename);   // don't leave a wrong one
+    if (e != OK) Merge::idx_cmd(t, "S0:", filename);   // don't leave a wrong one
     return e;
+}
+
+// ---- Indexes that stay on the disk: making one (Ketch: a part of its own) ----------------
+
+#pragma code(dbf_bcode)
+#pragma data(dbf_bdata)
+namespace Huge {
+#include "idxtools.h"
 }
 
 // The names of the temporary files: DBFIXA0, DBFIXA1, ... DBFIXB0, ...

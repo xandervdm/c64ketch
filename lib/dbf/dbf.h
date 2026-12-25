@@ -134,7 +134,12 @@
 // check_field) are in dbf_scode/dbf_sdata, so they can go elsewhere again.
 #pragma section(dbf_scode, 0)
 #pragma section(dbf_sdata, 0)
+// (Ketch: the parts of indexes that stay on the disk, and writing a new file with making small indexes)
 #pragma section(dbf_bcode, 0)
+#pragma section(dbf_mcode, 0)
+#pragma section(dbf_mdata, 0)
+#pragma section(dbf_wcode, 0)
+#pragma section(dbf_wdata, 0)
 // (Ketch) parse_date(), in the RAM under the I/O chips: it is called with the chips and the ROMs switched off
 #pragma section(dbf_rcode, 0)
 extern void DbfStateStart, DbfStateEnd;
@@ -242,7 +247,8 @@ enum Error {
     ERR_FULL,              // index or work buffer full: save first
     ERR_VALUE,             // set_field_text: value not valid for the field
     ERR_READONLY,          // field type cannot be edited (memo)
-    ERR_REOPEN             // (Ketch) save() wrote a new file: open() it again
+    ERR_REOPEN,            // (Ketch) rewrite() wrote a new file: open() it again
+    ERR_REWRITE            // (Ketch) save() can't change this file in place: rewrite() it
 };
 
 static const word NEW_RECORD = 0xFFFE;   // current_record() while composing a new record
@@ -256,6 +262,7 @@ extern byte date_order;                 // default DATE_DMY
 // 00-29 are 20xx, 30-99 are 19xx. Checks the day against the month (leap
 // years too). False if not a valid date.
 bool parse_date(const char* text, byte n, char* ymd);
+byte month_days_(word y, byte m);           // (in the RAM under the I/O chips)
 // "YYYYMMDD" -> "DD/MM/YYYY", "MM/DD/YYYY" or "YYYY-MM-DD" (11 bytes).
 void format_date(const char* ymd, char* out);
 // The pattern for messages: "DD/MM/YYYY" etc.
@@ -349,7 +356,9 @@ public:
     // (re)written on that drive and the table continues from there.
     // pack = true leaves out records marked as deleted.
     // On success the table is re-opened (record numbers may change after a pack).
-    static Error save(byte dest_device = 0, bool pack = false);
+    // (Ketch: in two parts, and only on the same drive. ERR_REWRITE: use rewrite(). That gives ERR_REOPEN if all went well)
+    static Error save();
+    static Error rewrite(bool pack);
     // After a successful save(): true if the file was updated in place.
     static bool  saved_in_place();
 
@@ -399,6 +408,8 @@ public:
     static const char* record_source(word r);
     static word  next_change2(word after);           // (Ketch: the same, in another part)
     static const char* record_source2(word r);
+    static word  next_change3(word after);
+    static const char* record_source3(word r);
     static bool          change_overflow;
     // Set when the drive gave less than was asked for: what is missing is
     // blank and must not be written back. Reset it before a longer job; the

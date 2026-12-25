@@ -9,7 +9,7 @@ OSCAR64=${OSCAR64:-oscar64}
 export OSCAR64
 if [ "$1" = "test" ]; then
     python3 tests/run.py && python3 tests/random_numbers.py && python3 tests/session.py && \
-        python3 tests/indexes.py && python3 tests/files.py && python3 tests/areas.py
+        python3 tests/indexes.py && python3 tests/files.py && python3 tests/areas.py && python3 tests/manual.py
     exit
 fi
 mkdir -p build
@@ -17,13 +17,15 @@ mkdir -p build
 python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
-PARTS="ketch.open=build/ketchopen.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg"
+PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg"
 for p in samples/customer samples/hello samples/orders samples/big bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
+KP=
+for p in newone find browse neworder payment overdue total months house; do KP="$KP $p.kp=build/$p.kp"; done
 python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.dbf=samples/customer.dbf \
-    newone.kp=build/newone.kp find.kp=build/find.kp browse.kp=build/browse.kp total.kp=build/total.kp $PARTS \
+    orders.dbf=samples/orders.dbf $KP $PARTS \
     hello=build/hello.c64.prg bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
 python3 tools/shorten.py samples/customer.dbf build/cust20.dbf 20
 python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=samples/orders.dbf \

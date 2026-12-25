@@ -1,5 +1,7 @@
 # What works in C64 Ketch
 
+The short list, for those who know Clipper. `MANUAL.md` explains the language with examples.
+
 Anything not listed here doesn't work yet. The compiler says so, with the line.
 
 **Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
@@ -27,9 +29,11 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ASC AT BOF CHR COL CTOD DELETED DTOC DTOS EMPTY EOF FOUND IF IIF INKEY INT LASTKEY LASTREC LEN
-LOWER LTRIM PCOUNT RECCOUNT RECNO REPLICATE ROW RTRIM SECONDS SELECT SPACE STR SUBSTR TRANSFORM TRIM
-UPPER VAL`.
+**Functions:** `ABS ASC AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FILE FOUND IF IIF INKEY INT LASTKEY LASTREC LEFT LEN
+LOWER LTRIM MAX MIN MOD MONTH PCOUNT RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SPACE STR SUBSTR TRANSFORM TRIM
+UPPER VAL YEAR`.
+
+**Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
 
 ## More than one table
 
@@ -146,11 +150,11 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   matter for the speed. If the texts need the room later, the changes are saved, and the table is read from the
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
-  next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 `SEEK` in a big table takes minutes:
-  that drive can only read a file from its beginning.
-- **KETCH.OPEN, KETCH.SAVE and KETCH.BIG** must be on the disk the program came from. Parts of the runtime are
-  loaded from there: KETCH.SAVE at the first change to a table, KETCH.BIG for indexes that stay on the disk. The border is light blue meanwhile.
-- **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD. They can be compared, but there is no `date + 1` yet.
+  next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG and KETCH.MERGE** must be on the disk the program came from. Parts of the runtime are
+  loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX` and `FILE()`, KETCH.BIG and KETCH.MERGE
+  for indexes that stay on the disk. It saves time to open all tables first, and then the indexes. The border is light blue meanwhile.
+- **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
 - **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly.
 - **Tables:** at most 32 fields and 512 bytes a record; numbers up to 9 or 10 digits; memo fields can't be read.
 
@@ -162,4 +166,5 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Texts** have at most 255 characters.
 - **Limits:** 207 variables at a time, 254 names, 254 procedures, 32 calls inside each other; 8 `READ`s inside a `VALID`.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
+- `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - `-` between texts, `**` and `&` macros don't exist.

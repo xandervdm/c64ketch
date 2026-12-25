@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""checkcalls.py - who calls code in the slot (KETCH.OPEN, KETCH.SAVE, KETCH.BIG)? From build/ketch-rt.asm.
+"""checkcalls.py - who calls code in the slot (KETCH.OPEN, KETCH.SAVE ...)? From build/ketch-rt.asm.
 
 Only the functions in ALLOWED may: they call use_part() first (new_text() has give_back() in it). And code in the slot must never call
-something that loads the other part over it. Both would crash, but only while the program runs.
+something that loads the other part over it, or a function of another part. All would crash, but only while the program runs.
 
 The same for the code at $D000 (ketchram): only what switches the I/O chips off may call it, and it must not call anything
 that needs them or the KERNAL."""
 import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = {'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
+ALLOWED = {'function', 'main', 'new_text', 'reopen', 'pack', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'give_back', 'less_memory', 'run', 'keep_record'}
 LOADERS = {'keep_record', 'go_record', 'go_place', 'select_area', 'all_areas', 'make_room', 'load_part', 'use_part', 'reopen', 'pack', 'visible', 'seek', 'build_index', 'commit', 'grow_index', 'do_use', 'do_index', 'reindex', 'append_blank', 'may_change', 'replace', 'close_table',
            'close_index', 'go_end', 'index_ready', 'run', 'vm_call', 'give_back', 'new_text', 'field_value'}
-RAM = {'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
-RAM_USES = {'Dbf::put2', 'cell_lives', 'text_of', 'loaded_at', 'set_address', 'memmove', 'memcpy', '__mul16', '__mul16by8', 'Dbf::Table::buffer_moved', 'Dbf::Index::storage_moved'}
+RAM = {'add_sub', 'date_sum', 'days_between', 'small_function', 'run', 'collect', 'shift', 'evict_one', 'make_room', 'to_bottom', 'copy_state', 'parse_picture', 'Dbf::parse_date', 'function', 'transform', 'add_get', 'get_line', 'read_gets'}
+RAM_USES = {'get', 'load32', 'set', '__mul32', '__divmod32', '__divmod', '__mul16', 'Dbf::put2', 'cell_lives', 'text_of', 'loaded_at', 'set_address', 'memmove', 'memcpy', '__mul16', '__mul16by8', 'Dbf::Table::buffer_moved', 'Dbf::Index::storage_moved'}
 src = open(os.path.join(ROOT, 'runtime/ketch.cpp')).read()
 start, end = (int(re.search(r'#define SLOT_%s\s+(0x\w+)' % x, src)[1], 16) for x in ('START', 'END'))
+lines = open(os.path.join(ROOT, 'build/ketch-rt.asm'), errors='replace').read().split('\n')
+home = {}                       # the parts a function is in
+for l in lines:
+    m = re.match(r'(\S+): ; |(\w+):([0-9a-f]{4}) : ', l)
+    if m and m[1]:
+        name = m[1].split('@')[0]
+    elif m and start <= int(m[3], 16) < end:
+        home.setdefault(name, set()).add(m[2])
 bad, name, n = 0, '', 0
-for l in open(os.path.join(ROOT, 'build/ketch-rt.asm'), errors='replace'):
+for l in lines:
     m = re.match(r'(\S+): ; ', l)
     if m:
         name = m[1]
@@ -39,6 +47,9 @@ for l in open(os.path.join(ROOT, 'build/ketch-rt.asm'), errors='replace'):
     if inside(to) and not inside(at) and name.split('@')[0] not in ALLOWED:
         bad += 1
         print('%s calls %s in the slot' % (name, what))
+    if inside(at) and inside(to) and l.split(':')[0] not in home.get(what.split('@')[0], ()):
+        bad += 1
+        print('%s calls %s of another part' % (name, what))
     if inside(at) and not inside(to) and what.split('@')[0] in LOADERS:
         bad += 1
         print('%s, in the slot, calls %s' % (name, what))
