@@ -26,7 +26,7 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   15
+#define VERSION   16
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
@@ -234,8 +234,8 @@ enum { TO_SCREEN = 1, TO_PRINTER = 2 };
 #pragma bss(low)
 byte out_set, route;
 // SET: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 (DATE is Dbf::date_order), 4 CURSOR OFF. SET COLOR: 5 the colours of all text (foreground * 16 + background),
-// 6 those of a GET, 7 the border + 128: only if this isn't 0 a SAY sets colours, so without SET COLOR nothing takes longer
-byte settings[8];
+// 6 those of a GET, 8 the border, 7 is then 1: only if this isn't 0 a SAY sets colours, so without SET COLOR nothing takes longer
+byte settings[9];
 #define soft_seek    settings[0]
 #define hide_deleted settings[1]
 #define exact_on     settings[2]
@@ -2686,7 +2686,7 @@ __noinline static void do_SETTING() {
     byte w = *ip++, v = *ip++;
     settings[w] = v;
     if (w == 3) Dbf::date_order = v;
-    if (w == 7) vic.color_border = v;
+    if (w == 8) vic.color_border = v;
 }
 __noinline static void do_FILTER() {
     filter_at = *(const word*)ip; ip += 2; // FILTER

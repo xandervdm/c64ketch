@@ -17,7 +17,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 15
+VERSION = 16
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -2071,10 +2071,11 @@ class Compiler:
         text = (pairs[0] if pairs else []) or [1, 6]
         get = (pairs[1] if len(pairs) > 1 else []) or [0, 15]
         text, get = [(p + [0])[0] * 16 + (p + [0])[1] for p in (text, get)]
-        border = pairs[2][0] if len(pairs) > 2 and pairs[2] else text & 15 if name else 6
         self.emit('SETTING', 5, text)
         self.emit('SETTING', 6, get)
-        self.emit('SETTING', 7, 128 + border)
+        self.emit('SETTING', 7, 1)
+        if not name or len(pairs) > 2 and pairs[2]:
+            self.emit('SETTING', 8, pairs[2][0] if name else 6)     # (else the border stays as it is)
 
     def link(self):
         """Header, code and line table. Addresses were counted from the start of the code."""

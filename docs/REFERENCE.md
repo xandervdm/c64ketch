@@ -682,7 +682,7 @@ The colours of what is written from here on, with the letters of Clipper. Withou
 | `GR` | brown | yellow |
 | `W` | light grey | white |
 
-`SET COLOR TO W+/B, N/W, B`: white on blue, fields black on light grey, a blue border. The letters must be in the program itself, not in a variable. `CLEAR` gives the whole screen
+`SET COLOR TO W+/B, N/W, B`: white on blue, fields black on light grey, a blue border. Without a border in it, `SET COLOR` leaves the border as it is. The letters must be in the program itself, not in a variable. `CLEAR` gives the whole screen
 these colours, and `@ ... CLEAR TO` a part of it.
 
 The C64 has one pair of colours for two characters: an even column and the one behind it. So begin a text with another colour at an even column.
@@ -1098,6 +1098,9 @@ Saturday December
 ### CHR(number)
 
 The character with this code. `CHR(13)` is RETURN.
+
+Ketch has the characters of the PC (code page 437), as Clipper had, not those of PETSCII. So there are lines and blocks to draw with, from `CHR(176)` to `CHR(223)`. They can also stand in
+the source as they are: `@ 5, 10 SAY "░▒▓█ ▄▀ ┌─┐"`. A bigger coloured block is quicker with `SET COLOR` and `@ ... CLEAR TO`. The signs below 32, such as the hearts and arrows, are not there.
 
 ```ketch
 ? CHR(75)

@@ -111,7 +111,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 68 | SEEK | pop the value |
 | 69 | REINDEX | |
 | 70 | ORDER | pop 0 or 1 |
-| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI), 4 1: no cursor, 5 colours of text (foreground * 16 + background), 6 of a GET, 7 the border + 128; the value |
+| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI), 4 1: no cursor, 5 colours of text (foreground * 16 + background), 6 of a GET, 7 1: SET COLOR was used, 8 the border; the value |
 | 72 | FILTER w | where the condition is (it ends with RET), or 0 |
 | 73 | LOCATE w, b | note where the search is, and call it. It leaves .T. or .F. b = 1: it uses LOCALs, so it is gone when this procedure ends |
 | 74 | CONTINUE | call the search of the last LOCATE again |

@@ -700,6 +700,41 @@ names = [r['CAPTAIN'].strip() for r in table(f['BEST.DBF'])]
 check('ten in the list', s[0].index('Captain 10') < s[0].index('Captain 9 ') < s[0].index('Captain 1 ') and 'Captain 1 ' in s[0], s[0])
 check('an eleventh takes the place of the last one', len(names) == 10 and ('New one' in names) != ('Captain 1' in names), (names, s[1]))
 
+# ---- Falling letters ----
+FALL = os.path.join(ROOT, 'samples/letters/letters.prg')
+words = open(os.path.join(ROOT, 'samples/letters/words.dbf'), 'rb').read()
+check('the words', all(4 < len(r['WORD'].strip()) < 8 and r['WORD'].strip().isalpha() for r in table(words)))
+for level in '', 'l':
+    s, f = play('letters%s' % level, open(FALL).read(), level + '{SNAP}s{SNAP} {SNAP}{RET}' + ' {RET}' * 4 + '{SNAP}{RET}{SNAP}', [('words.dbf', words)], 'waits for a key', ('-held', '60'), ketch.finder(FALL))
+    check('the title of the letters', all(t in s[0] for t in ('(P)layers: 1', '(L)evel: %d' % (len(level) + 1), '(S)tart', '(H)ow to play')), s[0])
+    word = s[1].split('\n')[3][46:].replace(' ', '')
+    check('a word', word in [r['WORD'].strip() for r in table(words)], s[1])
+    done = [l[46:].replace(' ', '') for l in s[2].split('\n') if l[46:].replace(' ', '') == word]
+    check('a round: the word, and one who has it', len(done) == 2 and 'has the word!' in s[2], s[2])
+    points = lambda who: int([l for l in s[2].split('\n') if who in l[46:]][0].split()[-1])
+    have = [l[46:].replace(' ', '') for l in s[2].split('\n')]
+    win = 'The computer' if 'The computer has' in s[2] else 'Player 1'
+    check('the points of a round', points(win) >= 100 + sum(ord(c) - 64 for c in word) - 26 * bool(level), s[2])
+    check('the end', 'wins!' in s[3] and 'Best of today' in s[4], s[3:])
+
+s, f = play('letters2', open(FALL).read(), 'h{SNAP} p{SNAP}q  ', [('words.dbf', words)], find=ketch.finder(FALL))
+check('how to play', 'How to play' in s[0] and '(P)layers: 2' not in s[0] and '(P)layers: ' in s[1], s)
+
+on_disk = open(os.path.join(ROOT, 'build.sh')).read().replace(';', ' ')
+for g in GAME, FALL:
+    c = ketch.Compiler(open(g).read(), ketch.finder(g), os.path.basename(g)[:-4].upper())
+    c.compile()
+    check('all files of the game on its disk', all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
+
+# ---- SET COLOR leaves the border alone, unless it names one ----
+s, f = play('border', '''SET COLOR TO W+/N, N/W, G
+SET COLOR TO GR+/R
+WAIT ""
+SET COLOR TO
+WAIT ""
+''', '{SNAP} {SNAP}  ', None)
+check('the border', [open(os.path.join(run.OUT, 'border.%d' % i), 'rb').read()[65536 + 0x20] & 15 for i in (1, 2)] == [5, 6])
+
 # ---- PROMPT: (C)ustomers, a figure, an empty one ----
 s, f = play('brackets', '''FOR i = 1 TO 4
    @ 5, 5 PROMPT "(Y)es"
