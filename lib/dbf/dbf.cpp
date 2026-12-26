@@ -2462,7 +2462,7 @@ struct Run {
     IndexEntry* end;         // after the last one in memory; at == end: the file is empty
 };
 // the inputs of the merge going on
-static Run runs_in[DBF_MERGE];
+static Run runs_in[DBF_MERGE] = { { nullptr, nullptr } };     // (Ketch: with a value, so it is in this part)
 
 // Get the next part of input i; 'part' entries fit. False on an error of the drive.
 static bool fill_run(byte i, IndexEntry* buf, word part) {

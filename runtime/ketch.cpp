@@ -27,57 +27,61 @@
 using namespace Soft80;
 
 #define VERSION   12
-#define TEXT_END  0xbc00        // texts end here, the areas below begin
+#define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9540, , , {code, data})
+#pragma region(main, 0x0880, 0x9340, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9540
-#define SLOT_END   0xa200
+#define SLOT_START 0x9340
+#define SLOT_END   0x9fc0
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9540, 0xa200, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9340, 0x9fc0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9540, 0xa200, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9340, 0x9fc0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9540, 0xa200, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9340, 0x9fc0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9540, 0xa200, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9340, 0x9fc0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9540, 0xa200, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9340, 0x9fc0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9540, 0xa200, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9340, 0x9fc0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x9540, 0xa200, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x9340, 0x9fc0, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x9540, 0xa200, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x9340, 0x9fc0, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+// Not in the program: see all_functions()
+#pragma overlay(ketchghost, 10)
+#pragma section(ghost, 0)
+#pragma region(ghosts, 0xa000, 0xbd00, , 10, {ghost})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -91,9 +95,9 @@ using namespace Soft80;
 #pragma region(hole2, 0x02a7, 0x0300, , , {hole2})
 #pragma section(hole3, 0, , , bss)
 #pragma region(hole3, 0xcfe8, 0xcff8, , , {hole3})
-#pragma region(cells, 0xbc00, 0xc300, , , {cells})
-#pragma region(state, 0xc300, 0xc430, , , {dbf_state})
-#pragma region(vars, 0xc430, 0xcc00, , , {bss, heap, stack})
+#pragma region(cells, 0xbd00, 0xc400, , , {cells})
+#pragma region(state, 0xc400, 0xc530, , , {dbf_state})
+#pragma region(vars, 0xc530, 0xcc00, , , {bss, heap, stack})
 // $CC00 colours, $D000-$DBFF code under the I/O chips (see IN_RAM), and the line table and names if there is room;
 // $DC00 font, $E000 picture
 #pragma overlay(ketchram, 4)
@@ -109,7 +113,7 @@ extern void RamDataEnd;
 // of the same name without it to call it.
 #define IN_RAM(call) { char old = mmap_set(MMAP_RAM); call; mmap_set(old); }
 #pragma heapsize(0)
-#pragma stacksize(628)
+#pragma stacksize(624)
 
 // ---- The cells ---------------------------------------------------------------------
 #pragma bss(cells)
@@ -120,7 +124,9 @@ byte bind[256];                 // name -> cell, 0: there is no such variable
 static const byte STACK_CELLS = 48;
 static const byte NONE = 255;           // no cell
 
-// zero page: what every instruction uses
+// Zero page: what every instruction uses, and what is used in many places (each time it saves a byte).
+// $27-$42 is BASIC's, and Oscar64 leaves it alone
+#pragma region(zeropage, 0x27, 0x43, , , {zeropage})
 __zeropage const byte* ip;              // next instruction
 __zeropage byte sp;                     // first free cell of the stack
 __zeropage byte rx, ry;                 // the cells an operation works on
@@ -130,14 +136,18 @@ __zeropage word vec;                    // where its machine code is
 #include "area.h"
 
 const byte* pcode;                      // the p-code in the program: header, and what stays in memory
-const byte* base;                       // where offset 0 would be of the p-code that runs now: see go_far()
-byte vtop, ptop;                        // private cells go up from vtop, public ones down from ptop
+__zeropage const byte* base;                       // where offset 0 would be of the p-code that runs now: see go_far()
+#pragma bss(low)
+__zeropage byte vtop, ptop;                        // private cells go up from vtop, public ones down from ptop
+#pragma bss(bss)
+#pragma bss(hole1)
 byte device;                            // the drive the program came from
-bool stopped;                           // QUIT, or an error
+#pragma bss(bss)
+__zeropage bool stopped;                           // QUIT, or an error
 
 // Names that a procedure has hidden, to be put back when it returns
-byte saves;
 #pragma bss(low)
+byte saves;
 static const byte MAX_SAVES = 128;
 byte save_name[MAX_SAVES], save_cell[MAX_SAVES];
 #pragma bss(bss)
@@ -153,14 +163,14 @@ byte f_args[MAX_CALLS], f_nargs[MAX_CALLS];
 #pragma bss(hole2)
 byte f_kind[MAX_CALLS];                 // 1: wants a result, 2: called by vm_call()
 byte f_base[MAX_CALLS];                 // fbase of the caller
-#pragma bss(bss)
-byte fbase;                             // the first cell of the LOCALs of the running procedure
+#pragma bss(low)
+__zeropage byte fbase;                             // the first cell of the LOCALs of the running procedure
 byte calls;
 
 // Texts, one after another: a length, a byte for collect(), the characters
-char* text_start;
-char* text_top;
-char* text_end;                         // TEXT_END, or lower while there is an index
+__zeropage char* text_start;
+__zeropage char* text_top;
+__zeropage char* text_end;                         // TEXT_END, or lower while there is an index
 
 // SOURCE FILES ON THE DISK. `DO name` can call name.prg, which is a file NAME.KP on the disk. It is loaded
 // when it is called, and stays as long as there is room:
@@ -173,17 +183,14 @@ byte p_lo[MAX_FILES];                   // where a file is. When p_hi is 0: 1 if
 #pragma bss(low)
 byte p_hi[MAX_FILES];                   // 0: not in memory
 byte f_part[MAX_CALLS];                 // for the calls that are still going on: the file of the caller
-#pragma bss(bss)
 byte part;                              // the file that runs now, 0: p-code that stays
 struct SourceFile { word start, name; };         // the offset where its code begins; where its name is (see far())
 byte files_n, files_stay;               // how many files, and how many of those stay in memory
 const SourceFile* source_files;         // (one more than there are: where the last one ends)
+#pragma bss(bss)
 __noinline word start_of(byte k) { return source_files[k].start; }
 __noinline word size_of(byte k) { return start_of(k + 1) - start_of(k); }
 
-#ifdef COUNT
-unsigned long executed;
-#endif
 
 enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT, ERR_OPEN };
 #pragma data(ram_data)
@@ -222,6 +229,7 @@ static const char messages[] =              // in the order of ERR_...
 // Where the output goes: SET sets out_set, and ?, @ ... SAY and the like set route from it
 enum { OUT_QUIET = 1, OUT_PRINT = 2, OUT_DEVICE = 4 };      // SET CONSOLE OFF, PRINT ON, DEVICE TO PRINT
 enum { TO_SCREEN = 1, TO_PRINTER = 2 };
+#pragma bss(low)
 byte out_set, route;
 
 // The line that is being printed stands in the RAM under the KERNAL, behind the picture (see printer.h)
@@ -233,6 +241,7 @@ byte pr_dev;                            // 4 or 5, 0: a file, with its name at $
 bool pr_open;
 bool pr_lead;                           // ISPRINTER() has sent the first blank of the next line already
 byte pr_down;                           // 1: the paper is a line further than pr_row
+#pragma bss(bss)
 // (what print_part() does: from 128 on, because below that are SET and the numbers of functions)
 enum { PR_NEXT = 128, PR_AT, PR_EJECT, PR_FILE, PR_LPT1, PR_LPT2, PR_END };
 void print_part(byte what, byte x);
@@ -278,7 +287,10 @@ void print_word(word n) {
 
 // The line table and the names stand behind the p-code. They are seldom needed, so they are moved to the RAM under
 // the I/O chips at the start, if there is room. at: an offset in the p-code
-word far_at, names_at;                  // (far_at: where offset 0 would be)
+#pragma bss(low)
+__zeropage word far_at;
+word names_at;                          // (far_at: where offset 0 would be)
+#pragma bss(bss)
 __noinline byte ram_byte(word at) {
     byte b;
     IN_RAM(b = *(const byte*)at);
@@ -298,7 +310,9 @@ __noinline byte part_at(word offset) {
 
 // An error is only noted here, and the program stops. report() tells the user (report.h)
 static const byte halt[12] = {0};        // QUIT: where ip goes after an error
+#pragma bss(hole2)
 byte err_code;
+#pragma bss(bss)
 word err_at;
 __noinline void error(byte e) {
     if (stopped) return;
@@ -519,7 +533,9 @@ static const long BIG10 = 214748364;            // more than this can't be multi
 //     $8D  the cell for the result      $76-$79, $82-$85, $8A-$8C, $8F: for a moment
 // The numbers are made positive first. The ldx and ldy that seem to do nothing tell Oscar64 that X and Y change.
 static const byte MAX_DEC = 6;
-byte num_dec;                           // the decimals of the result (below 0 too, while dividing)
+#pragma bss(low)
+__zeropage byte num_dec;                           // the decimals of the result (below 0 too, while dividing)
+#pragma bss(bss)
 
 // QR * 2
 __asm num_shl {
@@ -1120,8 +1136,11 @@ byte less4() {
 #pragma optimize(push)
 #pragma optimize(size, outline)
 #pragma code(ram_code)
-static word dy;                         // a date in pieces
-static byte dm, dd;
+#pragma bss(low)
+__zeropage static word dy;              // a date in pieces
+__zeropage static byte dm;
+static byte dd;
+#pragma bss(bss)
 __noinline static void take_apart(byte x) {
     unsigned long v = get(x);
     dy = (word)(v / 10000);
@@ -1269,6 +1288,7 @@ inline byte width_of(byte dec) { return dec ? 11 + dec : 10; }
 
 // ---- Comparing ---------------------------------------------------------------------
 
+#pragma bss(low)
 bool exact_on;                          // SET EXACT
 // -1, 0 or 1 for the texts in rx and ry; exact: false: "Smith" = "Sm", as with SET EXACT OFF
 static sbyte compare_text(bool exact) {
@@ -1660,6 +1680,7 @@ __noinline static byte scan_number(const char* s, byte n, byte x) {
 // ---- Macros ------------------------------------------------------------------------
 // &name: the text in the variable is the name of a field or a variable. MACRO looks up its number, and the instruction
 // after it has 255 as its name, which means that one.
+#pragma bss(low)
 byte macro;
 #pragma bss(hole2)
 char wanted[13];                        // that name, from the second character on
@@ -1792,9 +1813,9 @@ __noinline static void files(byte n, byte what);
 enum { FILE_ADIR = 7 };
 #pragma bss(tape)
 word random;                            // see RANDOM()
-#pragma bss(bss)
-
+#pragma bss(low)
 byte arg_n;                             // arguments of the function that KETCH.PRINT calculates
+#pragma bss(bss)
 
 // The number in cell x without its decimals, as an int
 int int_of(byte x) {
@@ -1914,19 +1935,32 @@ __noinline static void small_function(byte f, byte x) {
 }
 #pragma optimize(pop)
 
+// What the first argument must be: a text for the first 11, a number for the next 3, else a date
+static const byte OF_TYPE[] = { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F_REPLICATE, F_CTOD, F_STR, F_INT, F_ABS, F_DTOC, F_DTOS };
+
+// The cnt characters from place `at` of the text in cell x
+__noinline static void cut_text(byte x, byte at, byte cnt) {
+    if (at) {                                   // (else nobody can see the rest, so it needs no copy)
+        char* to = new_text(cnt);
+        if (stopped) return;
+        memcpy(to, text_of(x) + at, cnt);
+        set_text(x, to);
+    }
+    vD[x] = cnt;
+}
+
 static void function(byte f, byte n) {
     byte x = sp - n;
-    // what the first argument must be
-    if (f == F_LEN || f == F_SUBSTR || (f >= F_UPPER && f <= F_LTRIM) || f == F_ASC || f == F_VAL || f == F_AT || f == F_RAT || f == F_REPLICATE || f == F_CTOD) {
-        if (vT[x] != 'C' && (f != F_LEN || vT[x] != 'A')) { error(ERR_TYPE); return; }
-    }
+    for (byte i = 0; i < sizeof(OF_TYPE); i++)
+        if (f == OF_TYPE[i] && vT[x] != (i < 11 ? 'C' : i < 14 ? 'N' : 'D')) { error(ERR_TYPE); return; }
     byte len = vD[x];
+    int v;                                      // many functions give this number
     switch (f) {
     case F_LEN:
-        set_int(x, len);
-        break;
+        if (vT[x] != 'C' && vT[x] != 'A') { error(ERR_TYPE); return; }
+        v = len;
+        goto as_int;
     case F_STR: {
-        if (vT[x] != 'N') { error(ERR_TYPE); return; }
         byte dec = n > 2 ? int_of(x + 2) : n > 1 ? 0 : show_of(x);
         if (dec > 9) dec = 9;
         byte width = n > 1 ? int_of(x + 1) : width_of(dec);
@@ -1946,22 +1980,10 @@ static void function(byte f, byte n) {
         if (from < 1) from = 1;
         if (from > len || cnt <= 0) { vD[x] = 0; break; }
         if (cnt > len - from + 1) cnt = len - from + 1;
-        byte at = from - 1;
-        if (!at) {
-            // the beginning: nobody can see the rest, so it needs no copy
-            vD[x] = cnt;
-            break;
-        }
-        char* to = new_text(cnt);
-        if (stopped) return;
-        const char* s = text_of(x) + at;
-        for (byte i = 0; i < (byte)cnt; i++) to[i] = s[i];
-        set_text(x, to);
-        vD[x] = cnt;
+        cut_text(x, from - 1, cnt);
         break;
     }
     case F_INT: {
-        if (vT[x] != 'N') { error(ERR_TYPE); return; }
         cell_drop(x, dec_of(x), 10);
         vD[x] = 0;
         break;
@@ -1990,14 +2012,7 @@ static void function(byte f, byte n) {
         const char* s = text_of(x);
         byte i = 0;
         while (i < len && s[i] == ' ') i++;
-        if (!i) break;
-        char* to = new_text(len - i);
-        if (stopped) return;
-        s = text_of(x) + i;
-        len -= i;
-        for (byte j = 0; j < len; j++) to[j] = s[j];
-        set_text(x, to);
-        vD[x] = len;
+        cut_text(x, i, len - i);
         break;
     }
     case F_SPACE: {
@@ -2010,11 +2025,9 @@ static void function(byte f, byte n) {
         if (!stopped) repeat(x, 1, m);
         break;
     }
-    case F_ASC: {
-        byte c = len ? text_of(x)[0] : 0;
-        set_int(x, c);
-        break;
-    }
+    case F_ASC:
+        v = len ? (byte)text_of(x)[0] : 0;
+        goto as_int;
     case F_SECONDS: {
         // the KERNAL's clock, 60 a second
         byte a, b, c;
@@ -2030,22 +2043,21 @@ static void function(byte f, byte n) {
         break;
     }
     case F_PCOUNT:
-        set_int(x, calls ? f_nargs[calls - 1] : 0);
-        break;
+        v = calls ? f_nargs[calls - 1] : 0;
+        goto as_int;
     case F_VAL:
         if (scan_number(text_of(x), len, x) == 255) error(ERR_BIG);
         break;
     case F_ABS: {
-        if (vT[x] != 'N') { error(ERR_TYPE); return; }
-        long v = get(x);
-        if (v < 0) set(x, -v);
+        long a = get(x);
+        if (a < 0) set(x, -a);
         break;
     }
     case F_AT:
     case F_RAT:
         if (vT[x + 1] != 'C') { error(ERR_TYPE); return; }
-        set_int(x, find_text(x, x + 1, f == F_RAT));
-        break;
+        v = find_text(x, x + 1, f == F_RAT);
+        goto as_int;
     case F_REPLICATE: {
         int m = int_of(x + 1);
         if (stopped) return;
@@ -2066,32 +2078,29 @@ static void function(byte f, byte n) {
         break;
     }
     case F_EOF:
-        if (need_table()) set_logical(x, rec > tab.record_count());
-        break;
     case F_BOF:
-        if (need_table()) set_logical(x, at_bof);
-        break;
     case F_RECNO:
-        if (need_table()) set_int(x, rec);
-        break;
     case F_LASTREC:
-        if (need_table()) set_int(x, tab.record_count());
-        break;
     case F_DELETED:
-        if (need_table()) set_logical(x, tab.is_deleted());
-        break;
+        if (!need_table()) break;
+        v = tab.record_count();
+        if (f == F_LASTREC) goto as_int;
+        if (f == F_EOF) { v = rec > (word)v; goto as_logical; }
+        if (f == F_BOF) { v = at_bof; goto as_logical; }
+        if (f == F_DELETED) { v = tab.is_deleted(); goto as_logical; }
+        v = rec;
+        goto as_int;
     case F_INKEY: {
         int m = n ? int_of(x) : 0;
         if (stopped) return;
-        byte k = inkey(n != 0, (word)m * 60);
-        set_int(x, k);
-        break;
+        v = inkey(n != 0, (word)m * 60);
+        goto as_int;
     }
-    case F_ROW: set_int(x, Console::wherey()); break;
+    case F_ROW: v = Console::wherey(); goto as_int;
     case F_TRANSFORM: transform(x, x + 1); break;
     case F_RANGE: range(x); break;
-    case F_FOUND: set_logical(x, is_found); break;
-    case F_COL: set_int(x, Console::wherex()); break;
+    case F_FOUND: v = is_found; goto as_logical;
+    case F_COL: v = Console::wherex(); goto as_int;
     case F_YEAR:
     case F_MONTH:
     case F_DAY:
@@ -2106,7 +2115,7 @@ static void function(byte f, byte n) {
         print_part(f, x);
         break;
     case F_ADIR: files(n, FILE_ADIR); break;
-    case F_FCOUNT: set_int(x, fields_n); break;
+    case F_FCOUNT: v = fields_n; goto as_int;
     case F_FIELD: {                                     // the name of field n, or an empty text
         byte i = (byte)int_of(x) - 1, n = 0;
         if (stopped) return;
@@ -2126,7 +2135,7 @@ static void function(byte f, byte n) {
         result_text(x, wanted, 1);
         break;
     }
-    case F_UPDATED: set_logical(x, get_changed); break;
+    case F_UPDATED: v = get_changed; goto as_logical;
     case F_READVAR: read_var(x); break;
     case F_RANDOM: {                                    // 1 to n
         int m = int_of(x);
@@ -2134,18 +2143,22 @@ static void function(byte f, byte n) {
         __asm volatile { jsr next_random }
         // Also a timer: so what comes depends on when the user pressed a key
         random ^= *(volatile word*)0xdc04 ^ *(volatile byte*)0xa2;
-        set_int(x, m < 2 ? 1 : (int)(random % (word)m) + 1);
-        break;
+        v = m < 2 ? 1 : (int)(random % (word)m) + 1;
+        goto as_int;
     }
     case F_SELECT:
-        set_int(x, area + 1);
-        break;
+        v = area + 1;
+        goto as_int;
     case F_LASTKEY:
-        set_int(x, last_key);
+        v = last_key;
+    as_int:
+        set_int(x, v);
+        break;
+    as_logical:
+        set_logical(x, v != 0);
         break;
     case F_DTOC:
     case F_DTOS: {
-        if (vT[x] != 'D') { error(ERR_TYPE); return; }
         char ymd[9], t[11];
         ymd_text(x, ymd);
         if (f == F_DTOS) { result_text(x, ymd, 8); break; }
@@ -2193,21 +2206,459 @@ __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printi
 // ---- The interpreter ---------------------------------------------------------------
 
 
+// ---- The rest of the instructions ----------------------------------------------------
+// Each is a routine of its own. They are left with "return", also after an error (then ip is at a QUIT). The table is at the end.
+__noinline static void jump() { ip = base + *(const word*)ip; }
+#pragma bss(low)
+bool run_ends;                          // QUIT, or the end of a procedure that the runtime called. (Set in start_up())
+#pragma bss(bss)
+
+// QUIT
+__noinline static void do_QUIT() {
+    stopped = run_ends = true;
+    ip = halt;
+}
+// INT
+__noinline static void do_INT() {
+    vT[sp] = 'N';
+    vD[sp] = 0;
+    v0[sp] = *ip++;
+    v1[sp] = 0; v2[sp] = 0; v3[sp] = 0;
+    sp++;
+}
+// INTW
+__noinline static void do_INTW() {
+    set_int(sp, *(const int*)ip);
+    ip += 2;
+    sp++;
+}
+// NUM
+__noinline static void do_NUM() {
+    vT[sp] = 'N';
+    vD[sp] = ip[0];
+    v0[sp] = ip[1]; v1[sp] = ip[2]; v2[sp] = ip[3]; v3[sp] = ip[4];
+    ip += 5;
+    sp++;
+}
+// TEXT
+__noinline static void do_TEXT() {
+    vT[sp] = 'C';
+    vD[sp] = *ip++;
+    set_text(sp, (const char*)ip);
+    ip += vD[sp];
+    sp++;
+}
+__noinline static void do_TRUE() {
+    set_logical(sp, true); sp++;
+}
+__noinline static void do_FALSE() {
+    set_logical(sp, false); sp++;
+}
+// VAR
+__noinline static void do_VAR() {
+    push_value(take_name());
+}
+// STORE
+__noinline static void do_STORE() {
+    byte s = take_name();
+    rx = *bind_of(s);               // (a variable, even if a field has this name)
+    if (!rx) {
+        rx = make_private(s);
+        if (stopped) return;
+    }
+    sp--;
+    copy_cell(rx, sp);
+}
+// PRIVATE
+__noinline static void do_PRIVATE() {
+    byte c = make_private(*ip++);
+    if (!stopped) vT[c] = 'U';
+}
+// PUBLIC
+__noinline static void do_PUBLIC() {
+    byte s = *ip++;
+    byte* b = bind_of(s);
+    if (*b) return;
+    if (vtop == ptop) { error(ERR_CELLS); return; }
+    ptop--;
+    set_logical(ptop, false);
+    *b = ptop;
+}
+// REF
+__noinline static void do_REF() {
+    byte s = *ip++;
+    byte c = bind[s];
+    if (!c) { push_value(s); return; }           // a field: its value
+    vT[sp] = 'R';
+    v0[sp] = c;
+    sp++;
+}
+// JF
+__noinline static void do_JF() {
+    sp--;
+    if (vT[sp] != 'L') { error(ERR_TYPE); return; }
+    if (v0[sp]) ip += 2; else jump();
+}
+// AND
+__noinline static void do_AND() {
+    if (vT[sp - 1] != 'L') { error(ERR_TYPE); return; }
+    if (v0[sp - 1]) { sp--; ip += 2; } else jump();
+}
+// OR
+__noinline static void do_OR() {
+    if (vT[sp - 1] != 'L') { error(ERR_TYPE); return; }
+    if (v0[sp - 1]) jump(); else { sp--; ip += 2; }
+}
+// ADD
+__noinline static void do_ADD() {
+    ry = sp - 1; rx = sp - 2;
+    if (vT[rx] == 'C' && vT[ry] == 'C') join(); else add_sub(false);
+    sp--;
+}
+__noinline static void do_SUB() {
+    ry = sp - 1; rx = sp - 2; add_sub(true); sp--;
+}
+__noinline static void do_MUL() {
+    ry = sp - 1; rx = sp - 2; mul_div(0); sp--;
+}
+__noinline static void do_DIV() {
+    ry = sp - 1; rx = sp - 2; mul_div(1); sp--;
+}
+__noinline static void do_MOD() {
+    ry = sp - 1; rx = sp - 2; mul_div(2); sp--;
+}
+// NEG
+__noinline static void do_NEG() {
+    if (vT[sp - 1] != 'N') { error(ERR_TYPE); return; }
+    set(sp - 1, -get(sp - 1));
+}
+// NOT
+__noinline static void do_NOT() {
+    if (vT[sp - 1] != 'L') { error(ERR_TYPE); return; }
+    v0[sp - 1] ^= 1;
+}
+__noinline static void do_COMPARE() {
+    ry = sp - 1; rx = sp - 2;
+    compare(op);
+    sp--;
+}
+// IN
+__noinline static void do_IN() {
+    ry = sp - 1; rx = sp - 2;
+    if (vT[rx] != 'C' || vT[ry] != 'C') { error(ERR_TYPE); return; }
+    byte at = find_text(rx, ry);
+    set_logical(rx, at != 0);
+    sp--;
+}
+__noinline static void do_CALL() {
+    ip += 2; vm_enter(ip[-2], ip[-1], 1); go_there();
+}
+__noinline static void do_DO() {
+    ip += 2; vm_enter(ip[-2], ip[-1], 0); go_there();
+}
+// RET, RETN
+__noinline static void do_RETURN() {
+    bool has = op == 34;
+    if (!calls) { do_QUIT(); return; }
+    run_ends = leave(has);
+    go_there();
+}
+__noinline static void do_FUNC() {
+    ip += 2; function(ip[-2], ip[-1]);
+}
+__noinline static void do_PRINT() {
+    sp--; show(sp);
+}
+__noinline static void do_NL() {
+    console(); put_out(13);
+}
+__noinline static void do_SPC() {
+    put_out(' ');
+}
+__noinline static void do_POP() {
+    sp--;
+}
+// ADDI
+__noinline static void do_ADDI() {
+    byte s = *ip++, n = *ip++;
+    push_value(s);
+    if (stopped) return;
+    set_int(sp, n);
+    sp++;
+    ry = sp - 1; rx = sp - 2;
+    add_sub(false);
+    sp -= 2;
+    if (stopped) return;
+    rx = *bind_of(s);
+    if (!rx) { rx = make_private(s); if (stopped) return; }
+    copy_cell(rx, sp);
+}
+__noinline static void do_DUP() {
+    copy_cell(sp, sp - 1); sp++;
+}
+// FORTEST: value, limit, step
+__noinline static void do_FORTEST() {
+    sp -= 3;
+    byte x = sp;
+    if (vT[x + 2] != 'N') { error(ERR_TYPE); return; }
+    bool down = (v3[x + 2] & 0x80) != 0;
+    rx = x; ry = x + 1;
+    compare(down ? OP_LT : OP_GT);
+    if (stopped) return;
+    if (v0[x]) jump(); else ip += 2;
+}
+// tests: CALL from C++
+__noinline static void do_TESTCALL() {
+    byte p = *ip++, a = *ip++;
+    vm_call(p, a);
+}
+// The screen
+// AT: row, column
+__noinline static void do_AT() {
+    sp -= 2;
+    byte r = place(sp, 25), c = place(sp + 1, 80);
+    if (!stopped) Console::gotoxy(c, r);
+    route = TO_SCREEN;
+}
+// PRINTER: see printing()
+__noinline static void do_PRINTER() {
+    byte b = *ip++;
+    print_part(b, sp);
+}
+// SAYAT: AT for SAY, which can go to the printer
+__noinline static void do_SAYAT() {
+    if (out_set & OUT_DEVICE) print_part(PR_AT, sp); else do_AT();
+}
+__noinline static void do_DIM() {
+    ip += 2; dim(ip[-2], ip[-1]); // DIM
+}
+// ELEM
+__noinline static void do_ELEM() {
+    byte c = element();
+    copy_cell(sp++, c);
+}
+// ESTORE: array, number, value
+__noinline static void do_ESTORE() {
+    byte x = --sp, c = element();
+    if (!stopped) copy_cell(c, x);
+}
+// EREF: for a GET
+__noinline static void do_EREF() {
+    byte c = element();
+    v0[sp++] = c;
+}
+__noinline static void do_GETVAL() {
+    push_get(get_now); // GETVAL: what RANGE looks at
+}
+__noinline static void do_ROUTE() {
+    if (*ip++) route = TO_SCREEN; else console(); // ROUTE: 0 as for ?, 1 the screen
+}
+// GET
+__noinline static void do_GET() {
+    byte s = take_name();
+    word valid = *(const word*)ip;
+    byte how = ip[2];
+    ip += 3;
+    if (out_set & OUT_DEVICE) { if (how & 1) sp--; ip += how >> 4; return; }
+    add_get(s, valid, how);
+}
+// BOX
+__noinline static void do_BOX() {
+    byte d = *ip++;
+    if (corners()) Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
+}
+// CLEARBOX
+__noinline static void do_CLEARBOX() {
+    if (corners()) {
+        Console::clear_rect(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1);
+        Console::fill_attr(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, WHITE, BLUE);
+    }
+}
+__noinline static void do_CLS() {
+    Console::clear(WHITE, BLUE); end_gets(); prompts = 0;
+}
+__noinline static void do_PROMPT() {
+    sp--; add_prompt(sp);
+}
+__noinline static void do_WAIT() {
+    do inkey(true, 0); while (hot_key() && !stopped);
+}
+__noinline static void do_KEYBOARD() {
+    keyboard(--sp); // KEYBOARD
+}
+__noinline static void do_FILES() {
+    files(ip[0], ip[1]); sp -= *ip; ip += 2; // FILES: how many values, what (see files.h)
+}
+// RELATION: none, or one for the area on the stack
+__noinline static void do_RELATION() {
+    word w = *(const word*)ip;
+    ip += 2;
+    if (w) relate(--sp, w); else no_relations();
+}
+__noinline static void do_SETKEY() {
+    set_key(--sp); ip += 2; // SETKEY
+}
+// Tables
+__noinline static void do_USE() {
+    sp--; do_use(sp);
+}
+// GO
+__noinline static void do_GO() {
+    sp--;
+    int n = int_of(sp);
+    if (!stopped && need_table()) { at_bof = false; go_record(n); }
+}
+__noinline static void do_TOP() {
+    go_end(false);
+}
+__noinline static void do_BOTTOM() {
+    go_end(true);
+}
+// SKIP
+__noinline static void do_SKIP() {
+    sp--;
+    int n = int_of(sp);
+    if (!stopped) skip_records(n);
+}
+// REPLACE
+__noinline static void do_REPLACE() {
+    byte f = field_of(take_name());
+    sp--;
+    if (f == 255) { error(fields_n ? ERR_NOFIELD : ERR_NO_TABLE); return; }
+    replace(f, sp);
+}
+__noinline static void do_DELETE() {
+    delete_record(true);
+}
+__noinline static void do_RECALL() {
+    delete_record(false);
+}
+__noinline static void do_COMMIT() {
+    all_areas(DO_COMMIT);
+}
+// Indexes
+// INDEX
+__noinline static void do_INDEX() {
+    byte s = take_name();
+    sp--;
+    do_index(s, *ip++, sp);
+}
+// MACRO
+__noinline static void do_MACRO() {
+    macro = find_name(--sp);
+    if (macro == 255) error(ERR_NOVAR);
+}
+__noinline static void do_SETINDEX() {
+    sp--; do_index(0, 255, sp);
+}
+__noinline static void do_SEEK() {
+    seek(sp - 1); sp--;
+}
+// SET ORDER TO 0 or 1
+__noinline static void do_ORDER() {
+    sp--;
+    int n = int_of(sp);
+    if (stopped) return;
+    if (n && !idx_open) { error(ERR_NO_INDEX); return; }
+    idx_on = n != 0;
+    ipos_ok = false;
+}
+// SETTING: which, value
+__noinline static void do_SETTING() {
+    byte w = *ip++, v = *ip++;
+    if (!w) soft_seek = v != 0;
+    else if (w == 1) hide_deleted = v != 0;
+    else if (w == 2) exact_on = v != 0;
+    else if (w == 4) no_cursor = v != 0;
+    else Dbf::date_order = v;
+}
+__noinline static void do_FILTER() {
+    filter_at = *(const word*)ip; ip += 2; // FILTER
+}
+__noinline static void do_CONTINUE();
+// LOCATE, and on to CONTINUE
+__noinline static void do_LOCATE() {
+    locate_at = *(const word*)ip;
+    locate_base = fbase;
+    locate_depth = ip[2] ? calls : 0;
+    ip += 3;
+    do_CONTINUE();
+}
+// CONTINUE: leaves .T. or .F.
+__noinline static void do_CONTINUE() {
+    if (!need_table()) return;
+    if (!locate_at) { error(ERR_LOCATE); return; }
+    enter(locate_at, 0, 1);
+    fbase = locate_base;
+    go_there();
+}
+__noinline static void do_SETFOUND() {
+    sp--; is_found = v0[sp] != 0; // SETFOUND
+}
+__noinline static void do_PACK() {
+    pack(*ip++); // PACK, ZAP, and after APPEND FROM
+}
+// LADDI
+__noinline static void do_LADDI() {
+    ry = sp;
+    rx = local(ip[0]);
+    set_int(sp, ip[1]);
+    ip += 2;
+    add_sub(false);
+}
+// LREF
+__noinline static void do_LREF() {
+    vT[sp] = 'R';
+    v0[sp] = local(*ip++);
+    sp++;
+}
+// ONCE: make a STATIC, or jump if it is there
+__noinline static void do_ONCE() {
+    byte s = *ip++;
+    if (bind[s]) { jump(); return; }
+    ip += 2;
+    if (vtop == ptop) { error(ERR_CELLS); return; }
+    ptop--;
+    vT[ptop] = 'U';
+    bind[s] = ptop;
+}
+__noinline static void do_FIELD() {
+    ip += 2; alias_value(ip[-2], ip[-1]); // FIELD
+}
+// AREA: its number
+__noinline static void do_AREA() {
+    byte k = find_area(*ip++);
+    if (k == 255) { error(ERR_ALIAS); return; }
+    set_int(sp, k + 1);
+    sp++;
+}
+// SELECT
+__noinline static void do_SELECT() {
+    int n = int_of(sp - 1);
+    sp--;
+    if (!stopped) do_select(n);
+}
+__noinline static void do_ALIAS() {
+    a_alias[area] = *ip++; // ALIAS
+}
+__noinline static void do_CLOSEALL() {
+    all_areas(DO_CLOSE); // CLOSEALL
+}
+// OPT: a variable, or nothing if it isn't there
+__noinline static void do_OPT() {
+    byte c = *bind_of(*ip++);
+    if (c) copy_cell(sp, c); else vT[sp] = 'U';
+    sp++;
+}
 // ---- The fast part of the interpreter ----------------------------------------------
 // The most used instructions in machine code, for what they nearly always get: numbers with the
-// same decimals, variables that exist. Anything else goes to op_slow with nothing changed yet, and
-// run() does it in C++. Leave out a line in FAST_OPS and that instruction still works, only slower.
+// same decimals, variables that exist. Anything else goes to the slow routine with nothing changed yet, and
+// they come back to run(). Put the slow one in OP_TABLE instead and that instruction still works, only slower.
 //
 // op_next fetches an instruction and jumps to its code; every op_... ends by jumping back there.
 
-// (Filled from FAST_CODE at the start: Oscar64 can't have a table before the code it points to.)
-#pragma bss(low)
-byte FAST_OPS[101 * 2];                  // (more than there are)
-#pragma bss(bss)
+__asm OP_TABLE;                     // where the routine of each instruction is: see behind them
 
-__asm op_slow {
-        rts                         // to run(), with the number in op
-}
 __asm op_next {
         ldy #0
         lda (ip), y
@@ -2217,9 +2668,9 @@ __asm op_next {
         inc ip + 1
     w1: asl
         tax
-        lda FAST_OPS, x
+        lda OP_TABLE, x
         sta vec
-        lda FAST_OPS + 1, x
+        lda OP_TABLE + 1, x
         sta vec + 1
         jmp (vec)
 }
@@ -2263,7 +2714,7 @@ __asm op_var {
         bne w1
         inc ip + 1
     w1: jmp op_next
-    w9: jmp op_slow
+    w9: jmp do_VAR
 }
 __asm op_store {
         lda (ip), y
@@ -2288,7 +2739,7 @@ __asm op_store {
         bne w1
         inc ip + 1
     w1: jmp op_next
-    w9: jmp op_slow
+    w9: jmp do_STORE
 }
 __asm op_jmp {                      // ip = base + the word there
         clc
@@ -2342,7 +2793,7 @@ __asm op_jf {
         bne w2
         jmp op_jmp
     w2: jmp op_skip
-    w9: jmp op_slow
+    w9: jmp do_JF
 }
 // The result of a comparison is in accu. If a JF comes next, as it nearly always does, do it here
 // too: then .T. or .F. never has to be put on the stack.
@@ -2423,7 +2874,7 @@ __asm op_lt {
         jsr cmp_numbers
         bcs w9
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_eq {
         jsr cmp_numbers
@@ -2431,7 +2882,7 @@ __asm op_eq {
         lda accu + 1
         sta accu
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_ne {
         jsr cmp_numbers
@@ -2440,7 +2891,7 @@ __asm op_ne {
         eor #1
         sta accu
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_le {
         jsr cmp_numbers
@@ -2449,7 +2900,7 @@ __asm op_le {
         ora accu + 1
         sta accu
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_gt {
         jsr cmp_numbers
@@ -2459,7 +2910,7 @@ __asm op_gt {
         eor #1
         sta accu
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_ge {
         jsr cmp_numbers
@@ -2468,7 +2919,7 @@ __asm op_ge {
         eor #1
         sta accu
         jmp op_result
-    w9: jmp op_slow
+    w9: jmp do_COMPARE
 }
 __asm op_add {                 // numbers with the same decimals; the rest is for C++
         ldy sp
@@ -2506,7 +2957,7 @@ __asm op_add {                 // numbers with the same decimals; the rest is fo
         sta v2, x
         sty sp
         jmp op_next
-    w9: jmp op_slow
+    w9: jmp do_ADD
 }
 __asm op_sub {                 // numbers with the same decimals; the rest is for C++
         ldy sp
@@ -2544,7 +2995,7 @@ __asm op_sub {                 // numbers with the same decimals; the rest is fo
         sta v2, x
         sty sp
         jmp op_next
-    w9: jmp op_slow
+    w9: jmp do_SUB
 }
 __asm op_addcell {                  // cell y + 0 to 255, for whole numbers from 0 on
         lda vT, y
@@ -2569,7 +3020,11 @@ __asm op_addcell {                  // cell y + 0 to 255, for whole numbers from
         bne w1
         inc v3, x
     w1: jmp op_skip
-    w9: jmp op_slow
+    w9: lda op
+        cmp #41
+        bne w8
+        jmp do_ADDI
+    w8: jmp do_LADDI
 }
 __asm op_addi {
         lda (ip), y
@@ -2577,7 +3032,7 @@ __asm op_addi {
         ldy bind, x
         beq w9
         jmp op_addcell
-    w9: jmp op_slow
+    w9: jmp do_ADDI
 }
 // The same for LOCALs: cell fbase + n, or the one it refers to
 __asm op_lvar {
@@ -2651,411 +3106,142 @@ __asm op_laddi {
     w2: jmp op_addcell
 }
 
-__asm FAST_CODE {                   // the instructions from 0 on, 4 on a line
-        byt <op_slow, >op_slow, <op_int, >op_int, <op_intw, >op_intw, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_var, >op_var
-        byt <op_store, >op_store, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_jmp, >op_jmp, <op_jf, >op_jf, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_add, >op_add, <op_sub, >op_sub, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_eq, >op_eq, <op_ne, >op_ne, <op_lt, >op_lt, <op_le, >op_le
-        byt <op_gt, >op_gt, <op_ge, >op_ge, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_slow, >op_slow, <op_addi, >op_addi, <op_slow, >op_slow, <op_slow, >op_slow
-        byt <op_slow, >op_slow      // 44: only in tests
-}
 
-// (noinline: what would be put into run() would take stack each time run() calls itself)
-#pragma optimize(push)
-#pragma optimize(noinline)
-inline void jump() { ip = base + *(const word*)ip; }
+// ---- The table ----------------------------------------------------------------------
+__asm OP_TABLE {
+        byt <do_QUIT, >do_QUIT, <op_int, >op_int, <op_intw, >op_intw, <do_NUM, >do_NUM
+        byt <do_TEXT, >do_TEXT, <do_TRUE, >do_TRUE, <do_FALSE, >do_FALSE, <op_var, >op_var
+        byt <op_store, >op_store, <do_PRIVATE, >do_PRIVATE, <do_PUBLIC, >do_PUBLIC, <parameters, >parameters
+        byt <do_REF, >do_REF, <op_jmp, >op_jmp, <op_jf, >op_jf, <do_AND, >do_AND
+        byt <do_OR, >do_OR, <op_add, >op_add, <op_sub, >op_sub, <do_MUL, >do_MUL
+        byt <do_DIV, >do_DIV, <do_MOD, >do_MOD, <do_NEG, >do_NEG, <do_NOT, >do_NOT
+        byt <op_eq, >op_eq, <op_ne, >op_ne, <op_lt, >op_lt, <op_le, >op_le
+        byt <op_gt, >op_gt, <op_ge, >op_ge, <do_COMPARE, >do_COMPARE, <do_IN, >do_IN
+        byt <do_CALL, >do_CALL, <do_DO, >do_DO, <do_RETURN, >do_RETURN, <do_RETURN, >do_RETURN
+        byt <do_FUNC, >do_FUNC, <do_PRINT, >do_PRINT, <do_NL, >do_NL, <do_SPC, >do_SPC
+        byt <do_POP, >do_POP, <op_addi, >op_addi, <do_DUP, >do_DUP, <do_FORTEST, >do_FORTEST
+        byt <do_TESTCALL, >do_TESTCALL, <do_AT, >do_AT, <do_GET, >do_GET, <read_gets, >read_gets
+        byt <do_BOX, >do_BOX, <do_CLEARBOX, >do_CLEARBOX, <do_CLS, >do_CLS, <do_PROMPT, >do_PROMPT
+        byt <menu, >menu, <do_WAIT, >do_WAIT, <do_USE, >do_USE, <close_table, >close_table
+        byt <do_GO, >do_GO, <do_TOP, >do_TOP, <do_BOTTOM, >do_BOTTOM, <do_SKIP, >do_SKIP
+        byt <append_blank, >append_blank, <do_REPLACE, >do_REPLACE, <do_DELETE, >do_DELETE, <do_RECALL, >do_RECALL
+        byt <do_COMMIT, >do_COMMIT, <do_INDEX, >do_INDEX, <do_SETINDEX, >do_SETINDEX, <close_index, >close_index
+        byt <do_SEEK, >do_SEEK, <reindex, >reindex, <do_ORDER, >do_ORDER, <do_SETTING, >do_SETTING
+        byt <do_FILTER, >do_FILTER, <do_LOCATE, >do_LOCATE, <do_CONTINUE, >do_CONTINUE, <do_SETFOUND, >do_SETFOUND
+        byt <do_PACK, >do_PACK, <op_lvar, >op_lvar, <op_lstore, >op_lstore, <op_laddi, >op_laddi
+        byt <do_LREF, >do_LREF, <do_ONCE, >do_ONCE, <do_OPT, >do_OPT, <do_FIELD, >do_FIELD
+        byt <do_AREA, >do_AREA, <do_SELECT, >do_SELECT, <do_ALIAS, >do_ALIAS, <do_CLOSEALL, >do_CLOSEALL
+        byt <do_PRINTER, >do_PRINTER, <do_SAYAT, >do_SAYAT, <do_ROUTE, >do_ROUTE, <do_DIM, >do_DIM
+        byt <do_ELEM, >do_ELEM, <do_ESTORE, >do_ESTORE, <do_EREF, >do_EREF, <do_GETVAL, >do_GETVAL
+        byt <do_MACRO, >do_MACRO, <do_KEYBOARD, >do_KEYBOARD, <do_SETKEY, >do_SETKEY, <do_FILES, >do_FILES
+        byt <do_RELATION, >do_RELATION
+}
+// (see all_functions())
+#pragma code(ghost)
+__noinline void all_ops() {
+    do_QUIT();
+    do_INT();
+    do_INTW();
+    do_NUM();
+    do_TEXT();
+    do_TRUE();
+    do_FALSE();
+    do_VAR();
+    do_STORE();
+    do_PRIVATE();
+    do_PUBLIC();
+    parameters();
+    do_REF();
+    jump();
+    do_JF();
+    do_AND();
+    do_OR();
+    do_ADD();
+    do_SUB();
+    do_MUL();
+    do_DIV();
+    do_MOD();
+    do_NEG();
+    do_NOT();
+    do_COMPARE();
+    do_IN();
+    do_CALL();
+    do_DO();
+    do_RETURN();
+    do_FUNC();
+    do_PRINT();
+    do_NL();
+    do_SPC();
+    do_POP();
+    do_ADDI();
+    do_DUP();
+    do_FORTEST();
+    do_TESTCALL();
+    do_AT();
+    do_PRINTER();
+    do_SAYAT();
+    do_DIM();
+    do_ELEM();
+    do_ESTORE();
+    do_EREF();
+    do_GETVAL();
+    do_ROUTE();
+    do_GET();
+    read_gets();
+    do_BOX();
+    do_CLEARBOX();
+    do_CLS();
+    do_PROMPT();
+    menu();
+    do_WAIT();
+    do_KEYBOARD();
+    do_FILES();
+    do_RELATION();
+    do_SETKEY();
+    do_USE();
+    close_table();
+    do_GO();
+    do_TOP();
+    do_BOTTOM();
+    do_SKIP();
+    append_blank();
+    do_REPLACE();
+    do_DELETE();
+    do_RECALL();
+    do_COMMIT();
+    do_INDEX();
+    do_MACRO();
+    do_SETINDEX();
+    close_index();
+    do_SEEK();
+    reindex();
+    do_ORDER();
+    do_SETTING();
+    do_FILTER();
+    do_LOCATE();
+    do_CONTINUE();
+    do_SETFOUND();
+    do_PACK();
+    do_LADDI();
+    do_LREF();
+    do_ONCE();
+    do_FIELD();
+    do_AREA();
+    do_SELECT();
+    do_ALIAS();
+    do_CLOSEALL();
+    do_OPT();
+}
+#pragma code(code)
 
 void run() {
-    for (;;) {
-#ifdef COUNT
-        executed++;
-        op = *ip++;                                     // (counting: without the fast part)
-#else
+    do {
+        // On to the next instruction, and to the next, as long as they are fast ones. The others come back here
         __asm volatile { jsr op_next }
-#endif
-        switch (op) {
-        case 0:                                         // QUIT
-            stopped = true;
-            ip = halt;
-            return;
-        case 1:                                         // INT
-            vT[sp] = 'N';
-            vD[sp] = 0;
-            v0[sp] = *ip++;
-            v1[sp] = 0; v2[sp] = 0; v3[sp] = 0;
-            sp++;
-            break;
-        case 2:                                         // INTW
-            set_int(sp, *(const int*)ip);
-            ip += 2;
-            sp++;
-            break;
-        case 3:                                         // NUM
-            vT[sp] = 'N';
-            vD[sp] = ip[0];
-            v0[sp] = ip[1]; v1[sp] = ip[2]; v2[sp] = ip[3]; v3[sp] = ip[4];
-            ip += 5;
-            sp++;
-            break;
-        case 4:                                         // TEXT
-            vT[sp] = 'C';
-            vD[sp] = *ip++;
-            set_text(sp, (const char*)ip);
-            ip += vD[sp];
-            sp++;
-            break;
-        case 5: set_logical(sp, true); sp++; break;
-        case 6: set_logical(sp, false); sp++; break;
-        case 7:                                         // VAR
-            push_value(take_name());
-            break;
-        case 8: {                                       // STORE
-            byte s = take_name();
-            rx = *bind_of(s);               // (a variable, even if a field has this name)
-            if (!rx) {
-                rx = make_private(s);
-                if (stopped) break;
-            }
-            sp--;
-            copy_cell(rx, sp);
-            break;
-        }
-        case 9: {                                       // PRIVATE
-            byte c = make_private(*ip++);
-            if (!stopped) vT[c] = 'U';
-            break;
-        }
-        case 10: {                                      // PUBLIC
-            byte s = *ip++;
-            byte* b = bind_of(s);
-            if (*b) break;
-            if (vtop == ptop) { error(ERR_CELLS); break; }
-            ptop--;
-            set_logical(ptop, false);
-            *b = ptop;
-            break;
-        }
-        case 11: parameters(); break;
-        case 12: {                                      // REF
-            byte s = *ip++;
-            byte c = bind[s];
-            if (!c) { push_value(s); break; }           // a field: its value
-            vT[sp] = 'R';
-            v0[sp] = c;
-            sp++;
-            break;
-        }
-        case 13: jump(); break;
-        case 14:                                        // JF
-            sp--;
-            if (vT[sp] != 'L') { error(ERR_TYPE); break; }
-            if (v0[sp]) ip += 2; else jump();
-            break;
-        case 15:                                        // AND
-            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
-            if (v0[sp - 1]) { sp--; ip += 2; } else jump();
-            break;
-        case 16:                                        // OR
-            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
-            if (v0[sp - 1]) jump(); else { sp--; ip += 2; }
-            break;
-        case 17:                                        // ADD
-            ry = sp - 1; rx = sp - 2;
-            if (vT[rx] == 'C' && vT[ry] == 'C') join(); else add_sub(false);
-            sp--;
-            break;
-        case 18: ry = sp - 1; rx = sp - 2; add_sub(true); sp--; break;
-        case 19: ry = sp - 1; rx = sp - 2; mul_div(0); sp--; break;
-        case 20: ry = sp - 1; rx = sp - 2; mul_div(1); sp--; break;
-        case 21: ry = sp - 1; rx = sp - 2; mul_div(2); sp--; break;
-        case 22:                                        // NEG
-            if (vT[sp - 1] != 'N') { error(ERR_TYPE); break; }
-            set(sp - 1, -get(sp - 1));
-            break;
-        case 23:                                        // NOT
-            if (vT[sp - 1] != 'L') { error(ERR_TYPE); break; }
-            v0[sp - 1] ^= 1;
-            break;
-        case 24: case 25: case 26: case 27: case 28: case 29: case 30:
-            ry = sp - 1; rx = sp - 2;
-            compare(ip[-1]);
-            sp--;
-            break;
-        case 31: {                                      // IN
-            ry = sp - 1; rx = sp - 2;
-            if (vT[rx] != 'C' || vT[ry] != 'C') { error(ERR_TYPE); break; }
-            byte at = find_text(rx, ry);
-            set_logical(rx, at != 0);
-            sp--;
-            break;
-        }
-        case 32: ip += 2; vm_enter(ip[-2], ip[-1], 1); go_there(); break;
-        case 33: ip += 2; vm_enter(ip[-2], ip[-1], 0); go_there(); break;
-        case 34:
-        case 35: {                                      // RET, RETN
-            bool has = ip[-1] == 34;
-            if (!calls) { stopped = true; ip = halt; return; }
-            bool nested_call = leave(has);
-            go_there();
-            if (nested_call) return;
-            break;
-        }
-        case 36: ip += 2; function(ip[-2], ip[-1]); break;
-        case 37: sp--; show(sp); break;
-        case 38: console(); put_out(13); break;
-        case 39: put_out(' '); break;
-        case 40: sp--; break;
-        case 41: {                                      // ADDI
-            byte s = *ip++, n = *ip++;
-            push_value(s);
-            if (stopped) break;
-            set_int(sp, n);
-            sp++;
-            ry = sp - 1; rx = sp - 2;
-            add_sub(false);
-            sp -= 2;
-            if (stopped) break;
-            rx = *bind_of(s);
-            if (!rx) { rx = make_private(s); if (stopped) break; }
-            copy_cell(rx, sp);
-            break;
-        }
-        case 42: copy_cell(sp, sp - 1); sp++; break;
-        case 43: {                                      // FORTEST: value, limit, step
-            sp -= 3;
-            byte x = sp;
-            if (vT[x + 2] != 'N') { error(ERR_TYPE); break; }
-            bool down = (v3[x + 2] & 0x80) != 0;
-            rx = x; ry = x + 1;
-            compare(down ? OP_LT : OP_GT);
-            if (stopped) break;
-            if (v0[x]) jump(); else ip += 2;
-            break;
-        }
-        case 44: {                                      // tests: CALL from C++
-            byte p = *ip++, a = *ip++;
-            vm_call(p, a);
-            break;
-        }
-        // The screen
-        at:
-        case 45: {                                      // AT: row, column
-            sp -= 2;
-            byte r = place(sp, 25), c = place(sp + 1, 80);
-            if (!stopped) Console::gotoxy(c, r);
-            route = TO_SCREEN;
-            break;
-        }
-        case 88: {                                      // PRINTER: see printing()
-            byte b = *ip++;
-            print_part(b, sp);
-            break;
-        }
-        case 89:                                        // SAYAT: AT for SAY, which can go to the printer
-            if (!(out_set & OUT_DEVICE)) goto at;
-            print_part(PR_AT, sp);
-            break;
-        case 91: ip += 2; dim(ip[-2], ip[-1]); break;   // DIM
-        case 92: {                                      // ELEM
-            byte c = element();
-            copy_cell(sp++, c);
-            break;
-        }
-        case 93: {                                      // ESTORE: array, number, value
-            byte x = --sp, c = element();
-            if (!stopped) copy_cell(c, x);
-            break;
-        }
-        case 94: {                                      // EREF: for a GET
-            byte c = element();
-            v0[sp++] = c;
-            break;
-        }
-        case 95: push_get(get_now); break;              // GETVAL: what RANGE looks at
-        case 90: if (*ip++) route = TO_SCREEN; else console(); break;      // ROUTE: 0 as for ?, 1 the screen
-        case 46: {                                      // GET
-            byte s = take_name();
-            word valid = *(const word*)ip;
-            byte how = ip[2];
-            ip += 3;
-            if (out_set & OUT_DEVICE) { if (how & 1) sp--; ip += how >> 4; break; }
-            add_get(s, valid, how);
-            break;
-        }
-        case 47: read_gets(); break;
-        case 48: {                                      // BOX
-            byte d = *ip++;
-            if (corners()) Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
-            break;
-        }
-        case 49:                                        // CLEARBOX
-            if (corners()) {
-                Console::clear_rect(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1);
-                Console::fill_attr(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, WHITE, BLUE);
-            }
-            break;
-        case 50: Console::clear(WHITE, BLUE); end_gets(); prompts = 0; break;
-        case 51: sp--; add_prompt(sp); break;
-        case 52: menu(); break;
-        case 53: do inkey(true, 0); while (hot_key() && !stopped); break;      // WAIT
-        case 97: keyboard(--sp); break;                 // KEYBOARD
-        case 99: files(ip[0], ip[1]); sp -= *ip; ip += 2; break;              // FILES: how many values, what (see files.h)
-        case 100: {                                     // RELATION: none, or one for the area on the stack
-            word w = *(const word*)ip;
-            ip += 2;
-            if (w) relate(--sp, w); else no_relations();
-            break;
-        }
-        case 98: set_key(--sp); ip += 2; break;         // SETKEY
-        // Tables
-        case 54: sp--; do_use(sp); break;
-        case 55: close_table(); break;
-        case 56: {                                      // GO
-            sp--;
-            int n = int_of(sp);
-            if (!stopped && need_table()) { at_bof = false; go_record(n); }
-            break;
-        }
-        case 57: go_end(false); break;
-        case 58: go_end(true); break;
-        case 59: {                                      // SKIP
-            sp--;
-            int n = int_of(sp);
-            if (!stopped) skip_records(n);
-            break;
-        }
-        case 60: append_blank(); break;
-        case 61: {                                      // REPLACE
-            byte f = field_of(take_name());
-            sp--;
-            if (f == 255) { error(fields_n ? ERR_NOFIELD : ERR_NO_TABLE); break; }
-            replace(f, sp);
-            break;
-        }
-        case 62: delete_record(true); break;
-        case 63: delete_record(false); break;
-        case 64: all_areas(DO_COMMIT); break;
-        // Indexes
-        case 65: {                                      // INDEX
-            byte s = take_name();
-            sp--;
-            do_index(s, *ip++, sp);
-            break;
-        }
-        case 96:                                        // MACRO
-            macro = find_name(--sp);
-            if (macro == 255) error(ERR_NOVAR);
-            break;
-        case 66: sp--; do_index(0, 255, sp); break;
-        case 67: close_index(); break;
-        case 68: seek(sp - 1); sp--; break;
-        case 69: reindex(); break;
-        case 70: {                                      // SET ORDER TO 0 or 1
-            sp--;
-            int n = int_of(sp);
-            if (stopped) break;
-            if (n && !idx_open) { error(ERR_NO_INDEX); break; }
-            idx_on = n != 0;
-            ipos_ok = false;
-            break;
-        }
-        case 71: {                                      // SETTING: which, value
-            byte w = *ip++, v = *ip++;
-            if (!w) soft_seek = v != 0;
-            else if (w == 1) hide_deleted = v != 0;
-            else if (w == 2) exact_on = v != 0;
-            else if (w == 4) no_cursor = v != 0;
-            else Dbf::date_order = v;
-            break;
-        }
-        case 72: filter_at = *(const word*)ip; ip += 2; break;          // FILTER
-        case 73:                                        // LOCATE, and on to CONTINUE
-            locate_at = *(const word*)ip;
-            locate_base = fbase;
-            locate_depth = ip[2] ? calls : 0;
-            ip += 3;
-        case 74:                                        // CONTINUE: leaves .T. or .F.
-            if (!need_table()) break;
-            if (!locate_at) { error(ERR_LOCATE); break; }
-            enter(locate_at, 0, 1);
-            fbase = locate_base;
-            go_there();
-            break;
-        case 75: sp--; is_found = v0[sp] != 0; break;   // SETFOUND
-        case 76: pack(*ip++); break;                    // PACK, ZAP, and after APPEND FROM
-#ifdef COUNT
-        // LOCALs, without the fast part
-        case 77: {                                      // LVAR
-            byte c = local(*ip++);
-            copy_cell(sp, c);
-            sp++;
-            break;
-        }
-        case 78: {                                      // LSTORE
-            byte c = local(*ip++);
-            sp--;
-            copy_cell(c, sp);
-            break;
-        }
-#endif
-        case 79: {                                      // LADDI
-            ry = sp;
-            rx = local(ip[0]);
-            set_int(sp, ip[1]);
-            ip += 2;
-            add_sub(false);
-            break;
-        }
-        case 80:                                        // LREF
-            vT[sp] = 'R';
-            v0[sp] = local(*ip++);
-            sp++;
-            break;
-        case 81: {                                      // ONCE: make a STATIC, or jump if it is there
-            byte s = *ip++;
-            if (bind[s]) { jump(); break; }
-            ip += 2;
-            if (vtop == ptop) { error(ERR_CELLS); break; }
-            ptop--;
-            vT[ptop] = 'U';
-            bind[s] = ptop;
-            break;
-        }
-        case 83: ip += 2; alias_value(ip[-2], ip[-1]); break;           // FIELD
-        case 84: {                                      // AREA: its number
-            byte k = find_area(*ip++);
-            if (k == 255) { error(ERR_ALIAS); break; }
-            set_int(sp, k + 1);
-            sp++;
-            break;
-        }
-        case 85: {                                      // SELECT
-            int n = int_of(sp - 1);
-            sp--;
-            if (!stopped) do_select(n);
-            break;
-        }
-        case 86: a_alias[area] = *ip++; break;          // ALIAS
-        case 87: all_areas(DO_CLOSE); break;                    // CLOSEALL
-        case 82: {                                      // OPT: a variable, or nothing if it isn't there
-            byte c = *bind_of(*ip++);
-            if (c) copy_cell(sp, c); else vT[sp] = 'U';
-            sp++;
-            break;
-        }
-        default:
-            error(ERR_CODE);
-        }
-    }
+        if (op == 255) all_ops();
+    } while (!run_ends);
+    run_ends = false;
 }
-
-#pragma optimize(pop)
 
 // ketch.py finds the text and writes the address of the p-code behind it
 __export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
@@ -3078,6 +3264,7 @@ __export byte font_there = 0;           // (not cleared by RUN: the font is stil
 word restart;                           // what is below this is needed for a second RUN
 #pragma code(p1code)
 __noinline void start_up() {
+    memset((char*)0x0400, 0, 0x0400);                   // (only the section "bss" is clear by itself; this is "low")
     base = pcode;
     word far_from = *(const word*)(base + 6), far_end = *(const word*)(base + 4);
     names_at = *(const word*)(base + 8);
@@ -3123,21 +3310,11 @@ __noinline void start_up() {
         Console::load_font(font);
         font_there = 1;
     }
-    for (byte i = 0; i < 101; i++) ((word*)FAST_OPS)[i] = (word)op_slow;
-    ((word*)FAST_OPS)[77] = (word)op_lvar;
-    ((word*)FAST_OPS)[78] = (word)op_lstore;
-    ((word*)FAST_OPS)[79] = (word)op_laddi;
-    __asm volatile {
-        ldx #89
-    w1: lda FAST_CODE, x
-        sta FAST_OPS, x
-        dex
-        bpl w1
-    }
     byte i = 0;
     do { bind[i] = 0; COLOURS[i] = COLOURS[256 + i] = 0; i++; } while (i);                 // (only the section "bss" is clear by itself)
     pr_dev = 4;
     kb_n = kb_at = 0;
+    run_ends = false;
     no_cursor = false;
     route = TO_SCREEN;
     for (byte i = 0; i < PR_MAX; i++) PR_LINE[i] = ' ';
@@ -3172,6 +3349,7 @@ __noinline void init_tables() {
 int main() {
     device = *(volatile byte*)0xba;
     if (device < 8) device = 8;
+    err_code = 0;
     *(volatile byte*)1 = 0x36;                          // BASIC off: RAM from here to $CFFF
     mmap_trampoline();                                  // interrupts are safe from here on
     // At a second RUN another part can be in the slot. Without this one nothing works
@@ -3184,14 +3362,7 @@ int main() {
         print("Wrong p-code version\r");
     } else {
         ip = pcode + *(const word*)(pcode + 10);
-#ifdef COUNT
-        executed = 0;
-#endif
         run();
-#ifdef COUNT
-        print("\rCOUNT ");
-        print_word(executed / 1000);
-#endif
         // QUIT, the end or an error: changes are saved in every case
         report();
         if (pr_len || pr_open) { print_part(PR_END, 0); report(); }

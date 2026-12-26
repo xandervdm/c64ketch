@@ -18,8 +18,8 @@ import os, re, sys, zlib
 
 VERSION = 12
 MAX_FILES = 100         # as in runtime/ketch.cpp
-TEXT_END = 0xbc00       # as in runtime/ketch.cpp
-LOAD_END = 0xc300       # what is loaded can go further: the variables there are only used after the start
+TEXT_END = 0xbd00       # as in runtime/ketch.cpp
+LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.

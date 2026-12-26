@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""speed.py FILE.prg - run a program in Oscar64's emulator and count its p-code instructions.
+"""speed.py FILE.prg - run a program that measures itself with SECONDS() in Oscar64's emulator.
 
 The simulator has no video chip: a real C64 is some 6% slower."""
 import os, re, sys
@@ -9,7 +9,3 @@ import ketch, run
 p = ketch.Compiler(open(sys.argv[1], encoding='utf-8').read()).compile()
 text, end = run.run_pcode('speed', p, '-dTEXT_ONLY')
 print(text)
-secs = sum(float(x) for x in re.findall(r'(\d+\.\d\d)$', text, re.M))
-text, raw = run.run_pcode('speed', p, '-dTEXT_ONLY', '-dCOUNT')
-n = int(re.search(r'COUNT (\d+)', text)[1])
-print('%d,000 instructions, about %d a second' % (n, n * 1000 / secs))

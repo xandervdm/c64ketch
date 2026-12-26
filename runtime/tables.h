@@ -14,7 +14,8 @@
 // in those of the other area: see select_area(). `customer->name` reads from there, without SELECT.
 static const byte MAX_AREAS = 6;
 static const byte NO_ALIAS = 255;
-byte area;                              // the selected one, from 0
+#pragma bss(low)
+__zeropage byte area;                              // the selected one, from 0
 byte a_alias[MAX_AREAS];                // number of the name, or NO_ALIAS
 word a_record[MAX_AREAS], a_fields[MAX_AREAS];  // how long two parts of its state are
 word a_size[MAX_AREAS];                 // bytes for state, records and index (not right for the selected one). 0: no table
@@ -34,10 +35,8 @@ static word work_least() { return tab.hdr.record_bytes < 128 ? WORK_LEAST / 2 : 
 static const byte NEW_ROOM = 8;         // room for so many new records in a table in memory
 word text_room;                         // free for texts and loaded code at least, after a table went into memory
 
-#pragma bss(low)
 byte fld_name[DBF_MAX_FIELDS];
 byte fld_hide[DBF_MAX_FIELDS];
-#pragma bss(bss)
 
 // THE INDEX. Up to IDX_RAM records all of it is in memory; a bigger one stays in its file, of which
 // a window of 64 entries is here. Its memory is taken from the end of the texts while it is open:
@@ -49,6 +48,7 @@ byte fld_hide[DBF_MAX_FIELDS];
 static const word IDX_RAM = 200, IDX_SPARE = 12, IDX_NOTES = 64, IDX_NOTES_LEAST = 12;
 word idx_cap;
 bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
+#pragma bss(bss)
 
 // Where the cell of name s is noted
 __noinline byte* bind_of(byte s) {
@@ -215,8 +215,10 @@ static void close_table() {
 
 // Copy the state of this area to its place, or back: three pieces, one behind the other
 #pragma code(ram_code)
+#pragma bss(low)
 static char* state_at;
 static bool state_back;
+#pragma bss(bss)
 __noinline static void copy_piece(char* here, word n) {
     char* there = state_at;
     state_at = there + n;

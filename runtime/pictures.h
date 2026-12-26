@@ -3,11 +3,13 @@
 // A picture is "@functions template", either of them alone too: "@!", "999,999.99", "@R (99) 999".
 
 enum { P_UP = 1, P_ALPHA = 2, P_K = 4, P_R = 8, P_ZERO = 16, P_LEFT = 32, P_PAREN = 64, P_CREDIT = 128 };
-byte pic_flags;                         // the functions, P_...
+#pragma bss(low)
+__zeropage byte pic_flags;                         // the functions, P_...
 byte pic_scroll;                        // @S: how many characters are shown, or 0
 bool pic_whole;                         // don't cut it at pic_scroll: for a GET
 byte pic_n;                             // length of the template
 const char* pic_t;                      // the template
+#pragma bss(bss)
 
 // Take the picture in cell y apart. (pic_t is good until the next new_text().)
 #pragma code(ram_code)

@@ -8,15 +8,13 @@ byte g_base[MAX_GETS];                  // the LOCALs of its procedure
 byte g_cell[MAX_GETS];                  // the cell of a LOCAL, or 0: a name
 byte g_width[MAX_GETS];                 // characters shown: less than g_len with @S
 byte g_name[MAX_GETS], g_row[MAX_GETS], g_col[MAX_GETS], g_type[MAX_GETS], g_len[MAX_GETS], g_dec[MAX_GETS];
-#pragma bss(bss)
 word g_valid[MAX_GETS];                 // offset of the VALID expression, or 0
 byte get_depth;                         // the number of calls while the LOCALs of the GETs are there
 byte get_n;
 byte get_now;                           // the GET whose RANGE and VALID are being calculated
-byte p_row[MAX_PROMPTS], p_col[MAX_PROMPTS], p_len[MAX_PROMPTS];
 #pragma bss(hole3)
-char p_first[MAX_PROMPTS];
-#pragma bss(bss)
+char p_first[MAX_PROMPTS];             // (and where they are: in the colour memory)
+#pragma bss(low)
 byte prompts;
 byte last_key;
 bool get_changed;                       // UPDATED(): was something typed in this READ
@@ -29,7 +27,7 @@ byte kb_n, kb_at;                       // how many keys KEYBOARD pressed, and h
 
 // THE COLOUR MEMORY. A picture doesn't use $D800-$DBE7, but it is there: 4 bits in each byte. So 256 bytes of ours:
 //     0-79  the keys that KEYBOARD pressed       80-151  SET KEY: 24 times a key and where its p-code is
-//     152-181  SET RELATION: see tables.h
+//     152-181  SET RELATION: see tables.h     182-229  the PROMPTs: 16 rows, 16 columns, 16 lengths
 #define COLOURS ((volatile byte*)0xd800)
 static const byte KEYS_MAX = 80, HOT_AT = 80, HOT_END = 80 + 3 * 24;
 __noinline static byte nibbles(byte i) { return (COLOURS[i] & 15) | (COLOURS[256 + i] << 4); }
@@ -327,8 +325,10 @@ static void end_gets() {
 // It works on line[], as in Summer '87: typing overwrites, from the start of the field. The fixed
 // characters of a template are jumped over.
 
+#pragma bss(low)
 static byte e_len;
 static bool e_template;
+#pragma bss(bss)
 static bool e_place(byte pos) { return !e_template || is_place(pic_t[pos]); }
 
 static void e_blank() {
@@ -546,17 +546,20 @@ static void read_gets() {
     end_gets();
 }
 
+static const byte P_ROW = 182, P_COL = 198, P_LEN = 214;
 // @ ... PROMPT: at the cursor
 static void add_prompt(byte x) {
     if (vT[x] != 'C') { error(ERR_TYPE); return; }
     if (prompts == MAX_PROMPTS) { error(ERR_GETS); return; }
     byte i = prompts++;
-    p_col[i] = Console::wherex();
-    p_row[i] = Console::wherey();
-    p_len[i] = vD[x];
+    set_nibbles(P_ROW + i, Console::wherey());
+    set_nibbles(P_COL + i, Console::wherex());
+    set_nibbles(P_LEN + i, vD[x]);
     p_first[i] = vD[x] ? text_of(x)[0] & 0xdf : 0;
     out_text(text_of(x), vD[x]);
 }
+
+__noinline static void turn_prompt(byte i) { Console::invert_at(nibbles(P_COL + i), nibbles(P_ROW + i), nibbles(P_LEN + i)); }
 
 // MENU TO: 1 for the first choice, 0 for RUN/STOP, on the stack instead of the number to begin at
 static void menu() {
@@ -564,9 +567,9 @@ static void menu() {
     if (vT[c] == 'N' && !vD[c] && v0[c] && v0[c] <= prompts) i = v0[c] - 1;
     byte result = 0;
     if (prompts) for (;;) {
-        Console::invert_at(p_col[i], p_row[i], p_len[i]);
+        turn_prompt(i);
         byte k = wait_key();
-        Console::invert_at(p_col[i], p_row[i], p_len[i]);
+        turn_prompt(i);
         if (hot_key()) { if (stopped || !prompts) break; continue; }
         if (k == K_ENTER) { result = i + 1; break; }
         if (k == K_STOP) break;
