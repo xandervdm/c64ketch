@@ -1321,6 +1321,34 @@ Is this file on the disk? Without an ending it means `.DBF`. Looking takes a mom
 
 Did the last `SEEK`, `LOCATE` or `CONTINUE` in this work area find something?
 
+### GLIDE(letters, columns, lines, step, bottom)
+
+For games: moves a number of letters down, smoothly, all in one call. The first three are arrays of the same length. A letter is a small tile, two characters wide. (Not in Clipper.)
+
+- **letters**: what is on the tiles, one character each.
+- **columns**: where, 0 to 78, an even number.
+- **lines**: how far down, in points: the screen has 200, and a line of text is 8 of them. Whole numbers. 0 means that there is no tile, and 1 is the top. `GLIDE()` adds *step* to all that are not 0.
+- **step**: how many points further, at most 9. **bottom**: a tile that would come below this point disappears, and its number in *lines* becomes 0.
+
+A tile has the colours that are there already, so give its column a colour first, with `SET COLOR` and `@ ... CLEAR TO`. To take a tile away, clear that part of the screen and make its line 0. Ten tiles take
+some 12 thousandths of a second. The first call can load a part of Ketch from the disk: make that one before the game begins. `samples/letters` is an example.
+
+```ketch
+LOCAL letter[2], column[2], line[2]
+SET COLOR TO GR+/N
+CLEAR
+letter[1] = "A"
+letter[2] = "B"
+column[1] = 10
+column[2] = 20
+line[1] = 1
+line[2] = 40
+DO WHILE line[1] > 0
+   GLIDE(letter, column, line, 1, 100)
+ENDDO
+@ 20, 0 SAY "Both are down"
+```
+
 ### IIF(condition, a, b)
 
 a if the condition is true, else b. Only that one is calculated. `IF()` is the same.

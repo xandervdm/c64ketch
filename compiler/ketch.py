@@ -37,7 +37,7 @@ FUNCTIONS = {
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
     'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
     'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1), 'ADIR': (1, 2),
-    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1), 'POKE': (2, 2),
+    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1), 'POKE': (2, 2), 'GLIDE': (5, 5),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}

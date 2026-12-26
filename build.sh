@@ -45,7 +45,7 @@ for p in trader.kl title.kp harbour.kp theend.kp shipdata.kp help.kp best.kp res
 python3 tools/disk.py -keep build/trader.d64 trader=build/trader.c64.prg $TRADER $PARTS || exit 1
 # Falling letters, with DBU for your own words: those stay on the disk
 LETTERS=""
-for p in letters.kr letters.kl letdata.kp letintro.kp letfield.kp letround.kp letend.kp lethelp.kp rounds.kp letters-sn.kp; do LETTERS="$LETTERS $p=build/$p"; done
+for p in letters.kr letters.kl letdata.kp letintro.kp letfield.kp letround.kp letend.kp lethelp.kp rounds.kp letwords.kp letters-sn.kp; do LETTERS="$LETTERS $p=build/$p"; done
 [ -f build/letters.d64 ] || LETTERS="$LETTERS words.dbf=samples/letters/words.dbf"
 python3 tools/disk.py -keep build/letters.d64 letters=build/letters.c64.prg $LETTERS $DBU $PARTS || exit 1
 # The shop: what was entered on its disk stays there. (No room for DBU)

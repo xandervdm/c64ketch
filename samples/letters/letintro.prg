@@ -82,12 +82,13 @@ RETURN
 * On both sides of the menu a letter falls, and a gun shoots it, until one of the keys of the menu. This calls nothing: the
 * sprites are on
 FUNCTION Practise
-LOCAL x[2], y[2], c[2], g[2], b[2], p, k, j, at
+LOCAL l[2], x[2], y[2], c[2], g[2], b[2], p, k, j
 FOR p = 1 TO 2
    y[p] = 0
    g[p] = p * 8                                 && the gun, in points from its left side
    b[p] = 0
 NEXT
+GLIDE(l, x, y, 1, 192)                          && loads the part of Ketch with GLIDE()
 POKE(53264, 10)                                 && the right gun and its bullet: behind point 255
 POKE(53249, 226)
 POKE(53251, 226)
@@ -97,51 +98,35 @@ POKE(53248, g[1] + 24)
 POKE(53250, g[2] + 8)
 POKE(53269, 15)
 DO WHILE .T.
+   GLIDE(l, x, y, 1, 176)
    FOR p = 1 TO 2
-      IF y[p] = 0                               && a new letter, in one of 5 columns
-         c[p] = RANDOM(5) * 16 - 16
-         x[p] = IIF(p = 1, 2, 62)
-         j = c[p]
-         DO WHILE j > 0
-            j = j - 16
-            x[p] = x[p] + 4
-         ENDDO
-         y[p] = 14
-         at = 0
-      ELSE
-         at = RANDOM(4)
-      ENDIF
-      IF at < 2                                 && now and then it falls a line
-         SET COLOR TO W/N
-         IF y[p] > 14
-            @ y[p], x[p] SAY "  "
-         ENDIF
-         y[p] = y[p] + 1
-         IF y[p] > 20
-            y[p] = 0
+      IF y[p] = 0                               && a new letter, in one of 4 columns
+         j = RANDOM(4)
+         c[p] = j * 16 - 16
+         x[p] = j * 4 + IIF(p = 1, -2, 58)
+         l[p] = CHR(64 + RANDOM(26))
+         y[p] = 112
+         IF p = 1
+            SET COLOR TO GR+/N
          ELSE
-            IF p = 1
-               SET COLOR TO N/GR+
-            ELSE
-               SET COLOR TO N/W
-            ENDIF
-            @ y[p], x[p] SAY " " + CHR(64 + RANDOM(26))
+            SET COLOR TO W/N
          ENDIF
+         @ 14, x[p] CLEAR TO 21, x[p] + 1
       ENDIF
       IF g[p] < c[p]
          g[p] = g[p] + 2
       ELSEIF g[p] > c[p]
          g[p] = g[p] - 2
-      ELSEIF b[p] = 0 .AND. y[p] > 0 .AND. y[p] < 20
+      ELSEIF b[p] = 0 .AND. y[p] > 0 .AND. y[p] < 160
          b[p] = 170
          POKE(53250 + p * 2, g[p] + IIF(p = 1, 24, 8))
       ENDIF
       POKE(53246 + p * 2, g[p] + IIF(p = 1, 24, 8))
       IF b[p] > 0
          b[p] = b[p] - 6
-         IF y[p] > 0 .AND. b[p] <= y[p] * 8
+         IF y[p] > 0 .AND. b[p] <= y[p] + 8
             SET COLOR TO W/N
-            @ y[p], x[p] SAY "  "
+            @ 14, x[p] CLEAR TO 21, x[p] + 1
             y[p] = 0
             b[p] = 0
          ENDIF
@@ -160,7 +145,7 @@ POKE(53269, 0)
 SET COLOR TO W/N
 FOR p = 1 TO 2
    IF y[p] > 0
-      @ y[p], x[p] SAY "  "
+      @ 14, x[p] CLEAR TO 21, x[p] + 1
    ENDIF
 NEXT
 RETURN k

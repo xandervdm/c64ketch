@@ -1,10 +1,7 @@
 * A word for this round, and the screen for it
 PROCEDURE LetField
 LOCAL i, x
-USE words
-GO RANDOM(LASTREC())
-_word = LEFT(UPPER(TRIM(word)), 8)
-USE
+_word = _words[_round]
 SET COLOR TO W/N, N/W, N
 CLEAR
 FOR i = 1 TO 24                                 && stars, only between the columns where the letters fall

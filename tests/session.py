@@ -726,6 +726,39 @@ for g in GAME, FALL:
     c.compile()
     check('all files of the game on its disk', all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
 
+# ---- GLIDE() ----
+s, f = play('glide', '''LOCAL l[3], c[3], y[3], e
+l[1] = "A"
+l[2] = "B"
+l[3] = "C"
+c[1] = 10
+c[2] = 20
+c[3] = 78
+y[1] = 6
+y[2] = 0
+y[3] = 88
+CLEAR
+GLIDE(l, c, y, 0, 200)
+GLIDE(l, c, y, 3, 200)
+WAIT ""
+GLIDE(l, c, y, 2, 100)
+@ 20, 0 SAY y[1]
+@ 21, 0 SAY y[2]
+@ 22, 0 SAY y[3]
+WAIT ""
+BEGIN SEQUENCE
+   GLIDE(l, c, e, 2, 100)
+RECOVER
+   @ 23, 0 SAY MESSAGE()
+END
+WAIT ""
+''', '{SNAP} {SNAP} {SNAP}  ', disk)
+dots = lambda i, col: [y for m in [open(os.path.join(run.OUT, 'glide.%d' % i), 'rb').read()] for y in range(150) if m[0xe000 + y // 8 * 320 + col * 4 + y % 8]]
+check('the tiles', (dots(1, 10), dots(1, 20), dots(1, 78)) == (list(range(9, 17)), [], list(range(91, 99))), (dots(1, 10), dots(1, 78)))
+check('further, and one at the bottom', (dots(2, 10), dots(2, 78)) == (list(range(11, 19)), []), (dots(2, 10), dots(2, 78)))
+check('the lines', [l.strip() for l in s[1].split('\n')[20:23]] == ['11', '0', '0'], s[1])
+check('no array', 'wrong type' in s[2], s[2])
+
 # ---- SET COLOR leaves the border alone, unless it names one ----
 s, f = play('border', '''SET COLOR TO W+/N, N/W, G
 SET COLOR TO GR+/R

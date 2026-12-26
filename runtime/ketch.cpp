@@ -1824,7 +1824,7 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE, F_GLIDE };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -2134,7 +2134,7 @@ static void function(byte f, byte n) {
     case F_ROUND: small_function(f, x); break;
     case F_FILE: files(1, FILE_ADIR + 1); break;
     case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER:
-    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS:
+    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS: case F_GLIDE:
         arg_n = n;
         print_part(f, x);
         break;

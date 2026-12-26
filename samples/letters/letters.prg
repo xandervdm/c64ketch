@@ -2,11 +2,11 @@
 * The idea is that of "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program, the words and the pictures are new.
 * The words are in the table words.dbf: put your own in with DBU.
 * Play() has the whole game in it and calls only what is in this file, because the sprites must be off while the drive works.
-* It must be fast: no divisions (11 ms each), and only one letter falls in each turn. It does some 20 turns in a second.
+* It must be fast: no divisions (11 ms each), and GLIDE() moves all letters at once. It does some 20 turns in a second.
 PARAMETERS back
 LOCAL again := .T.
 PUBLIC _level, _players, _word, _round, _rounds, _win, _quit, _high, _won
-DECLARE _pts[2]
+DECLARE _pts[2], _words[5]
 _rounds = 5
 _high = 0
 SET CURSOR OFF
@@ -17,6 +17,7 @@ DO WHILE LetIntro()
    _round = 1
    _won = ""                                    && who won each round: 1 or 2
    _quit = .F.
+   DO LetWords
    DO WHILE _round <= _rounds .AND. .NOT. _quit
       DO LetField
       DO Play
@@ -38,10 +39,10 @@ ENDIF
 ? "Goodbye."
 RETURN
 
-* One round. There are 10 columns for the letters; l[] is the letter in a column and y[] its line, 0: none
+* One round. There are 10 columns for the letters; l[] is the letter in a column and y[] its line in points, 0: none
 PROCEDURE Play
 LOCAL l[10], y[10], gx[2], by[2], bc[2], need[2], have[2], col[10]
-LOCAL n := 0, m, i, p, o, c, x, j, k, dx, fire, goal := 0, look := 1, slow := .F., rest := 0, wide, start
+LOCAL n := 0, m := 1, i, p, o, c, x, j, k, dx, fire, goal := 0, look := 1, slow := .F., rest := 0, wide, start
 wide = LEN(_word)
 FOR i = 1 TO 10
    y[i] = 0
@@ -55,6 +56,7 @@ FOR p = 1 TO 2
    need[p] = _word
    have[p] = ""
 NEXT
+GLIDE(l, col, y, 1, 192)                        && nothing moves yet: this loads the part of Ketch with GLIDE()
 POKE(53250, gx[2] + 32)
 POKE(53248, gx[1] + 32)
 POKE(53249, 224)
@@ -66,27 +68,16 @@ POKE(53269, 15)
 start = SECONDS()
 _win = 0
 DO WHILE _win = 0
-   FOR m = 1 TO _level                          && at level 2 two letters fall in each turn
-      n = IIF(n = 10, 1, n + 1)
-      IF y[n] = 0
-         IF RANDOM(3) = 1
-            l[n] = IIF(RANDOM(2) = 1, SUBSTR(_word, RANDOM(wide), 1), CHR(64 + RANDOM(26)))
-            y[n] = 1
-         ENDIF
-      ELSE
-         SET COLOR TO W+/N
-         @ y[n], col[n] SAY "  "
-         y[n] = IIF(y[n] = 21, 0, y[n] + 1)
+   m = IIF(m = 1, 2, 1)
+   GLIDE(l, col, y, IIF(_level = 1, 1, m), 192) && all letters go down: 1 point, or at level 2 1 and 2 in turn
+   n = IIF(n = 10, 1, n + 1)
+   IF y[n] = 0                                  && this column is free
+      IF RANDOM(3) = 1
+         l[n] = IIF(RANDOM(2) = 1, SUBSTR(_word, RANDOM(wide), 1), CHR(64 + RANDOM(26)))
+         y[n] = 1
+         DO Column WITH (col[n]), _level = 1 .AND. l[n] $ need[1]
       ENDIF
-      IF y[n] > 0
-         IF _level = 1 .AND. l[n] $ need[1]
-            SET COLOR TO N/GR+
-         ELSE
-            SET COLOR TO N/W
-         ENDIF
-         @ y[n], col[n] SAY " " + l[n]
-      ENDIF
-   NEXT
+   ENDIF
    k = PEEK(203)                                && the key that is down
    IF k = 63
       _quit = .T.
@@ -101,12 +92,12 @@ DO WHILE _win = 0
             rest = rest - 1
          ELSEIF goal = 0
             look = IIF(look = 10, 1, look + 1)
-            IF y[look] > 0 .AND. y[look] < 16
+            IF y[look] > 0 .AND. y[look] < 130
                IF l[look] $ need[2] .OR. (_level = 2 .AND. l[look] $ have[1])
                   goal = look
                ENDIF
             ENDIF
-         ELSEIF y[goal] = 0 .OR. y[goal] > 18
+         ELSEIF y[goal] = 0 .OR. y[goal] > 150
             goal = 0
          ELSE
             j = goal * 16 - 16
@@ -163,11 +154,10 @@ DO WHILE _win = 0
       IF by[p] > 0
          by[p] = by[p] - 12
          c = bc[p]
-         IF y[c] > 0 .AND. by[p] <= y[c] * 8    && hit
+         IF y[c] > 0 .AND. by[p] <= y[c] + 8    && hit
             o = 3 - p
             j = l[c]
-            SET COLOR TO W+/N
-            @ y[c], col[c] SAY "  "
+            DO Column WITH (col[c]), .F.
             y[c] = 0
             by[p] = 0
             i = AT(j, need[p])
@@ -177,6 +167,13 @@ DO WHILE _win = 0
                _pts[p] = _pts[p] + ASC(j) - 64
                DO Blip WITH 12
                DO Block WITH p, (have[p])
+               IF p = 1 .AND. _level = 1 .AND. .NOT. j $ need[1]
+                  FOR i = 1 TO 10               && the others with this letter aren't yellow any more
+                     IF y[i] > 0 .AND. l[i] == j
+                        DO Column WITH (col[i]), .F.
+                     ENDIF
+                  NEXT
+               ENDIF
                IF EMPTY(need[p])
                   _win = p
                ENDIF
@@ -212,6 +209,16 @@ IF _win > 0
    _won = _won + STR(_win, 1)
 ENDIF
 CLEAR TYPEAHEAD
+RETURN
+
+* Make a column empty, and give it the colour for the next letter. (GLIDE() draws a letter there again if y[] isn't 0)
+PROCEDURE Column(c, yellow)
+IF yellow
+   SET COLOR TO GR+/N
+ELSE
+   SET COLOR TO W/N
+ENDIF
+@ 0, c CLEAR TO 23, c + 1
 RETURN
 
 * A short sound that ends by itself
