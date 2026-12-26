@@ -29,14 +29,13 @@ DO WHILE _again
    DO Title WITH ""
    DO PeopleHelp
    _again = .F.
-   DBEDIT(3, 0, 21, 79, _c, "PeopleKey", _p, _h)
+   DBEDIT(2, 0, 21, 79, _c, "PeopleKey", _p, _h)
 ENDDO
 USE
 RUN shop WITH "1" + _shop
 
 PROCEDURE PeopleHelp
-DO Tell WITH "RETURN look or change   New   Find by name   Owing only   Delete"
-@ 24, 2 SAY "+ and - for a page, HOME, CLR.   RUN/STOP leaves"
+DO Keys WITH "RETURN: look or change   (N)ew   (F)ind by name   (O)wing only   (D)elete", "+ and - for a page, HOME, CLR   RUN/STOP: leave"
 RETURN
 
 * A key in the list

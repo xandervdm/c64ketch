@@ -14,4 +14,12 @@ IF .NOT. FILE("article.dbf")
    CREATE TABLE article (code C(10), descr C(30), unit C(6), price N(9, 2), cost N(9, 2), stock N(8, 2), minimum N(8, 2), supplier C(25), taxed L)
    USE
 ENDIF
+IF .NOT. FILE("invoice.dbf")
+   CREATE TABLE invoice (number N(6), kind C(1), day D, custno N(6), name C(30), due D, ref C(20), net N(10, 2), tax N(10, 2), total N(10, 2), paid N(10, 2), first N(6), lines N(3), state C(1))
+   USE
+ENDIF
+IF .NOT. FILE("line.dbf")
+   CREATE TABLE line (kind C(1), number N(6), text C(47), qty N(8, 2), price N(9, 2), article N(5))
+   USE
+ENDIF
 RETURN

@@ -1,7 +1,7 @@
 * One customer on the screen: a new one, or the current one
 PROCEDURE Person(new)
 LOCAL no := 1, y := 4, was
-DO Title WITH IIF(new, "a new one", TRIM(name))
+DO Title WITH IIF(new, "New customer", "Customer: " + TRIM(name))
 IF new
    was = MAX(MIN(RECNO(), LASTREC()), 1)
    IF LASTREC() > 0

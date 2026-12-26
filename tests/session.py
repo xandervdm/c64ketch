@@ -561,7 +561,7 @@ SHOP = os.path.join(ROOT, 'samples/shop')
 
 
 def shop(name, keys, disk, more=()):
-    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods')], keys, disk, more,
+    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods', 'invoice')], keys, disk, more,
                  ketch.finder(os.path.join(SHOP, 'none.prg')), end='waits for a key')[:2]
 
 
@@ -582,7 +582,7 @@ for drive in (), ('-sd',):
     new = table(f['ARTICLE.DBF'])
     check('articles', [(r['CODE'].strip(), r['UNIT'].strip(), r['PRICE'].strip(), r['STOCK'].strip()) for r in new] == [('ROPE12', 'm', '2.50', '100.00'), ('ANC1', 'each', '189.00', '7.00')], new)
 
-examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf')]
+examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf', 'exinv.dbf', 'exline.dbf')]
 s, f = shop('example', 'y26/12/2026{RET}{SRET}c{SNAP}{STOP}aw{SNAP}y{SNAP}{STOP}ee{SNAP}no{RET}ee{SNAP}yes{RET}{RET}cOwn{SRET}{SNAP}{STOP}ex{SNAP}yes{RET}{RET}c{SNAP}{STOP}', examples)
 check('the example', 'A. Schmidt' in s[0] and 'Dolphin Watch' in s[0], s[0])
 check('what to order in the example', all(c in s[2] for c in ('AID1', 'ANC10', 'PAINTB', 'ROPE16', 'SHACK10', 'VESTC')) and 'WORK' not in s[2], s[2])
@@ -590,7 +590,60 @@ check('empty', '1 | Own' in s[5].replace('\u2588', ' ') and 'Schmidt' not in s[5
 check('the example again', 'A. Schmidt' in s[7] and 'Own' not in s[7] and f['CUSTOMER.DBF'] == examples[0][1] and f['ARTICLE.DBF'] == examples[1][1], s[7])
 s, f = shop('empty', 'n26/12/2026{RET}{SRET}', examples)
 fields_of = lambda d: [(d[i:i + 11].split(b'\0')[0], d[i + 11], d[i + 16], d[i + 17]) for i in range(32, struct.unpack('<H', d[8:10])[0] - 1, 32)]
-check('the example has the same fields', all(fields_of(f[a]) == fields_of(b[1]) for a, b in zip(('CUSTOMER.DBF', 'ARTICLE.DBF'), examples)))
+check('the example has the same fields', all(fields_of(f[a]) == fields_of(b[1]) for a, b in zip(('CUSTOMER.DBF', 'ARTICLE.DBF', 'INVOICE.DBF', 'LINE.DBF'), examples)))
+
+# quotes and invoices
+now = [(n.replace('ex', '').replace('cust', 'customer').replace('art', 'article').replace('inv', 'invoice'), d) for n, d in examples]
+begin = '26/12/2026{RET}'
+kept = [('settings.dbf', f['SETTINGS.DBF'])] + now
+num = lambda r, *names: [r[n].strip() for n in names]
+s, f = shop('invoice', begin + 'q{RET}ed{RET}{RET}100{RET}{RET}tnAs agreed by phone{RET}1{RET}-10{RET}{SNAP}sn' +
+            '{RET}isn{SNAP}sq{SNAP}{RET}in{SNAP}dy{SNAP}saf1009{RET}{RET}{SNAP}{STOP}sl{SNAP}sp{SNAP}{STOP}', kept)
+check('change a quote', all(c in s[0].replace('\u2588', ' ') for c in ('100.00', 'As agreed', '404.00')) and 'VESTA' not in s[0], s[0])
+rows, lines = table(f['INVOICE.DBF']), table(f['LINE.DBF'])
+check('an invoice of a quote', num(rows[-1], 'KIND', 'NUMBER', 'TOTAL', 'TAX', 'REF', 'LINES', 'FIRST') == ['I', '1016', '404.00', '54.00', 'Quote 104', '3', '62'] and rows[18]['STATE'] == 'D', rows[-2:])
+check('the lines', [l['deleted'] for l in lines[55:]] == [True] * 3 + [False] * 6 and [num(l, 'KIND', 'QTY') for l in lines[61:]] == [['I', '100.00'], ['I', '6.00'], ['I', '1.00']], lines[55:])
+check('only quotes', '| 1015' not in s[2].replace('  ', ' ') and '104' in s[2], s[2])
+check('a quote deleted', rows[18]['deleted'] and '| 104' not in s[4].replace('    ', ' '), s[4])
+check('look at one', 'Invoice 1009 for Sea Scouts' in s[5] and '357.65' in s[5], s[5])
+check('too late', '1006' in s[6] and '1007' in s[6] and '1003' not in s[6] and '1015' not in s[6], s[6])
+check('not paid', '1015' in s[7] and '1014' not in s[7], s[7])
+stock = {r['CODE'].strip(): r['STOCK'].strip() for r in table(f['ARTICLE.DBF'])}
+check('the stock', (stock['ROPE08'], stock['CLEAT15'], stock['VESTA']) == ('320.00', '3.00', '12.00'), stock)
+check('owes', num(table(f['CUSTOMER.DBF'])[12], 'OWES', 'LAST') == ['404.00', '20261226'])
+
+# an article was deleted since the quote, so the others moved; the prices are without the tax; a printer
+raw = dict(now)['article.dbf']
+hd, sz = struct.unpack('<HH', raw[8:12])
+raw = raw[:4] + struct.pack('<I', 35) + raw[8:hd] + raw[hd + sz:]
+own = bytearray(kept[0][1])
+hd = struct.unpack('<H', own[8:10])[0]
+at = hd + 1 + sum(own[i + 16] for i in range(32, hd - 1, 32) if own[i:i + 9] and own[i:i + 11].split(b'\0')[0] in (b'NAME', b'LINE1', b'LINE2', b'PHONE', b'TAXNO', b'BANK', b'TAXNAME', b'TAXRATE'))
+own[at:at + 1] = b'F'
+s, f = shop('invoice2', begin + 'q{RET}i{SNAP}syp{SNAP}{STOP}', [('settings.dbf', bytes(own))] + [(n, raw if n == 'article.dbf' else d) for n, d in now])
+stock = {r['CODE'].strip(): r['STOCK'].strip() for r in table(f['ARTICLE.DBF'])}
+check('the articles moved', (stock['ROPE12'], stock['CLEAT15'], stock['VESTA']) == ('260.00', '3.00', '4.00'), stock)
+check('tax on top', '1707.75' in s[0] and '222.75' in s[0], s[0])
+
+# an empty shop
+s, f = shop('noinvoice', 'n26/12/2026{RET}{SRET}qi{RET}{SNAP}{RET}{STOP}cOwn{SRET}{STOP}qi1{RET}{RET}{RET}tyWork{RET}{RET}5{RET}s{SNAP}n{STOP}', examples)
+check('no customers', 'no customers yet' in s[0], s[0])
+rows = table(f['INVOICE.DBF'])
+check('the first invoice', [num(r, 'KIND', 'NUMBER', 'NAME', 'TOTAL') for r in rows] == [['I', '1001', 'Own', '5.00']], rows)
+
+# ---- PROMPT: (C)ustomers, a figure, an empty one ----
+s, f = play('brackets', '''FOR i = 1 TO 4
+   @ 5, 5 PROMPT "(Y)es"
+   @ 6, 5 PROMPT "(N)o"
+   @ 7, 5 PROMPT "3 Three"
+   @ 8, 5 PROMPT ""
+   @ 9, 5 PROMPT "Quit"
+   MENU TO c
+   @ 10 + i, 5 SAY c
+NEXT
+WAIT ""
+''', 'xn(3q{UP}{RET}{SNAP}  ', None)
+check('a letter in brackets', [l.strip() for l in s[0].split('\n')[11:15]] == ['2', '3', '5', '4'], s[0])
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i

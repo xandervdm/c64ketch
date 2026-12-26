@@ -554,9 +554,11 @@ static void add_prompt(byte x) {
     byte i = prompts++;
     set_nibbles(P_ROW + i, Console::wherey());
     set_nibbles(P_COL + i, Console::wherex());
-    set_nibbles(P_LEN + i, vD[x]);
-    p_first[i] = vD[x] ? text_of(x)[0] & 0xdf : 0;
-    out_text(text_of(x), vD[x]);
+    const char* p = text_of(x);
+    byte n = vD[x];
+    set_nibbles(P_LEN + i, n);
+    p_first[i] = n ? p[*p == '('] | 0x20 : 0;           // the C of Customers, or of (C)ustomers
+    out_text(p, n);
 }
 
 __noinline static void turn_prompt(byte i) { Console::invert_at(nibbles(P_COL + i), nibbles(P_ROW + i), nibbles(P_LEN + i)); }
@@ -575,9 +577,9 @@ static void menu() {
         if (k == K_STOP) break;
         if (k == K_DOWN || k == K_RIGHT) { if (++i == prompts) i = 0; }
         else if (k == K_UP || k == K_LEFT) { if (i) i--; else i = prompts - 1; }
-        else if (k >= 'a' && k <= 'z') {                // a first letter chooses at once
+        else {                                          // a first letter or a figure chooses at once
             for (byte j = 0; j < prompts; j++)
-                if (p_first[j] == k - 32) { result = j + 1; break; }
+                if (p_first[j] == k) { result = j + 1; break; }
             if (result) break;
         }
     }

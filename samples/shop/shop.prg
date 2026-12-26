@@ -15,7 +15,7 @@ IF _new
    @ 8, 10 SAY "Later you empty it and begin with your own: see the menu."
    DO NewData WITH Ask("Begin with the example (Y/N)?", "YN") = "Y"
 ENDIF
-DO Start WITH "Menu", IIF(PCOUNT() > 0, SUBSTR(from, 2), "")
+DO Start WITH "Main menu", IIF(PCOUNT() > 0, SUBSTR(from, 2), "")
 IF EMPTY(DATE())
    DO AskDate
 ENDIF
@@ -27,24 +27,26 @@ IF PCOUNT() > 0
 ENDIF
 DO WHILE .T.
    DO Title WITH ""
-   @ 5, 29 TO 17, 52
-   @ 6, 32 PROMPT "Customers         "
-   @ 7, 32 PROMPT "Articles and stock"
-   @ 8, 32 PROMPT "Quotes, invoices  "
-   @ 9, 32 PROMPT "Payments, totals  "
-   @ 11, 32 PROMPT "Settings          "
-   @ 12, 32 PROMPT "Today is ...      "
-   @ 13, 32 PROMPT "Example, or empty "
-   @ 14, 32 PROMPT "DBU: the tables   "
-   @ 16, 32 PROMPT "Leave             "
-   DO Tell WITH "Cursor keys and RETURN, or the first letter"
+   @ 5, 28 TO 17, 51
+   @ 6, 30 PROMPT "(C)ustomers         "
+   @ 7, 30 PROMPT "(A)rticles and stock"
+   @ 8, 30 PROMPT "(Q)uotes, invoices  "
+   @ 9, 30 PROMPT "(P)ayments, totals  "
+   @ 11, 30 PROMPT "(S)ettings          "
+   @ 12, 30 PROMPT "(T)oday is ...      "
+   @ 13, 30 PROMPT "(E)xample, or empty "
+   @ 14, 30 PROMPT "(D)BU: the tables   "
+   @ 16, 30 PROMPT "(L)eave             "
+   DO Tell WITH "Press the letter in brackets, or use the cursor keys and RETURN"
    MENU TO choice
    DO CASE
    CASE choice = 1
       RUN people WITH _shop
    CASE choice = 2
       RUN goods WITH _shop
-   CASE choice = 3 .OR. choice = 4
+   CASE choice = 3
+      RUN invoice WITH _shop
+   CASE choice = 4
       DO Warn WITH "This part is still being made."
    CASE choice = 5
       DO Settings

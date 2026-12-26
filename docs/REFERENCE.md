@@ -517,7 +517,7 @@ Goes on with the next round of the `DO WHILE` or `FOR` around it.
 
     MENU TO name
 
-Lets the user choose one of the `PROMPT`s on the screen, with the cursor keys and RETURN, or with the first letter. *name* becomes 1 for the first one, 2 for the
+Lets the user choose one of the `PROMPT`s on the screen, with the cursor keys and RETURN, or with the first letter or figure; in `"(C)ustomers"` that is the C. *name* becomes 1 for the first one, 2 for the
 second; 0 with RUN/STOP. If it has a number already, the menu begins at that choice.
 
 ```ketch
@@ -1189,6 +1189,9 @@ ENDIF
 | 1, 2 | the user tried to go past the first or the last record | 1 | go on |
 | 3 | there are no records | 2 | show all of it again |
 | 4 | another key: see `LASTKEY()` | | |
+
+`DBEDIT()` is written in Ketch and has variables of its own: `_from`, `_head`, `_n`, `_name`, `_pic`, `_to`, `_w`, `_x`, `_y`. In your function, and in a `SET FILTER` that it sets, don't use `PUBLIC`
+or `PRIVATE` variables with these names: you would get those of `DBEDIT()`.
 
 With such a function the list can also be changed. The keys that move still work by themselves; all others, RETURN and RUN/STOP too, go to the function:
 

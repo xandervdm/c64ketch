@@ -2,12 +2,12 @@
 PROCEDURE EmptyAll
 LOCAL k
 DO Title WITH "Example, or empty"
-@ 4, 6 SAY "X  The example: a shop for boats, to look around and to try things"
-@ 6, 6 SAY "E  Empty: no customers and no articles, to begin with your own"
+@ 4, 2 SAY "(X) The example: a shop for boats, to look around and to try things"
+@ 6, 2 SAY "(E) Empty: no customers, articles or invoices, to begin with your own"
 SET COLOR TO R+/B
-@ 9, 6 SAY "Both take away ALL customers and articles that are there now."
+@ 9, 2 SAY "Both take away ALL customers, articles and invoices that are there now."
 SET COLOR TO W+/B
-@ 10, 6 SAY "The settings stay as they are."
+@ 10, 2 SAY "The settings stay as they are."
 k = Ask("X, E, or RUN/STOP to leave everything as it is?", "XE")
 IF k <> " "
    IF UPPER(Line("Are you sure? Then type YES:", 3)) == "YES"

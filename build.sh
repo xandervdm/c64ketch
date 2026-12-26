@@ -19,7 +19,7 @@ python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
-for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods bench/bench; do
+for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods samples/shop/invoice bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
@@ -41,8 +41,8 @@ python3 tools/disk.py build/dbu.d64 dbu=build/dbu.c64.prg $DBU customer.dbf=samp
     stock.dbf=samples/tutorial/stock.dbf $PARTS || exit 1
 # The shop: what was entered on its disk stays there
 SHOP=""
-for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp; do SHOP="$SHOP $p=build/$p"; done
-python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP $DBU excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf $PARTS || exit 1
+for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp; do SHOP="$SHOP $p=build/$p"; done
+python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP $DBU excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf exinv.dbf=samples/shop/exinv.dbf exline.dbf=samples/shop/exline.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch

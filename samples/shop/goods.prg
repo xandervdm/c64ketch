@@ -24,14 +24,13 @@ DO WHILE _again
    DO Title WITH ""
    DO GoodsHelp
    _again = .F.
-   DBEDIT(3, 0, 21, 79, _c, "GoodsKey", "", _h)
+   DBEDIT(2, 0, 21, 79, _c, "GoodsKey", "", _h)
 ENDDO
 USE
 RUN shop WITH "2" + _shop
 
 PROCEDURE GoodsHelp
-DO Tell WITH "RETURN look or change   New   Find by code   Text   In or out   Delete"
-@ 24, 2 SAY "What to order   Print   + and - for a page, HOME, CLR.   RUN/STOP leaves"
+DO Keys WITH "RETURN: look or change   (N)ew   (F)ind a code   find a (T)ext   (I)n or out", "(W)hat to order   (P)rint   (D)elete   + - HOME CLR: move   RUN/STOP: leave"
 RETURN
 
 * A key in the list

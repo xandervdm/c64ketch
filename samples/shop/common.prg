@@ -16,14 +16,16 @@ SET COLOR TO W+/B, N/W, B
 CLEAR
 RETURN
 
-* An empty screen with a heading
+* An empty screen with a bar at the top: the business, the name of this screen (or s) in the middle, and the date
 PROCEDURE Title(s)
+LOCAL t := IIF(EMPTY(s), _what, s), x
+x = MAX(INT((80 - LEN(t)) / 2), LEN(_shop) + 5)
 CLEAR
-SET COLOR TO GR+/B
+SET COLOR TO B/W
+@ 0, 0 CLEAR TO 0, 79
 @ 0, 2 SAY _shop
-@ 0, 70 SAY DATE()
-@ 1, 0 TO 1, 79
-@ 1, 4 SAY " " + _what + IIF(EMPTY(s), "", ": " + s) + " "
+@ 0, x SAY LEFT(t, 66 - x)
+@ 0, 68 SAY DATE()
 SET COLOR TO W+/B
 RETURN
 
@@ -31,6 +33,13 @@ RETURN
 PROCEDURE Tell(s)
 @ 23, 0 CLEAR
 @ 23, 2 SAY s
+RETURN
+
+* The keys that can be used, in the two lines at the bottom
+PROCEDURE Keys(s, t)
+@ 23, 0 CLEAR
+@ 23, 2 SAY s
+@ 24, 2 SAY t
 RETURN
 
 * A message that must be read

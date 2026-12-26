@@ -1,7 +1,7 @@
 * One article on the screen: a new one, or the current one
 PROCEDURE Article(new)
 LOCAL was := RECNO()
-DO Title WITH IIF(new, "a new one", TRIM(code))
+DO Title WITH IIF(new, "New article", "Article " + TRIM(code))
 IF new
    APPEND BLANK
    REPLACE taxed WITH .T., unit WITH "each"

@@ -71,7 +71,7 @@ why the result is called `.c64.prg`.)
 | `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()` |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
-| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `shop`: customers, articles and stock for a small business (invoices are coming). `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
+| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `shop`: customers, articles and stock, quotes and invoices for a small business (payments are coming). `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
 | `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
 | `tools` | making tables, disk images, the speed measurement, what takes the memory |
 
