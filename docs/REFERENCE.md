@@ -154,6 +154,59 @@ APPEND FROM customer FOR city = "Lyon"
 
 The average over all records, or those of the [scope](#scope). See [SUM](#sum).
 
+### BEGIN SEQUENCE
+
+    BEGIN SEQUENCE
+       statements
+    [RECOVER
+       statements]
+    END [SEQUENCE]
+
+Catches errors. If something goes wrong between `BEGIN SEQUENCE` and `RECOVER`, also in a procedure that is called there, the program doesn't stop but goes on behind `RECOVER`, or behind `END`
+if there is no `RECOVER`. `MESSAGE()` tells what was wrong. Without an error the part behind `RECOVER` is skipped.
+
+`BREAK` does the same on purpose. `LOOP` and `EXIT` can't leave the first part; `RETURN` can. (`RECOVER` is from Clipper 5; in Summer '87 only `BREAK` comes there, not an error.)
+
+```ketch
+USE customer
+BEGIN SEQUENCE
+   USE nosuch
+   ? "Never here"
+RECOVER
+   ? "It did not work:", MESSAGE()
+END
+```
+```output
+It did not work: 62,FILE NOT FOUND,00,00
+```
+
+**The disk is full?** What was changed is still in memory. Make room, and try `COMMIT` again:
+
+```ketch
+USE customer
+REPLACE city WITH "Zwolle"
+saved = .F.
+DO WHILE .NOT. saved
+   BEGIN SEQUENCE
+      COMMIT
+      saved = .T.
+   RECOVER
+      ? "Not saved: " + MESSAGE()
+      WAIT "Make room on the disk, and press a key"
+   END
+ENDDO
+? "Saved"
+```
+```output
+Saved
+```
+
+If there is an index, open it again after such an error: `SET INDEX TO name`. (It is made again if it isn't right.)
+
+### BREAK
+
+Goes to the `RECOVER` or `END` of [BEGIN SEQUENCE](#begin-sequence), out of all procedures that were called since.
+
 ### CLEAR
 
 Makes the screen empty. Fields that `GET` has put there are forgotten.
@@ -612,6 +665,36 @@ SEEK UPPER("smi")
 Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. Each area has its own table,
 index, filter and current record.
 
+### SET COLOR
+
+    SET COLOR TO [text/background [, text/background of a GET [, border]]]
+
+The colours of what is written from here on, with the letters of Clipper. Without anything: white on blue, as at the start.
+
+| | | with + |
+|---|---|---|
+| `N` | black | dark grey |
+| `B` | blue | light blue |
+| `G` | green | light green |
+| `BG` | cyan | cyan |
+| `R` | red | light red |
+| `RB` | purple | purple |
+| `GR` | brown | yellow |
+| `W` | light grey | white |
+
+`SET COLOR TO W+/B, N/W, B`: white on blue, fields black on light grey, a blue border. The letters must be in the program itself, not in a variable. `CLEAR` gives the whole screen
+these colours, and `@ ... CLEAR TO` a part of it.
+
+The C64 has one pair of colours for two characters: an even column and the one behind it. So begin a text with another colour at an even column.
+
+```ketch
+SET COLOR TO W+/B
+CLEAR
+SET COLOR TO R+/B
+@ 10, 10 SAY "Not paid yet"
+SET COLOR TO
+```
+
 ### SET CONSOLE
 
     SET CONSOLE ON | OFF
@@ -997,6 +1080,21 @@ Where the first text begins in the second; 0 if it isn't in it.
 
 `.T.` after `SKIP -1` at the first record.
 
+### CDOW(date)
+
+The name of the day.
+
+### CMONTH(date)
+
+The name of the month.
+
+```ketch
+? CDOW(CTOD("26/12/2026")), CMONTH(CTOD("26/12/2026"))
+```
+```output
+Saturday December
+```
+
 ### CHR(number)
 
 The character with this code. `CHR(13)` is RETURN.
@@ -1023,6 +1121,21 @@ Makes a date of a text, written as `SET DATE` says. The year can have two digits
 ```output
 26/12/2026
 .T.
+```
+
+### DATE([date])
+
+The date of today. A C64 doesn't know that, so it is empty until a program sets it: `DATE(date)`. Then every program knows it that is started with `RUN`, until the C64 is switched off. (In Clipper it
+comes from the PC.)
+
+```ketch
+IF EMPTY(DATE())
+   DATE(CTOD("26/12/2026"))             && ask the user here
+ENDIF
+? DATE(), DATE() + 30
+```
+```output
+26/12/2026 25/01/2027
 ```
 
 ### DAY(date)
@@ -1150,6 +1263,10 @@ The date as YYYYMMDD: good for the order of texts.
 ### EOF()
 
 Is the table past its last record?
+
+### ERROR()
+
+The number of the last error that [BEGIN SEQUENCE](#begin-sequence) caught, or 0. 11 is an error of the drive.
 
 ### FCOUNT()
 
@@ -1293,6 +1410,10 @@ The bigger of two numbers, or the later of two dates.
          7
 ```
 
+### MESSAGE()
+
+What was wrong the last time that [BEGIN SEQUENCE](#begin-sequence) caught an error: the text that the program would have ended with.
+
 ### MIN(a, b)
 
 The smaller of two numbers, or the earlier of two dates.
@@ -1343,6 +1464,14 @@ RETURN IIF(PCOUNT() = 1, a * a, a * b)
 ```output
         12         25
 ```
+
+### PEEK(address)
+
+For who knows the C64: a byte of its memory. `PEEK(56320)` is the joystick in port 2. (Not in Clipper.)
+
+### POKE(address, value)
+
+Writes a byte in the memory of the C64. A wrong one can crash it. (Not in Clipper.)
 
 ### PROW()
 
@@ -1437,6 +1566,17 @@ n blanks: for the first value of a field in a form.
 [   ]
 ```
 
+### SQRT(number)
+
+The square root, with 4 decimals; from 10,000 on with 2.
+
+```ketch
+? SQRT(16), SQRT(2)
+```
+```output
+         4.0000          1.4142
+```
+
 ### STR(number [, width [, decimals]])
 
 The number as a text, with blanks in front: 10 wide and without decimals if you say nothing. If it doesn't fit you get stars.
@@ -1452,6 +1592,28 @@ The number as a text, with blanks in front: 10 wide and without decimals if you 
 7
 ```
 
+### STRTRAN(text, old [, new])
+
+Puts the new text in the place of every old one. Without a new one the old ones are taken out.
+
+```ketch
+? STRTRAN("06-555-0123", "-", " ")
+```
+```output
+06 555 0123
+```
+
+### STUFF(text, from, n, new)
+
+Takes n characters out from this place on, and puts the new text there.
+
+```ketch
+? STUFF("Ketch", 1, 1, "Sk")
+```
+```output
+Sketch
+```
+
 ### SUBSTR(text, from [, n])
 
 A part of the text, n characters from place `from`; without n to the end. A negative place counts from the end.
@@ -1463,6 +1625,14 @@ A part of the text, n characters from place `from`; without n to the end. A nega
 ```output
 etc
 ch
+```
+
+### TONE(frequency, ticks)
+
+A sound: how high, and how long. 18 ticks are a second. The program waits until it is over.
+
+```ketch
+TONE(440, 9)                            && half a second
 ```
 
 ### TRANSFORM(value, picture)

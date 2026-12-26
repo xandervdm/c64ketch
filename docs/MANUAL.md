@@ -445,6 +445,18 @@ RETURN
 - `KEYBOARD "Smith" + CHR(13)` presses keys as if the user did it. Handy for a demonstration, or in a procedure of `SET KEY`: `KEYBOARD CHR(13)` goes on to the next field.
 - `SET CURSOR OFF` hides the cursor in a form.
 
+**Colours and sound.** `SET COLOR TO W+/B` is white on blue, `R+/B` light red on blue: the letters are those of Clipper, and `+` makes a colour lighter. The list is in the
+[reference](REFERENCE.md). `TONE(440, 9)` is a sound of half a second.
+
+```ketch
+SET COLOR TO R+/B
+@ 10, 10 SAY "This customer has not paid"
+SET COLOR TO                            && white on blue again
+TONE(200, 4)
+```
+
+The C64 has one pair of colours for every two characters, so begin a coloured text at an even column.
+
 **Chance.** `RANDOM(6)` is a throw of a die: 1 to 6. `samples/guess.prg` is a small game with it.
 
 ---
@@ -1011,6 +1023,26 @@ Your own tables go on its disk with `python3 compiler/ketch.py samples/dbu/dbu.p
 
 **On the C64** the program ends with a message such as `Error in line 12: wrong type`, or `Error in INVOICE, line 3: ...`. Changes in tables are saved first.
 
+**Catching an error.** A program that people rely on shouldn't just stop because the disk is full. Between `BEGIN SEQUENCE` and `END` an error doesn't end the program: it goes on behind `RECOVER`, and
+`MESSAGE()` tells what was wrong.
+
+```ketch
+BEGIN SEQUENCE
+   USE customer
+   REPLACE city WITH "Zwolle"
+   COMMIT
+   ? "Saved"
+RECOVER
+   ? "Not saved: " + MESSAGE()
+END
+```
+```output
+Saved
+```
+
+What was changed stays in memory, so the program can ask to make room on the disk and try `COMMIT` again: see `BEGIN SEQUENCE` in the [reference](REFERENCE.md). `BREAK` goes to `RECOVER` on purpose,
+out of any number of procedures.
+
 | Message | Often the cause is |
 |---|---|
 | wrong type | a text where a number is needed, or the other way round: use `STR()` or `VAL()` |
@@ -1059,6 +1091,8 @@ The details are in `REFERENCE.md`.
 | `APPEND FROM table [scope]` | add the records of another table |
 | `AVERAGE values TO names [scope]` | the average of all records |
 | `CLEAR` | make the screen empty |
+| `BEGIN SEQUENCE` · `RECOVER` · `END` | catch errors |
+| `BREAK` | go to `RECOVER` or `END` |
 | `CLEAR TYPEAHEAD` | forget keys that were pressed already |
 | `CLOSE DATABASES` | save and close all tables |
 | `CLOSE INDEX` | close the index of this table |
@@ -1103,6 +1137,7 @@ The details are in `REFERENCE.md`.
 | `RUN program [WITH text]` | end this program and start another one |
 | `SEEK value` | find in the index |
 | `SELECT n`, `SELECT alias` | work with another table |
+| `SET COLOR TO [text/background, ...]` | the colours |
 | `SET CONSOLE ON`, `OFF` | show what `?` prints on the screen or not |
 | `SET CURSOR ON`, `OFF` | show the cursor in a form or not |
 | `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI` | how dates look |
@@ -1149,9 +1184,11 @@ The details are in `REFERENCE.md`.
 | `ASORT(a [, first [, n]])` | puts elements in order | |
 | `AT(what, text)` | where it begins, or 0 | `AT("l", "Hello")` is 3 |
 | `BOF()` | tried to go before the first record? | |
+| `CDOW(date)`, `CMONTH(date)` | the name of the day, of the month | |
 | `CHR(n)` | the character with this code | `CHR(65)` is "A" |
 | `COL()` | the column of the cursor | |
 | `CTOD(text)` | a date | `CTOD("25/12/2026")` |
+| `DATE([date])` | today; with a date: this is today | |
 | `DAY(date)` | 1 to 31 | |
 | `DBEDIT([t, l, b, r [, ...]])` | the table as a list on the screen | |
 | `DELETED()` | is the record marked as deleted? | |
@@ -1160,6 +1197,7 @@ The details are in `REFERENCE.md`.
 | `DTOS(date)` | the date as YYYYMMDD | `"20261225"` |
 | `EMPTY(value)` | only blanks, 0, .F. or no date? | `EMPTY("  ")` is .T. |
 | `EOF()` | past the last record? | |
+| `ERROR()` | the number of the error that was caught | |
 | `FCOUNT()` | the number of fields | |
 | `FIELD(n)` | the name of field n | |
 | `FIELDDECI(n)`, `FIELDSIZE(n)` | its decimals, and how long it is | |
@@ -1177,8 +1215,10 @@ The details are in `REFERENCE.md`.
 | `LTRIM(text)` | without blanks in front | `LTRIM(STR(5))` is "5" |
 | `MAX(a, b)`, `MIN(a, b)` | the bigger, the smaller; dates too | `MAX(3, 7)` is 7 |
 | `MOD(a, b)` | the remainder, as `a % b` | `MOD(17, 5)` is 2 |
+| `MESSAGE()` | what was wrong: the error that was caught | |
 | `MONTH(date)` | 1 to 12 | |
 | `PCOUNT()` | how many values the caller gave | |
+| `PEEK(address)`, `POKE(address, value)` | read or write the memory of the C64 | |
 | `PROW()`, `PCOL()` | line and column on the printed page | |
 | `RANDOM(n)` | a random number from 1 to n | |
 | `RAT(part, text)` | the last place of a text in another, or 0 | `RAT("an", "banana")` is 4 |
@@ -1192,8 +1232,12 @@ The details are in `REFERENCE.md`.
 | `SELECT()` | the number of the work area | |
 | `SETPRC(line, col)` | makes these the new `PROW()` and `PCOL()`, without printing | |
 | `SPACE(n)` | n blanks | |
+| `SQRT(n)` | square root | |
 | `STR(n [, width [, decimals]])` | the number as text | `STR(7.5, 6, 2)` is "  7.50" |
+| `STRTRAN(text, old [, new])` | puts new in the place of every old | |
+| `STUFF(text, from, n, new)` | takes n characters out and puts another text there | |
 | `SUBSTR(text, from [, n])` | a part | `SUBSTR("Ketch", 2, 3)` is "etc" |
+| `TONE(frequency, ticks)` | a sound; 18 ticks are a second | |
 | `TRANSFORM(value, picture)` | as text in this form | `TRANSFORM(1234.5, "9,999.99")` is "1,234.50" |
 | `TRIM(text)`, `RTRIM(text)` | without blanks at the end | |
 | `TYPE(name)` | the kind of this field or variable | |

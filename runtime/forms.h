@@ -21,7 +21,6 @@ bool get_changed;                       // UPDATED(): was something typed in thi
 #pragma bss(tape)
 bool e_changed;                         // ... in this field
 byte e_at;                              // where the cursor was in the field, when a key of SET KEY was pressed
-bool no_cursor;                         // SET CURSOR OFF
 byte kb_n, kb_at;                       // how many keys KEYBOARD pressed, and how many were read
 #pragma bss(bss)
 
@@ -148,6 +147,7 @@ static void out_text(const char* s, byte n) {
         for (byte i = 0; i < n; i++) line[i] = s[i];
         line[n] = 0;
         Console::print_at(x, y, line);
+        if (use_colours && n) Console::colour_rect(x, y, n, 1, colours);
         Console::gotoxy(x + n, y);
     } else {
         for (byte i = 0; i < n; i++) Console::putc(s[i]);
@@ -307,7 +307,7 @@ static void add_get(byte s, word valid, byte how) {
     if (how & 2) g_name[i] = 255;
     if (how & 16) { g_name[i] = *ip; ip++; }
     if (how > 1 && calls > get_depth) get_depth = calls;
-    Console::set_attr(g_col[i], g_row[i], width, GET_FG, GET_BG);
+    Console::colour_rect(g_col[i], g_row[i], width, 1, get_colours);
     draw_get(i);
 }
 
@@ -609,4 +609,13 @@ static bool corners() {
     line[3] = place(x + 3, 80);
     if (!stopped && (line[2] < line[0] || line[3] < line[1])) error(ERR_PLACE);
     return !stopped;
+}
+
+// The message of an error, in line[]
+__noinline static const char* error_text(byte e) {
+    if (e == ERR_DISK) return tab.last_status();
+    word p = (word)messages;
+    while (e) if (!ram_byte(p++)) e--;
+    do line[e] = ram_byte(p++); while (line[e++]);
+    return line;
 }

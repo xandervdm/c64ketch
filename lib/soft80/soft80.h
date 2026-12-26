@@ -146,6 +146,8 @@ public:
     static void putc(char ch);
     static void puts(const char* str);
     static void scroll_up(byte top_row = 0, byte bottom_row = 24);
+    // (for Ketch) The colours of a rectangle, foreground * 16 + background: set_attr() and fill_attr() in one. It must be on the screen.
+    static void colour_rect(byte col, byte row, byte w, byte h, byte attr);
 
     // ---- Keyboard ----
     // The KERNAL's interrupt, 60 times a second, puts typed keys into a small buffer at $0277 and

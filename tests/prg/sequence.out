@@ -1,0 +1,19 @@
+one
+caught         11 62,FILE NOT FOUND,00,00
+on
+no error with          1 outside
+error         26 BREAK without BEGIN SEQUENCE          2 outside
+
+error          2 no such variable          3 outside
+
+inner: division by zero
+
+outer: wrong type
+behind END         26
+good
+bad good
+
+no such field          2
+Smith
+last
+Error in line 49: no such variable

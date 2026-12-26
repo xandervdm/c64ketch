@@ -493,6 +493,69 @@ for n, keys in (20, 'f{RET}{RET}{CLR}G01{RET}c12{RET}'), (32, 'f{RET}{DOWN}{DOWN
 s, f = dbu('ct{RET}bak{RET}rt{RET}neu{RET}eto{RET}y{SNAP}', disk + [('orders.dbf', orders)])
 check('copy, rename, erase', f.get('NEU.DBF') == sample and 'BAK.DBF' not in f and 'ORDERS.DBF' not in f, f.keys())
 
+# ---- BEGIN SEQUENCE, with a form and with a full disk; SET COLOR ----
+s, f = play('sequence', '''x = 5
+BEGIN SEQUENCE
+   @ 1, 1 GET x VALID Check(x)
+   READ
+   ? "not here"
+RECOVER
+   @ 5, 1 SAY "caught: " + MESSAGE()
+END
+BEGIN SEQUENCE
+   @ 1, 1 GET x VALID Check(x)
+   READ
+RECOVER
+   @ 7, 1 SAY "never"
+END
+@ 8, 1 SAY x
+SET COLOR TO R+/G, N/W, G
+@ 10, 10 SAY "red"
+@ 12, 10 TO 14, 21
+SET COLOR TO
+@ 16, 10 SAY "white"
+WAIT ""
+
+FUNCTION Check(v)
+IF v = 9
+   BEGIN SEQUENCE
+      ? 1 / 0
+   END
+ENDIF
+IF v = 7
+   ? 1 / 0
+ENDIF
+RETURN .T.
+''', '7{RET}9{RET}{SNAP}  ', None)
+check('an error in a VALID', 'caught: division by zero' in s[0] and 'never' not in s[0] and s[0].split('\n')[8].strip() == '9', s[0])
+mem = open(os.path.join(run.OUT, 'sequence.1'), 'rb').read()
+places = (10, 5), (10, 6), (10, 7), (12, 5), (14, 10), (16, 5), (20, 5)
+check('colours', [mem[0xcc00 + y * 40 + x] for y, x in places] == [0xa5, 0xa5, 0x16, 0xa5, 0xa5, 0x16, 0x16], [hex(mem[0xcc00 + y * 40 + x]) for y, x in places])
+for drive in (), ('-sd',):
+    s, f = play('full', '''USE customer
+FOR i = 1 TO 400
+   BEGIN SEQUENCE
+      APPEND BLANK
+      REPLACE lastname WITH "N" + LTRIM(STR(i))
+   RECOVER
+      ? "full", MESSAGE()
+      EXIT
+   END
+NEXT
+ERASE fill0
+ERASE fill1
+BEGIN SEQUENCE
+   COMMIT
+   ? "saved", LASTREC()
+RECOVER
+   ? "no", MESSAGE()
+END
+USE
+WAIT ""
+''', '{SNAP}  ', disk + [('fill%d' % i, b'x' * 30000) for i in range(4)], more=drive)
+    new = table(f['CUSTOMER.DBF'])
+    check('a full disk', 'full 72,DISK FULL' in s[0] and 'saved' in s[0] and [r['LASTNAME'].strip() for r in new[40:-1]] == ['N%d' % i for i in range(1, len(new) - 40)] and len(new) > 80, s[0])
+
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i
 DECLARE t[2]
@@ -736,7 +799,7 @@ check('for ever', 'too many calls' in s[5], s[5])
 
 # ---- The game: the hint and a guess in the middle always find it in 7 turns ----
 source = open(os.path.join(ROOT, 'samples/guess.prg')).read()
-s, f = play('guess', source, '50{RET}{F1}{SNAP}0{RET} {SNAP}{STOP}n ', None)
+s, f = play('guess', source, '50{RET}{F1}{SNAP}0{RET} {SNAP}{STOP}n ', [])
 hint = re.search(r'It is from (\d+) to (\d+)', s[0])
 check('a hint', ('50 is too' in s[0] and hint and (hint[1] == '51' or hint[2] == '49')) or 'Yes!' in s[0], s[0])
 check('range', 'Range: 1 to 100' in s[1] or 'Your guess   0' not in s[1], s[1])

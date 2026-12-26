@@ -26,62 +26,62 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   14
+#define VERSION   15
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x94f0, , , {code, data})
+#pragma region(main, 0x0880, 0x9650, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x94f0
-#define SLOT_END   0xa170
+#define SLOT_START 0x9650
+#define SLOT_END   0xa2d0
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x94f0, 0xa170, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x9650, 0xa2d0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x94f0, 0xa170, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x9650, 0xa2d0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x94f0, 0xa170, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x9650, 0xa2d0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x94f0, 0xa170, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x9650, 0xa2d0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x94f0, 0xa170, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x9650, 0xa2d0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x94f0, 0xa170, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x9650, 0xa2d0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x94f0, 0xa170, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x9650, 0xa2d0, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x94f0, 0xa170, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x9650, 0xa2d0, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
-#pragma region(ghosts, 0xa200, 0xbd00, , 10, {ghost})
+#pragma region(ghosts, 0xa300, 0xbd00, , 10, {ghost})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -121,6 +121,7 @@ byte vT[256], vD[256], v0[256], v1[256], v2[256], v3[256];
 byte bind[256];                 // name -> cell, 0: there is no such variable
 #pragma bss(bss)
 
+static const byte TODAY = 47;           // DATE(): the last cell of the stack, which never comes that far. RUN doesn't clear cells
 static const byte STACK_CELLS = 48;
 static const byte NONE = 255;           // no cell
 
@@ -192,7 +193,7 @@ __noinline word start_of(byte k) { return source_files[k].start; }
 __noinline word size_of(byte k) { return start_of(k + 1) - start_of(k); }
 
 
-enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT, ERR_OPEN };
+enum { ERR_TYPE = 1, ERR_NOVAR, ERR_BIG, ERR_ZERO, ERR_LONG, ERR_MEMORY, ERR_CELLS, ERR_CALLS, ERR_ARGS, ERR_CODE, ERR_DISK, ERR_FILE_NAME, ERR_NO_TABLE, ERR_PLACE, ERR_GETS, ERR_NOFIELD, ERR_INDEX_KEY, ERR_NO_INDEX, ERR_PART, ERR_LOCATE, ERR_AREAS, ERR_ALIAS, ERR_PRINTER, ERR_ELEMENT, ERR_OPEN, ERR_BREAK };
 #pragma data(ram_data)
 static const char messages[] =              // in the order of ERR_...
     "\0"
@@ -221,6 +222,7 @@ static const char messages[] =              // in the order of ERR_...
     "no printer\0"
     "no such element\0"
     "file is open\0"
+    "BREAK without BEGIN SEQUENCE\0"
     ;
 #pragma data(data)
 
@@ -231,6 +233,16 @@ enum { OUT_QUIET = 1, OUT_PRINT = 2, OUT_DEVICE = 4 };      // SET CONSOLE OFF, 
 enum { TO_SCREEN = 1, TO_PRINTER = 2 };
 #pragma bss(low)
 byte out_set, route;
+// SET: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 (DATE is Dbf::date_order), 4 CURSOR OFF. SET COLOR: 5 the colours of all text (foreground * 16 + background),
+// 6 those of a GET, 7 the border + 128: only if this isn't 0 a SAY sets colours, so without SET COLOR nothing takes longer
+byte settings[8];
+#define soft_seek    settings[0]
+#define hide_deleted settings[1]
+#define exact_on     settings[2]
+#define no_cursor    settings[4]
+#define colours      settings[5]
+#define get_colours  settings[6]
+#define use_colours  settings[7]
 
 // The line that is being printed stands in the RAM under the KERNAL, behind the picture (see printer.h)
 #define PR_LINE ((volatile char*)0xff40)
@@ -312,6 +324,9 @@ __noinline byte part_at(word offset) {
 static const byte halt[12] = {0};        // QUIT: where ip goes after an error
 #pragma bss(hole2)
 byte err_code;
+#pragma bss(low)
+byte last_error;                        // what a sequence caught: ERROR()
+byte seq_cell;                          // the LOCAL with what BEGIN SEQUENCE noted, 0: none. See do_SEQ()
 #pragma bss(bss)
 word err_at;
 __noinline void error(byte e) {
@@ -1291,7 +1306,6 @@ inline byte width_of(byte dec) { return dec ? 11 + dec : 10; }
 // ---- Comparing ---------------------------------------------------------------------
 
 #pragma bss(low)
-bool exact_on;                          // SET EXACT
 // -1, 0 or 1 for the texts in rx and ry; exact: false: "Smith" = "Sm", as with SET EXACT OFF
 static sbyte compare_text(bool exact) {
     byte la = vD[rx], lb = vD[ry];
@@ -1490,6 +1504,7 @@ static bool leave(bool has) {
     fbase = f_base[c];
     if (get_depth > c) end_gets();                      // GETs or a LOCATE with LOCALs that are gone
     if (locate_depth > c) locate_at = locate_depth = 0;
+    while (seq_cell >= vtop && seq_cell) seq_cell = vD[seq_cell];
     target = f_lo[c] | (f_hi[c] << 8);
     return kind == 2;
 }
@@ -1809,7 +1824,7 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -1955,6 +1970,8 @@ __noinline static void cut_text(byte x, byte at, byte cnt) {
     }
     vD[x] = cnt;
 }
+
+__noinline static const char* error_text(byte e);
 
 static void function(byte f, byte n) {
     byte x = sp - n;
@@ -2159,6 +2176,27 @@ static void function(byte f, byte n) {
     case F_SELECT:
         v = area + 1;
         goto as_int;
+    case F_DATE:                                        // DATE(day) sets it, for RUN too
+        if (n) {
+            if (vT[x] != 'D') { error(ERR_TYPE); return; }
+            copy_cell(TODAY, x);
+        }
+        copy_cell(x, TODAY);
+        break;
+    case F_MESSAGE: {
+        const char* s = error_text(last_error);
+        result_text(x, s, strlen(s));
+        break;
+    }
+    case F_PEEK:
+        v = *(volatile byte*)int_of(x);
+        goto as_int;
+    case F_POKE:
+        *(volatile byte*)int_of(x) = v = int_of(x + 1);
+        goto as_int;
+    case F_ERROR:
+        v = last_error;
+        goto as_int;
     case F_LASTKEY:
         v = last_key;
     as_int:
@@ -2223,8 +2261,35 @@ __noinline static void jump() { ip = base + *(const word*)ip; }
 bool run_ends;                          // QUIT, or the end of a procedure that the runtime called. (Set in start_up())
 #pragma bss(bss)
 
-// QUIT
+// BEGIN SEQUENCE. LOCAL n of this procedure notes how things are: vT sp, vD the sequence around this one, v0 and v1 where RECOVER is,
+// v2 the calls, v3 how many run() there are
+__noinline static void do_SEQ() {
+    byte q = fbase + *ip;
+    vT[q] = sp;
+    vD[q] = seq_cell;
+    v0[q] = ip[1];
+    v1[q] = ip[2];
+    v2[q] = calls;
+    v3[q] = nested;
+    seq_cell = q;
+    ip += 3;
+}
+__noinline static void do_SEQEND() { seq_cell = vD[seq_cell]; }
+__noinline static void do_BREAK() { error(ERR_BREAK); }
+
+// QUIT, and what comes after an error
 __noinline static void do_QUIT() {
+    if (err_code && seq_cell && v3[seq_cell] == nested) {       // (else first out of the run() that a VALID began)
+        last_error = err_code;
+        err_code = 0;
+        stopped = false;
+        while (calls != v2[seq_cell]) leave(false);
+        sp = vT[seq_cell];
+        target = v0[seq_cell] | (v1[seq_cell] << 8);
+        do_SEQEND();
+        go_there();
+        return;
+    }
     stopped = run_ends = true;
     ip = halt;
 }
@@ -2506,21 +2571,25 @@ __noinline static void do_RUN() {                       // (rx instead of a vari
         jmp $080d
     }
 }
+__noinline static void colour_box() {
+    Console::colour_rect(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, colours);
+}
 __noinline static void do_BOX() {
     byte d = *ip++;
     if (!corners()) return;
     if (d == 2) Console::invert_at(line[1], line[0], line[3] - line[1] + 1);        // (one line)
     else Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
+    if (use_colours && d != 2) colour_box();
 }
 // CLEARBOX
 __noinline static void do_CLEARBOX() {
     if (corners()) {
         Console::clear_rect(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1);
-        Console::fill_attr(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, WHITE, BLUE);
+        colour_box();
     }
 }
 __noinline static void do_CLS() {
-    Console::clear(WHITE, BLUE); end_gets(); prompts = 0;
+    Console::clear(colours >> 4, colours); end_gets(); prompts = 0;
 }
 __noinline static void do_PROMPT() {
     sp--; add_prompt(sp);
@@ -2615,11 +2684,9 @@ __noinline static void do_ORDER() {
 // SETTING: which, value
 __noinline static void do_SETTING() {
     byte w = *ip++, v = *ip++;
-    if (!w) soft_seek = v != 0;
-    else if (w == 1) hide_deleted = v != 0;
-    else if (w == 2) exact_on = v != 0;
-    else if (w == 4) no_cursor = v != 0;
-    else Dbf::date_order = v;
+    settings[w] = v;
+    if (w == 3) Dbf::date_order = v;
+    if (w == 7) vic.color_border = v;
 }
 __noinline static void do_FILTER() {
     filter_at = *(const word*)ip; ip += 2; // FILTER
@@ -3186,6 +3253,7 @@ __asm OP_TABLE {
         byt <do_ELEM, >do_ELEM, <do_ESTORE, >do_ESTORE, <do_EREF, >do_EREF, <do_GETVAL, >do_GETVAL
         byt <do_MACRO, >do_MACRO, <do_KEYBOARD, >do_KEYBOARD, <do_SETKEY, >do_SETKEY, <do_FILES, >do_FILES
         byt <do_RELATION, >do_RELATION, <do_CALLV, >do_CALLV, <do_RUN, >do_RUN
+        byt <do_SEQ, >do_SEQ, <do_SEQEND, >do_SEQEND, <do_BREAK, >do_BREAK
 }
 // (see all_functions())
 #pragma code(ghost)
@@ -3219,6 +3287,9 @@ __noinline void all_ops() {
     do_CALL();
     do_CALLV();
     do_RUN();
+    do_SEQ();
+    do_SEQEND();
+    do_BREAK();
     do_DO();
     do_RETURN();
     do_FUNC();
@@ -3361,7 +3432,7 @@ __noinline void start_up() {
         if (!font_there) memcpy((char*)0xd000, font + 1024, ram_free - (char*)0xd000);
         if (room) memcpy(ram_free, text_start, font - text_start);
         mmap_set(m);
-        if (!font_there) Console::load_font(font);
+        if (!font_there) { Console::load_font(font); vT[TODAY] = 'D'; vD[TODAY] = 0; set(TODAY, 0); }
         font_there = 1;
     }
     byte i = 0;
@@ -3369,8 +3440,9 @@ __noinline void start_up() {
     pr_dev = 4;
     kb_n = kb_at = 0;
     run_ends = false;
-    no_cursor = false;
     route = TO_SCREEN;
+    colours = WHITE << 4 | BLUE;
+    get_colours = GET_FG << 4 | GET_BG;
     for (byte i = 0; i < PR_MAX; i++) PR_LINE[i] = ' ';
     sp = 0;
     vtop = STACK_CELLS;

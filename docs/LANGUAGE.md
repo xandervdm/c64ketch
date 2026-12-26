@@ -13,7 +13,7 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
 `@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
-`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `@ r, c PROMPT`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
+`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `SET COLOR TO`, `@ r, c PROMPT`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
 
 **Keys:** `SET KEY n TO [procedure]`, `KEYBOARD text`, `CLEAR TYPEAHEAD`, `SET CURSOR ON/OFF`.
 
@@ -42,8 +42,9 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DBEDIT DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
-LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
+**Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CDOW CHR CMONTH COL CTOD DATE DAY DBEDIT DELETED DOW DTOC DTOS EMPTY
+EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN LOWER LTRIM MAX MESSAGE MIN MOD MONTH PCOL PCOUNT
+PEEK POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
 UPDATED UPPER VAL VALTYPE YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -197,6 +198,9 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
   variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
   a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`.
+- **`BEGIN SEQUENCE`** also catches errors, not only `BREAK`; `RECOVER` is from Clipper 5. After an error with a table that has an index, open the index again.
+- **`SET COLOR`** takes the letters themselves, no variable, and not `U`, `I` or `*`. Two characters share a pair of colours. Text only gets colours after the first `SET COLOR` in a program.
+- **`DATE()`** is empty until `DATE(day)` sets it.
 - **`RUN`** starts another Ketch program (NAME.KR on the same disk), not a command of DOS, and doesn't come back. `RUN name WITH text` gives it one text, for `PARAMETERS`. `!` isn't there.
 - **`ACHOICE()` and `DBEDIT()`** turn the page at the end of the window instead of scrolling. `+` and `-` are PgDn and PgUp, which the C64 hasn't; HOME and CLR go to the first and last
   record in `DBEDIT()` too. The name of the function must be there as a text, not in a variable. `DBEDIT()` has eight arguments: no other separators and no footings. A column is the name of a field, or

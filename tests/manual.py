@@ -119,7 +119,7 @@ for f in list(ketch.FUNCTIONS) + list(ketch.LIBRARY) + ['LEFT', 'RIGHT', 'MOD', 
         if '\n### %s(' % f not in reference:
             wrong('not in the reference: %s()' % f)
 heads = '\n'.join(re.findall(r'^### .*|^    .*', reference, re.M))
-for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE'}:
+for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE', 'ENDSEQUENCE'}:
     if not re.search(r'\b%s\b' % k, statements):
         wrong('not in the manual: %s' % k)
     if not re.search(r'\b%s\b' % k, heads):

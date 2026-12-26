@@ -111,7 +111,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 68 | SEEK | pop the value |
 | 69 | REINDEX | |
 | 70 | ORDER | pop 0 or 1 |
-| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI), 4 1: no cursor; the value |
+| 71 | SETTING b, b | which: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 DATE (0 British, 1 American, 2 ANSI), 4 1: no cursor, 5 colours of text (foreground * 16 + background), 6 of a GET, 7 the border + 128; the value |
 | 72 | FILTER w | where the condition is (it ends with RET), or 0 |
 | 73 | LOCATE w, b | note where the search is, and call it. It leaves .T. or .F. b = 1: it uses LOCALs, so it is gone when this procedure ends |
 | 74 | CONTINUE | call the search of the last LOCATE again |
@@ -142,6 +142,9 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 100 | RELATION w | w = 0: this table leads no other any more; else pop the number of an area: it follows this one, with the value that the p-code at w gives |
 | 101 | CALLV n | pop the number of a function, then CALL it with n arguments: for ACHOICE() and DBEDIT() |
 | 102 | RUN | pop a text for the PARAMETERS of the other program and the name of its file with a 0 behind it: close all tables, load that p-code in the place of this, and start |
+| 103 | SEQ l, w | BEGIN SEQUENCE: note in LOCAL l how things are; after an error go on at w |
+| 104 | SEQEND | the sequence is over |
+| 105 | BREAK | an error on purpose |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

@@ -31,11 +31,11 @@ python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.d
 python3 tools/shorten.py samples/customer.dbf build/cust20.dbf 20
 python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=samples/orders.dbf \
     customer.dbf=build/cust20.dbf look=build/look.c64.prg look.kl=build/look.kl look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $PARTS || exit 1
-python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg hello=build/hello.c64.prg $PARTS || exit 1
+python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg guess.kl=build/guess.kl guess-to.kp=build/guess-to.kp hello=build/hello.c64.prg $PARTS || exit 1
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $PARTS || exit 1
 DBU="dbu.kr=build/dbu.kr dbu.kl=build/dbu.kl"
 for p in dbu-ac dbu-db dbbrowse dbfields dbfiles dbfind dbindex dbmore dbonly dbprint dbrecord dbtotal dbvalue fdgood fdsave pick; do DBU="$DBU $p.kp=build/$p.kp"; done
-python3 tools/disk.py build/menu.d64 menu=build/menu.c64.prg menu.kr=build/menu.kr guess.kr=build/guess.kr look.kr=build/look.kr look.kl=build/look.kl \
+python3 tools/disk.py build/menu.d64 menu=build/menu.c64.prg menu.kr=build/menu.kr guess.kr=build/guess.kr guess.kl=build/guess.kl guess-to.kp=build/guess-to.kp look.kr=build/look.kr look.kl=build/look.kl \
     look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $DBU customer.dbf=build/cust20.dbf orders.dbf=samples/orders.dbf $PARTS || exit 1
 python3 tools/disk.py build/dbu.d64 dbu=build/dbu.c64.prg $DBU customer.dbf=samples/customer.dbf orders.dbf=samples/orders.dbf \
     stock.dbf=samples/tutorial/stock.dbf $PARTS || exit 1

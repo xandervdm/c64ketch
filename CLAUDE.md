@@ -20,16 +20,16 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
-APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu).
+APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others.
 The plan for V1: a trading game, and a business program that people can really use. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
 
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (60 bytes free; cleared by start_up(), so not for what main() sets before that)
-    $0880-$94EF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $94F0-$A16F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
-    $A170-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$964F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
+    $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BD00-$C3FF  cells, bind[]   $C400-$C52F  state of the selected table (dbf_state)   $C530-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
@@ -41,6 +41,9 @@ them all: without it their variables would share memory with others. `function()
 
 RUN. `do_RUN()` closes everything, loads NAME.KR (p-code only) over the p-code, sets font_there = 2 and jumps to the start of the runtime ($080D), as BASIC's RUN does. The p-code is always at
 SLOT_END. The text for its PARAMETERS waits at $BC00, above every p-code, and is in cell 0 while the program runs. The name of the file (with .KR and a 0) is made by the compiler.
+
+SEQUENCES. BEGIN SEQUENCE (do_SEQ()) notes sp, calls, nested and where RECOVER is in a hidden LOCAL; seq_cell is the innermost. After an error ip is at a QUIT as always, and do_QUIT() goes back to
+that: only in the run() that began it, so an error in a VALID first leaves the inner run(). leave() forgets sequences of procedures that end. DATE() is cell 47 (TODAY), which RUN doesn't clear.
 
 ROOM. `make_room(n, FOR_FILE)` can take away the p-code that runs now. Only load_file(), files() and do_use() may ask that, and the last two end with `still_there()`. All others: FOR_TEXT.
 

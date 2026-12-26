@@ -328,6 +328,18 @@ void Console::fill_attr(byte col, byte row, byte w, byte h, byte fg, byte bg) {
         set_attr(col, r, w, fg, bg);
 }
 
+// (for Ketch) The same, smaller. From the cell with the first column to the one with the last
+void Console::colour_rect(byte col, byte row, byte w, byte h, byte attr) {
+    byte* scr = (byte*)(SOFT80_SCREEN + (word)row * 40);
+    byte last = (byte)(col + w - 1) >> 1;
+    col >>= 1;
+    do {
+        byte c = last;
+        do scr[c] = attr; while (c-- != col);
+        scr += 40;
+    } while (--h);
+}
+
 // A horizontal line.
 void Console::draw_hline(byte col, byte row, byte w, bool double_line) {
     fill_at(col, row, w, double_line ? (char)0xCD : (char)0xC4);

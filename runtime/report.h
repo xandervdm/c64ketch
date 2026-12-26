@@ -48,11 +48,6 @@ __noinline static void TELL() {
     print(line ? "line " : "place ");                   // (ketch.py -l shows the places)
     print_word(line ? line : err_at);
     print(": ");
-    if (err_code == ERR_DISK) print(tab.last_status());
-    else {
-        p = (word)messages;
-        for (byte e = err_code; e;) if (!ram_byte(p++)) e--;
-        while (byte c = ram_byte(p++)) put(c);
-    }
+    print(error_text(err_code));
     put(13);
 }

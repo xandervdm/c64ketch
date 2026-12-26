@@ -47,7 +47,6 @@ byte fld_hide[DBF_MAX_FIELDS];
 // too, if there is little memory. Behind the window a big one notes the changes that are saved: as many as the table can hold.
 static const word IDX_RAM = 200, IDX_SPARE = 12, IDX_NOTES = 64, IDX_NOTES_LEAST = 12;
 word idx_cap;
-bool soft_seek, hide_deleted;    // SET SOFTSEEK, SET DELETED
 #pragma bss(bss)
 
 // Where the cell of name s is noted

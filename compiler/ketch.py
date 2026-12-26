@@ -17,7 +17,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 14
+VERSION = 15
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -37,7 +37,7 @@ FUNCTIONS = {
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
     'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
     'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1), 'ADIR': (1, 2),
-    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1),
+    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1), 'POKE': (2, 2),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -45,14 +45,18 @@ SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOU
 # Functions written in Ketch itself: compiler/library/name.prg is added to a program that uses one, as a file on the disk.
 # Least and most arguments, which of them is the name of a function of the program (or 0), and what the file is called on the
 # disk: the name of the program, and this. (The offsets in it are those of one program, so two programs can't share it)
-LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 8, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF')}
+LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 8, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF'),
+           'TONE': (2, 2, 0, '-TO'), 'CMONTH': (1, 1, 0, '-CM'), 'CDOW': (1, 1, 0, '-CW'), 'STUFF': (4, 4, 0, '-SF'), 'STRTRAN': (2, 3, 0, '-SN'), 'SQRT': (1, 1, 0, '-SQ')}
+# SET COLOR: the letters of Clipper, and the colours of the C64 that come nearest; the second with + behind it
+COLOURS = {'N': (0, 11), 'B': (6, 14), 'G': (5, 13), 'BG': (3, 3), 'R': (2, 10), 'RB': (4, 4), 'GR': (9, 7), 'W': (15, 1)}
+COLOURS['GB'], COLOURS['BR'], COLOURS['RG'] = COLOURS['BG'], COLOURS['RB'], COLOURS['GR']
 
 OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION CALLV RUN').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION CALLV RUN SEQ SEQEND BREAK').split()
 OP = {n: i for i, n in enumerate(OPS)}
 # What FILES does (runtime/files.h), and how many values it takes from the stack
 FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
@@ -61,13 +65,13 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
            '>=': 'GE', '$': 'IN'}
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
-LATER = set('''BEGIN CALL CANCEL
+LATER = set('''CALL CANCEL
 DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
 RELEASE REPORT RESTORE SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -994,6 +998,8 @@ class Compiler:
         for b in reversed(self.blocks):
             if b['kind'] in ('DO WHILE', 'FOR'):
                 return b
+            if b['kind'] == 'BEGIN SEQUENCE' and not b['recover']:
+                raise Error(word + ' cannot leave BEGIN SEQUENCE: put it behind END')
         raise Error(word + ' outside a loop')
 
     def do_loop(self):
@@ -1005,6 +1011,39 @@ class Compiler:
 
     def do_exit(self):
         self.loop_block('EXIT')['out'].append(self.emit_jump('JMP'))
+
+    def do_begin(self):
+        """BEGIN SEQUENCE ... [RECOVER ...] END: an error, or BREAK, goes on at RECOVER or behind END"""
+        if not self.words('SEQUENCE'):
+            raise Error('SEQUENCE expected')
+        depth = sum(b['kind'] == 'BEGIN SEQUENCE' for b in self.blocks)
+        n = self.hidden(90 + depth)
+        self.emit('SEQ', n - 256, 0, 0)
+        self.open('BEGIN SEQUENCE', recover=False)
+        self.blocks[-1]['next'] = len(self.code) - 2
+
+    def do_recover(self):
+        b = self.block('BEGIN SEQUENCE', 'RECOVER')
+        if b['recover']:
+            raise Error('RECOVER twice')
+        b['recover'] = True
+        self.emit('SEQEND')
+        b['out'].append(self.emit_jump('JMP'))
+        self.patch(b['next'])
+        b['next'] = None
+
+    def do_end(self):
+        self.words('SEQUENCE')
+        b = self.block('BEGIN SEQUENCE', 'END')
+        if not b['recover']:
+            self.emit('SEQEND')
+        self.close(b)
+
+    def do_endsequence(self):
+        self.do_end()
+
+    def do_break(self):
+        self.emit('BREAK')
 
     def do_procedure(self, function=False):
         if self.blocks:
@@ -1478,6 +1517,8 @@ class Compiler:
             else:
                 self.file()
                 self.emit('PRINTER', 131)
+        elif self.words('COLOR'):
+            self.colour()
         elif self.words('DATE'):
             order = {'BRITISH': 0, 'FRENCH': 0, 'AMERICAN': 1, 'ANSI': 2}
             name = self.take_name()
@@ -2011,6 +2052,30 @@ class Compiler:
 
     # ---- Putting it together ----
 
+    def colour(self):
+        """SET COLOR TO text/background [, those of a GET [, border]]; without anything: as at the start"""
+        if not self.words('TO'):
+            raise Error('TO expected')
+        pairs, name = [], ''
+        if self.peek()[0] in ('text', 'op') and self.peek()[1] not in ('/', '+', ','):
+            raise Error('SET COLOR wants the letters themselves, such as W+/B')
+        while self.peek()[0] != 'end':
+            name += self.take()[1]
+        for i, pair in enumerate(name.split(',') if name else ()):
+            found = []
+            for one in pair.split('/') if pair else ():
+                if one.rstrip('+*') not in COLOURS or len(found) == 2:
+                    raise Error('not a colour: ' + pair)
+                found.append(COLOURS[one.rstrip('+*')]['+' in one])
+            pairs.append(found)
+        text = (pairs[0] if pairs else []) or [1, 6]
+        get = (pairs[1] if len(pairs) > 1 else []) or [0, 15]
+        text, get = [(p + [0])[0] * 16 + (p + [0])[1] for p in (text, get)]
+        border = pairs[2][0] if len(pairs) > 2 and pairs[2] else text & 15 if name else 6
+        self.emit('SETTING', 5, text)
+        self.emit('SETTING', 6, get)
+        self.emit('SETTING', 7, 128 + border)
+
     def link(self):
         """Header, code and line table. Addresses were counted from the start of the code."""
         n = len(self.procs)
@@ -2021,7 +2086,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'RELATION': 2, 'LOCATE': 3, 'CALLV': 1}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'RELATION': 2, 'LOCATE': 3, 'CALLV': 1, 'SEQ': 3}.get(op, 0)
             if op == 'GET' and code[i + 4] & 16:
                 size += 1
             if op in ('TEXT', 'PARAMS'):
@@ -2032,7 +2097,7 @@ class Compiler:
             if op == 'GET' and code[i + 2:i + 4] != b'\0\0':
                 to = int.from_bytes(code[i + 2:i + 4], 'little') + head
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
-            if op == 'ONCE':
+            if op in ('ONCE', 'SEQ'):
                 to = int.from_bytes(code[i + 2:i + 4], 'little') + head
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
             i += 1 + size

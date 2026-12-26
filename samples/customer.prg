@@ -5,11 +5,15 @@
 LOCAL choice := 1
 PUBLIC today, terms
 terms = 30                              && days a customer has to pay
-today = CTOD("25/12/2026")              && a C64 doesn't know the date, so we ask
+today = DATE()                          && a C64 doesn't know the date, so we ask once
+IF EMPTY(today)
+   today = CTOD("25/12/2026")
+ENDIF
 
 DO Title WITH "CUSTOMERS AND ORDERS"
 @ 10, 24 SAY "What is the date today?" GET today VALID .NOT. EMPTY(today)
 READ
+DATE(today)                             && the next program knows it too
 @ 12, 24 SAY "Opening the tables ..."
 SELECT 1
 USE customer
