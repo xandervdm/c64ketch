@@ -1,7 +1,7 @@
 * SHOP: customers, articles, quotes and invoices for a small business. This is the menu, with the settings.
 * The parts are programs of their own (people.prg, goods.prg ...), so each has the memory for itself.
 * At the first start it makes its tables. The other programs come back with RUN shop WITH "2Kiwi Boats": the choice in the
-* menu, and the name of the business.
+* menu, and the name of the business. "M" instead of a number: a table is missing.
 PARAMETERS from
 LOCAL choice := 1, today
 SET PROCEDURE TO common
@@ -23,11 +23,15 @@ IF _new
    DO Settings
 ENDIF
 IF PCOUNT() > 0
-   choice = VAL(LEFT(from, 1))
+   IF LEFT(from, 1) = "M"
+      DO Tell WITH "Making the tables that are not there yet ..."
+      DO MakeAll                                && only here: a .KP file belongs to one program
+   ENDIF
+   choice = MAX(VAL(LEFT(from, 1)), 1)
 ENDIF
 DO WHILE .T.
    DO Title WITH ""
-   @ 5, 28 TO 17, 51
+   @ 5, 28 TO 16, 51
    @ 6, 30 PROMPT "(C)ustomers         "
    @ 7, 30 PROMPT "(A)rticles and stock"
    @ 8, 30 PROMPT "(Q)uotes, invoices  "
@@ -35,8 +39,7 @@ DO WHILE .T.
    @ 11, 30 PROMPT "(S)ettings          "
    @ 12, 30 PROMPT "(T)oday is ...      "
    @ 13, 30 PROMPT "(E)xample, or empty "
-   @ 14, 30 PROMPT "(D)BU: the tables   "
-   @ 16, 30 PROMPT "(L)eave             "
+   @ 15, 30 PROMPT "(L)eave             "
    DO Tell WITH "Press the letter in brackets, or use the cursor keys and RETURN"
    MENU TO choice
    DO CASE
@@ -47,7 +50,7 @@ DO WHILE .T.
    CASE choice = 3
       RUN invoice WITH _shop
    CASE choice = 4
-      DO Warn WITH "This part is still being made."
+      RUN money WITH _shop
    CASE choice = 5
       DO Settings
    CASE choice = 6
@@ -55,11 +58,6 @@ DO WHILE .T.
    CASE choice = 7
       DO EmptyAll
    CASE choice = 8
-      IF FILE("dbu.kr")
-         RUN dbu WITH "shop"
-      ENDIF
-      DO Warn WITH "DBU isn't on this disk."
-   CASE choice = 9
       EXIT
    ENDCASE
    choice = MAX(choice, 1)

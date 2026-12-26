@@ -98,3 +98,12 @@ IF bad .AND. .NOT. EMPTY(index)
    SET INDEX TO (index)                         && it is closed after such an error
 ENDIF
 RETURN
+
+* The customers are in the order of their numbers in the file, and some can be missing: so it is here or a little before.
+* No index may be in use: SET ORDER TO 0
+PROCEDURE FindNo(n)
+GO MAX(MIN(n, LASTREC()), 1)
+DO WHILE number > n .AND. .NOT. BOF()
+   SKIP -1
+ENDDO
+RETURN

@@ -1017,6 +1017,20 @@ Your own tables go on its disk with `python3 compiler/ketch.py samples/dbu/dbu.p
 
 ---
 
+**The shop: a complete business program.** `samples/shop` keeps the customers, articles and stock of a small business, makes quotes and invoices, notes payments and prints
+lists. `./build.sh run shop` starts it, and `./build.sh run shop print` gives it a printer. At the first start you choose between an example and an empty shop. What you enter stays on `build/shop.d64`, also when you build again.
+
+| Program | |
+|---|---|
+| `shop.prg` | the menu, the settings, the date, the example |
+| `people.prg` | customers |
+| `goods.prg` | articles and stock |
+| `invoice.prg` | quotes and invoices, up to 15 lines each |
+| `money.prg` | payments, who owes money, what to order, the totals for each month with the tax |
+
+It shows how to make something bigger than the memory: five programs that start each other with `RUN` and pass on the name of the business, one file with what they share (`common.prg`), and smaller files that are
+loaded when they are needed. On a stock 1541 that takes patience: saving an invoice or a payment takes one to two minutes.
+
 ## 15 When something goes wrong
 
 **The compiler** stops at the first mistake and tells the line. "Not there yet" means that Clipper has it, but Ketch doesn't.

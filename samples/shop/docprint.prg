@@ -1,6 +1,6 @@
 * On paper, or in a file. First everything is read, and then printed: that saves loading parts of the runtime
 PROCEDURE DocPrint
-LOCAL k := Ask("On Paper, or to a File?", "PF"), a[4], b[3], account, thanks, number_, i, l
+LOCAL k := Ask("On (P)aper, or to a (F)ile?", "PF"), a[4], b[3], account, thanks, number_, i, l
 IF k = " "
    RETURN
 ENDIF

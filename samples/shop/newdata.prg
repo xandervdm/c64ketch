@@ -7,12 +7,14 @@ ERASE article.dbf
 ERASE artcode.64x
 ERASE invoice.dbf
 ERASE line.dbf
+ERASE payment.dbf
 IF example
    IF FILE("excust.dbf") .AND. FILE("exart.dbf")
       COPY FILE excust.dbf TO customer.dbf
       COPY FILE exart.dbf TO article.dbf
       COPY FILE exinv.dbf TO invoice.dbf
       COPY FILE exline.dbf TO line.dbf
+      COPY FILE expay.dbf TO payment.dbf
    ELSE
       DO Warn WITH "The example isn't on this disk."
    ENDIF

@@ -561,7 +561,7 @@ SHOP = os.path.join(ROOT, 'samples/shop')
 
 
 def shop(name, keys, disk, more=()):
-    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods', 'invoice')], keys, disk, more,
+    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods', 'invoice', 'money')], keys, disk, more,
                  ketch.finder(os.path.join(SHOP, 'none.prg')), end='waits for a key')[:2]
 
 
@@ -582,7 +582,7 @@ for drive in (), ('-sd',):
     new = table(f['ARTICLE.DBF'])
     check('articles', [(r['CODE'].strip(), r['UNIT'].strip(), r['PRICE'].strip(), r['STOCK'].strip()) for r in new] == [('ROPE12', 'm', '2.50', '100.00'), ('ANC1', 'each', '189.00', '7.00')], new)
 
-examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf', 'exinv.dbf', 'exline.dbf')]
+examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf', 'exinv.dbf', 'exline.dbf', 'expay.dbf')]
 s, f = shop('example', 'y26/12/2026{RET}{SRET}c{SNAP}{STOP}aw{SNAP}y{SNAP}{STOP}ee{SNAP}no{RET}ee{SNAP}yes{RET}{RET}cOwn{SRET}{SNAP}{STOP}ex{SNAP}yes{RET}{RET}c{SNAP}{STOP}', examples)
 check('the example', 'A. Schmidt' in s[0] and 'Dolphin Watch' in s[0], s[0])
 check('what to order in the example', all(c in s[2] for c in ('AID1', 'ANC10', 'PAINTB', 'ROPE16', 'SHACK10', 'VESTC')) and 'WORK' not in s[2], s[2])
@@ -590,10 +590,10 @@ check('empty', '1 | Own' in s[5].replace('\u2588', ' ') and 'Schmidt' not in s[5
 check('the example again', 'A. Schmidt' in s[7] and 'Own' not in s[7] and f['CUSTOMER.DBF'] == examples[0][1] and f['ARTICLE.DBF'] == examples[1][1], s[7])
 s, f = shop('empty', 'n26/12/2026{RET}{SRET}', examples)
 fields_of = lambda d: [(d[i:i + 11].split(b'\0')[0], d[i + 11], d[i + 16], d[i + 17]) for i in range(32, struct.unpack('<H', d[8:10])[0] - 1, 32)]
-check('the example has the same fields', all(fields_of(f[a]) == fields_of(b[1]) for a, b in zip(('CUSTOMER.DBF', 'ARTICLE.DBF', 'INVOICE.DBF', 'LINE.DBF'), examples)))
+check('the example has the same fields', all(fields_of(f[a]) == fields_of(b[1]) for a, b in zip(('CUSTOMER.DBF', 'ARTICLE.DBF', 'INVOICE.DBF', 'LINE.DBF', 'PAYMENT.DBF'), examples)))
 
 # quotes and invoices
-now = [(n.replace('ex', '').replace('cust', 'customer').replace('art', 'article').replace('inv', 'invoice'), d) for n, d in examples]
+now = [(n.replace('ex', '').replace('cust', 'customer').replace('art', 'article').replace('inv', 'invoice').replace('pay', 'payment'), d) for n, d in examples]
 begin = '26/12/2026{RET}'
 kept = [('settings.dbf', f['SETTINGS.DBF'])] + now
 num = lambda r, *names: [r[n].strip() for n in names]
@@ -630,6 +630,45 @@ s, f = shop('noinvoice', 'n26/12/2026{RET}{SRET}qi{RET}{SNAP}{RET}{STOP}cOwn{SRE
 check('no customers', 'no customers yet' in s[0], s[0])
 rows = table(f['INVOICE.DBF'])
 check('the first invoice', [num(r, 'KIND', 'NUMBER', 'NAME', 'TOTAL') for r in rows] == [['I', '1001', 'Own', '5.00']], rows)
+
+# payments and totals
+rows = [r for r in table(dict(now)['invoice.dbf']) if r['KIND'] == 'I']
+cents = lambda r, n: int(r[n].replace('.', ''))
+money = lambda c: '{:,.2f}'.format(c / 100)
+paid = table(dict(now)['payment.dbf'])
+owed = lambda r: cents(r, 'TOTAL') - cents(r, 'PAID')
+check('the example: what is paid', all(sum(cents(p, 'AMOUNT') for p in paid if p['INVOICE'] == r['NUMBER']) == cents(r, 'PAID') for r in rows))
+check('the example: who owes', all(cents(c, 'OWES') == sum(owed(r) for r in rows if r['CUSTNO'] == c['NUMBER']) for c in table(dict(now)['customer.dbf'])))
+s, f = shop('money', begin + 'pws{SNAP}{RET}os{SNAP}{STOP}t{RET}{RET}s{SNAP}{RET}' +
+            'p{RET}{RET}{RET}b{RET}{RET}700{RET}n{RET}{RET}100{RET}c{RET}{RET}-50{RET}o{STOP}l{STOP}t{RET}{RET}fof{SNAP}', kept)
+late = [r for r in rows if r['DUE'] < '20261226' and owed(r)]
+check('who owes money', money(sum(map(owed, rows))) in s[0] and money(sum(map(owed, late))) in s[0] and '1003' not in s[0], s[0])
+check('what to order', all(c in s[1] for c in ('Cordage Works:', '115.00', '420.50', 'Safe Seas Ltd:', '543.00')), s[1])
+check('the totals', all(money(sum(cents(r, n) for r in rows)) in s[2] for n in ('NET', 'TAX', 'TOTAL')) and money(sum(cents(p, 'AMOUNT') for p in paid)) in s[2], s[2])
+check('the totals of November', all(money(sum(cents(r, n) for r in rows if r['DAY'][4:6] == '11')) in s[2].split('Nov 2026')[1].split('\n')[0] for n in ('NET', 'TAX', 'TOTAL')), s[2])
+new = table(f['PAYMENT.DBF'])[len(paid):]
+check('the payments', [num(r, 'INVOICE', 'AMOUNT', 'HOW', 'DAY') for r in new] == [['1006', '509.00', 'Bank', '20261226'], ['1007', '100.00', 'Cash', '20261226'], ['1007', '-50.00', 'Other', '20261226']], new)
+new = {r['NUMBER'].strip(): r['PAID'].strip() for r in table(f['INVOICE.DBF']) if r['KIND'] == 'I'}
+check('paid', (new['1006'], new['1007'], new['1009']) == ('1009.00', '50.00', '0.00'), new)
+new = table(f['CUSTOMER.DBF'])
+check('who owes', (new[17]['OWES'].strip(), new[13]['OWES'].strip()) == ('0.00', '560.00'))
+report = f['REPORT.TXT'].decode('cp437')
+check('a list in a file: the last one only', 'All together' in report and '1,745.00' in report and 'Totals and GST' not in report, report)
+s, f = shop('nopay', 'n' + begin + '{SRET}pp{SNAP}{RET}l{SNAP}{RET}os{SNAP}{RET}ws{SNAP}{RET}t{RET}{RET}s{SNAP}', examples)
+check('nothing yet', 'Everything is paid' in s[0] and 'no payments yet' in s[1] and 'enough of everything' in s[2] and 'Together' in s[3] and 'Together' in s[4], s)
+s, f = shop('oldshop', begin + 'pp{RET}{RET}{RET}bpp{RET}{RET}{RET}b{STOP}l{SNAP}', [k for k in kept if k[0] != 'payment.dbf'])
+check('a disk from before there were payments', '1006' in s[0] and '509.00' in s[0], s[0])
+
+s, f = shop('oldshop2', begin + 'qq{SNAP}', [k for k in kept if k[0] not in ('payment.dbf', 'invoice.dbf', 'line.dbf')])
+check('a disk from before there were invoices', 'New (Q)uote' in s[0] and 'INVOICE.DBF' in f, s[0])
+# On the disk of build.sh every program has its own files: a .KP file only works with the program that it was made for
+names = []
+for n in ('shop', 'people', 'goods', 'invoice', 'money'):
+    c = ketch.Compiler(open(os.path.join(SHOP, n + '.prg')).read(), ketch.finder(os.path.join(SHOP, n + '.prg')), n.upper())
+    c.compile()
+    names += [p for p, _ in c.parts]
+check('no file of the shop in two programs', len(names) == len(set(names)), sorted(names))
+check('all of them on the disk', all(' %s ' % n.lower() in open(os.path.join(ROOT, 'build.sh')).read().replace(';', ' ') for n in names), names)
 
 # ---- PROMPT: (C)ustomers, a figure, an empty one ----
 s, f = play('brackets', '''FOR i = 1 TO 4

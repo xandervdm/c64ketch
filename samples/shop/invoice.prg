@@ -65,12 +65,3 @@ _cust = number
 _name = TRIM(name)
 _due = _day + IIF(days > 0, days, _days)
 RETURN
-
-* The customers are in the order of their numbers in the file, and some can be missing: so it is here or a little before.
-* No index may be in use: SET ORDER TO 0
-PROCEDURE FindNo(n)
-GO MAX(MIN(n, LASTREC()), 1)
-DO WHILE number > n .AND. .NOT. BOF()
-   SKIP -1
-ENDDO
-RETURN

@@ -4,8 +4,7 @@ LOCAL c[7], h[7], p[7]
 BEGIN SEQUENCE
    USE invoice
 RECOVER
-   DO MakeAll                                   && a disk from before there were invoices
-   USE invoice
+   RUN shop WITH "M" + _shop                    && a disk from before there were invoices: it makes the table
 END
 IF _rec > 0
    GO MIN(_rec, LASTREC())
@@ -82,7 +81,7 @@ CASE k = "F"
       ENDIF
    ENDIF
 CASE k = "S"
-   s = Ask("Show Quotes, Invoices, what is not Paid, what is too Late, or All?", "QIPLA")
+   s = Ask("Show (Q)uotes, (I)nvoices, what is not (P)aid, what is too (L)ate, or (A)ll?", "QIPLA")
    DO CASE
    CASE s = "Q" .OR. s = "I"
       _show = s

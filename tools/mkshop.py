@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mkshop.py - makes the example tables of the shop: samples/shop/excust.dbf, exart.dbf, exinv.dbf and exline.dbf. All names and numbers are invented.
+"""mkshop.py - makes the example tables of the shop: samples/shop/excust.dbf, exart.dbf, exinv.dbf, exline.dbf and expay.dbf. All names and numbers are invented.
 The fields must be those of samples/shop/makeall.prg (tests/session.py checks that)."""
 import datetime, os, struct
 from decimal import Decimal as D, ROUND_HALF_UP
@@ -12,6 +12,7 @@ ARTICLE = [('CODE', 'C', 10, 0), ('DESCR', 'C', 30, 0), ('UNIT', 'C', 6, 0), ('P
 INVOICE = [('NUMBER', 'N', 6, 0), ('KIND', 'C', 1, 0), ('DAY', 'D', 8, 0), ('CUSTNO', 'N', 6, 0), ('NAME', 'C', 30, 0), ('DUE', 'D', 8, 0), ('REF', 'C', 20, 0),
            ('NET', 'N', 10, 2), ('TAX', 'N', 10, 2), ('TOTAL', 'N', 10, 2), ('PAID', 'N', 10, 2), ('FIRST', 'N', 6, 0), ('LINES', 'N', 3, 0), ('STATE', 'C', 1, 0)]
 LINE = [('KIND', 'C', 1, 0), ('NUMBER', 'N', 6, 0), ('TEXT', 'C', 47, 0), ('QTY', 'N', 8, 2), ('PRICE', 'N', 9, 2), ('ARTICLE', 'N', 5, 0)]
+PAYMENT = [('INVOICE', 'N', 6, 0), ('DAY', 'D', 8, 0), ('CUSTNO', 'N', 6, 0), ('NAME', 'C', 30, 0), ('AMOUNT', 'N', 10, 2), ('HOW', 'C', 10, 0)]
 
 people = '''Seabird Charters|Moana Reid|12 Wharf Road|Tauranga 3110|07 555 0121|0|Wants one invoice a month|20190304
 Harbour Yacht Club|Peter Walsh|1 Marina Drive|Auckland 1010|09 555 0134|30|Order number on the invoice|20180611
@@ -119,7 +120,7 @@ for i, l in enumerate(people.split('\n'), 1):
     customers.append([str(i), name, contact, street, town, phone, days, note, since, '', '0'])
 articles = [l.split('|') + ['T'] for l in goods.split('\n')]
 cent = lambda x: x.quantize(D('0.01'), ROUND_HALF_UP)
-invoices, lines, next_no = [], [], dict(I=1001, Q=101)
+invoices, lines, payments, next_no = [], [], [], dict(I=1001, Q=101)
 for l in sold.split('\n'):
     kind, day, c, ref, paid, what = l.split('|')
     c = customers[int(c) - 1]
@@ -135,10 +136,13 @@ for l in sold.split('\n'):
     done = 'D' if paid == 'D' else ''
     paid = total if paid == 'all' else D(paid or 0) if kind == 'I' else D(0)
     invoices.append([str(next_no[kind]), kind, day, c[0], c[1], due.strftime('%Y%m%d'), ref, str(total - tax), str(tax), str(total), str(paid), str(first), str(len(lines) + 1 - first), done])
+    if kind == 'I' and paid:                    # at once, or after 11 days
+        when = datetime.datetime.strptime(day, '%Y%m%d') + datetime.timedelta(0 if total < 200 else 11)
+        payments.append([str(next_no[kind]), when.strftime('%Y%m%d'), c[0], c[1], str(paid), 'Cash' if total < 200 else 'Bank'])
     next_no[kind] += 1
     if kind == 'I':
         c[9] = day
         c[10] = str(D(c[10]) + total - paid)
-for name, data in ('excust', dbf(CUSTOMER, customers)), ('exart', dbf(ARTICLE, articles)), ('exinv', dbf(INVOICE, invoices)), ('exline', dbf(LINE, lines)):
+for name, data in ('excust', dbf(CUSTOMER, customers)), ('exart', dbf(ARTICLE, articles)), ('exinv', dbf(INVOICE, invoices)), ('exline', dbf(LINE, lines)), ('expay', dbf(PAYMENT, sorted(payments, key=lambda p: p[1]))):
     open(os.path.join(ROOT, 'samples/shop', name + '.dbf'), 'wb').write(data)
     print('%s.dbf: %d bytes' % (name, len(data)))

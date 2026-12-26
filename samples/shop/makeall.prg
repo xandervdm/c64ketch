@@ -22,4 +22,8 @@ IF .NOT. FILE("line.dbf")
    CREATE TABLE line (kind C(1), number N(6), text C(47), qty N(8, 2), price N(9, 2), article N(5))
    USE
 ENDIF
+IF .NOT. FILE("payment.dbf")
+   CREATE TABLE payment (invoice N(6), day D, custno N(6), name C(30), amount N(10, 2), how C(10))
+   USE
+ENDIF
 RETURN
