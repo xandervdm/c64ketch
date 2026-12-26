@@ -16,7 +16,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 12
+VERSION = 13
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -36,16 +36,22 @@ FUNCTIONS = {
     'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
     'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
     'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1), 'ADIR': (1, 2),
+    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
+
+# Functions written in Ketch itself: compiler/library/name.prg is added to a program that uses one, as a file on the disk.
+# Least and most arguments, which of them is the name of a function of the program (or 0), and what the file is called on the
+# disk: the name of the program, and this. (The offsets in it are those of one program, so two programs can't share it)
+LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 8, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF')}
 
 OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION CALLV').split()
 OP = {n: i for i, n in enumerate(OPS)}
 # What FILES does (runtime/files.h), and how many values it takes from the stack
 FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
@@ -353,6 +359,10 @@ class Compiler:
             if len(data) > 255:
                 raise Error('text longer than 255')
             self.emit('TEXT', len(data), *data)
+        elif kind == 'proc':
+            if v[:10] not in self.own:
+                self.functions.add(v[:10])
+            self.emit('INT', self.proc_no(v))
         elif kind == 'logic':
             self.emit('TRUE' if v in ('.T.', '.Y.') else 'FALSE')
         elif kind == 'op' and v == '(':
@@ -508,11 +518,43 @@ class Compiler:
             self.emit('FUNC', FUNCTION_NO[name], n)
             self.readvar |= name == 'READVAR'
             return
+        if name == '_CALL':                             # for the library: _CALL(values, number of the function)
+            n = self.arguments(paren_end)
+            self.expect(')')
+            return self.emit('CALLV', n - 1)
+        library = name in LIBRARY and name not in self.own and self.find(name) is None
+        if library:
+            self.name_to_number(LIBRARY[name][2])
         if name[:10] not in self.own:
             self.functions.add(name[:10])               # (it can be in a file that comes later)
         n = self.arguments(paren_end)
         self.expect(')')
+        if library:
+            lo, hi = LIBRARY[name][:2]
+            if not lo <= n <= hi:
+                raise Error('%s() has %d to %d arguments' % (name, lo, hi))
         self.emit('CALL', self.proc_no(name), n)
+
+    def name_to_number(self, k):
+        """Argument k of the call that begins here is the name of a function: its number goes to ACHOICE() and DBEDIT()"""
+        i, depth, n = self.i, 0, 1
+        while k and self.toks[i:i + 1]:
+            t = self.toks[i]
+            if n == k and not depth:
+                behind = self.toks[i + 1:i + 2]
+                if t[0] == 'text' and t[1].strip() and behind in ([('op', ',')], [('op', ')')]):
+                    f = re.match(r'(\w+)(\(\))?$', t[1].strip())
+                    if not f:
+                        raise Error('not the name of a function: ' + t[1])
+                    self.toks[i] = 'proc', f[1].upper()
+                elif t[0] in ('name', 'op') and t != ('op', ')'):
+                    raise Error('the name of the function must be a text between quotes here')
+                return
+            depth += (t in (('op', '('), ('op', '['))) - (t in (('op', ')'), ('op', ']')))
+            if depth < 0:
+                return
+            n += t == ('op', ',') and not depth
+            i += 1
 
     # ---- Statements ----
 
@@ -545,12 +587,16 @@ class Compiler:
                     return self.compile()
                 return self.link()
             name = missing[0]
-            text = self.find(name)
+            text, on_disk = self.find(name), name
+            if text is None and name in LIBRARY:
+                text = open(os.path.join(ROOT, 'compiler', 'library', name.lower() + '.prg'), encoding='utf-8').read()
+                on_disk = self.name[:10] + LIBRARY[name][3]
             if text is None:
                 file, line = self.proc_line[name]
                 raise Error('line %d: no %s' % (line, 'function %s()' % name if name in self.functions else 'procedure ' + name), file)
             self.own |= self.defined(text)
             self.compile_file(name, text, True)
+            self.files[-1]['on_disk'] = on_disk
             if self.memory_files:
                 raise Error('SET PROCEDURE only works in the main program', name)
             if self.procs[name] not in self.starts:
@@ -1014,7 +1060,7 @@ class Compiler:
         corner()
         if self.words('TO'):
             corner()
-            self.emit('BOX', self.words('DOUBLE'))
+            self.emit('BOX', 2 if self.words('INVERT') else self.words('DOUBLE'))
             return
         if self.words('CLEAR'):
             if self.words('TO'):
@@ -1220,7 +1266,11 @@ class Compiler:
 
     def area(self):
         """The number of an area on the stack: an alias, a letter, or a number"""
-        if self.peek()[0] == 'name':
+        if self.is_op('&'):
+            self.i += 1
+            self.macro()
+            self.emit('AREA', 255)
+        elif self.peek()[0] == 'name':
             name = self.take_name()
             if name in tuple('ABCDEF'):
                 self.emit('INT', 'ABCDEF'.index(name) + 1)
@@ -1929,7 +1979,7 @@ class Compiler:
             op, start = OPS[code[i]], i
             size = {'INT': 1, 'INTW': 2, 'NUM': 5, 'VAR': 1, 'STORE': 1, 'PRIVATE': 1, 'PUBLIC': 1, 'REF': 1,
                     'JMP': 2, 'JF': 2, 'AND': 2, 'OR': 2, 'FORTEST': 2, 'CALL': 2, 'DO': 2, 'FUNC': 2, 'ADDI': 2,
-                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'RELATION': 2, 'LOCATE': 3}.get(op, 0)
+                    'TESTCALL': 2, 'GET': 4, 'BOX': 1, 'LVAR': 1, 'LSTORE': 1, 'LADDI': 2, 'LREF': 1, 'ONCE': 3, 'OPT': 1, 'FIELD': 2, 'AREA': 1, 'ALIAS': 1, 'REPLACE': 1, 'INDEX': 2, 'SETTING': 2, 'PRINTER': 1, 'ROUTE': 1, 'DIM': 2, 'FILTER': 2, 'SETKEY': 2, 'FILES': 2, 'PACK': 1, 'RELATION': 2, 'LOCATE': 3, 'CALLV': 1}.get(op, 0)
             if op == 'GET' and code[i + 4] & 16:
                 size += 1
             if op in ('TEXT', 'PARAMS'):
@@ -1952,7 +2002,7 @@ class Compiler:
         # With files on the disk, the line numbers are there too, in a file of their own: together they are big. The
         # name of the main program tells that; else it is empty
         lines_on_disk = b''.join(self.line_table(f, head) for f in self.files) if disk else b''
-        own_name = [self.name if disk else ''] + [f['name'] for f in self.files[1:]]
+        own_name = [self.name if disk else ''] + [f.get('on_disk', f['name']) for f in self.files[1:]]
         tables = [bytes((len(x),)) + x.encode() + (b'' if disk else self.line_table(f, head)) for x, f in zip(own_name, self.files)]
         self.moved = sum(map(len, tables)) + len(names)
         lines = head + end
@@ -1973,7 +2023,7 @@ class Compiler:
         for k, f in enumerate(self.files):
             if f['disk']:
                 to = self.files[k + 1]['start'] if k + 1 < len(self.files) else len(code)
-                self.parts.append((f['name'] + '.KP', ((stamp + k) & 0xffff).to_bytes(2, 'little') + code[f['start']:to]))
+                self.parts.append((f['on_disk'] + '.KP', ((stamp + k) & 0xffff).to_bytes(2, 'little') + code[f['start']:to]))
         return bytes(out + code[:end] + b''.join(tables) + names)
 
     def line_table(self, f, head):
@@ -2048,7 +2098,9 @@ def start_vice(image, name):
     if not vice:
         raise Error('VICE (x64sc) not found: start it yourself, with this disk')
     # (-joydev2 0: else VICE can use keys such as the space bar as a joystick)
-    subprocess.Popen([vice, '+saveres', '-joydev2', '0', '-autostart', '%s:%s' % (image, name.lower())],
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import vicekeys
+    subprocess.Popen([vice, *vicekeys.options(vice), '+saveres', '-joydev2', '0', '-autostart', '%s:%s' % (image, name.lower())],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

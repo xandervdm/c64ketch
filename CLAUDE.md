@@ -20,17 +20,17 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
-APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes.
-The plan for V1: ACHOICE() and DBEDIT(); one program starts another;
+APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS().
+The plan for V1: one program starts another;
 a DBU of our own and a trading game. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
 
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (60 bytes free; cleared by start_up(), so not for what main() sets before that)
-    $0880-$933F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $9340-$9FBF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
-    $9FC0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
+    $0880-$93EF  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $93F0-$A06F  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
+    $A070-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BD00-$C3FF  cells, bind[]   $C400-$C52F  state of the selected table (dbf_state)   $C530-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
@@ -39,6 +39,10 @@ a DBU of our own and a trading game. More in assembler if memory is needed: mult
 INSTRUCTIONS. Each one is a routine: `op_name` in assembler for the fast ones, `do_NAME()` for the others (a fast one jumps to its do_NAME when the case
 is not simple). OP_TABLE has their addresses. Oscar64 can't see those jumps, so `all_ops()` in the section `ghost`, which is not in the program (build/ketchghost.prg), calls
 them all: without it their variables would share memory with others. `function()` is a switch: as routines it became bigger.
+
+LIBRARY. `compiler/library/*.prg` are functions written in Ketch (LIBRARY in ketch.py): no resident memory. The compiler adds them as files on the disk with the name of the program in front
+(CUSTOMER-DB.KP), because the offsets in them are those of one program. A file or function of the program with the same name goes first. Their PRIVATEs and helpers begin with `_`; use LOCALs, which have no
+name, so that no field can hide them. The name of the user's function becomes its number (`name_to_number()`), and `_CALL(values, number)` calls it (CALLV). Speed: a SAY of a field takes 7 ms, with a picture 12.
 
 ERRORS. `error()` only notes the number and the place, and stops the program. `report()` tells it when run() has ended, with report.h: in KETCH.OPEN for a program in one file
 (so that it works without a disk), else in KETCH.BIG, which reads the line from NAME.KL. So error() may be called from code in the slot, and is cheap.

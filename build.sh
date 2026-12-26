@@ -30,7 +30,7 @@ python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.d
     bench=build/bench.c64.prg "bench basic=bench/bench.bas" || exit 1
 python3 tools/shorten.py samples/customer.dbf build/cust20.dbf 20
 python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=samples/orders.dbf \
-    customer.dbf=build/cust20.dbf look=build/look.c64.prg $PARTS || exit 1
+    customer.dbf=build/cust20.dbf look=build/look.c64.prg look.kl=build/look.kl look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $PARTS || exit 1
 python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg hello=build/hello.c64.prg $PARTS || exit 1
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then
@@ -49,5 +49,7 @@ if [ "$1" = "run" ]; then
     else
         set --
     fi
+    # (+ and - of the numeric keypad: see tools/vicekeys.py)
+    [ -n "$(python3 tools/vicekeys.py "$X64SC")" ] && set -- "$@" -keymap 2 -symkeymap "$PWD/build/vice.vkm"
     "$X64SC" +saveres "$@" -joydev2 0 -autostart "$PWD/build/$DISK.d64:$P" >/dev/null 2>&1 &
 fi

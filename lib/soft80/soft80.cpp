@@ -92,6 +92,9 @@ static inline char* cell_ptr(byte col, byte row) {
     return (char*)(row_base[row] + ((word)(col & 0xFE) << 2));
 }
 
+// The same as a function of its own: smaller, for where time doesn't count.
+__noinline static char* cell_at(byte col, byte row) { return cell_ptr(col, row); }
+
 // Glyph data: two glyphs per font byte, c & 127 in the high nibble and c | 128
 // in the low one; line r of glyph c is at r * 128 + (c & 127). Indexing with
 // one byte from a constant address is what makes the loops below fast.
@@ -140,12 +143,12 @@ static void blank_raw(byte col, byte row, byte n) {
     // n columns are n / 2 cells of 8 bytes: n * 4 bytes
     if (n && (col & 1)) { put_raw(col, row, ' '); col++; n--; }
     if (n & 1) { n--; put_raw(col + n, row, ' '); }
-    if (n) memset(cell_ptr(col, row), 0, (word)n << 2);
+    if (n) memset(cell_at(col, row), 0, (word)n << 2);
 }
 
 // Swap ink and paper of one character (for the text cursor).
 static void invert_raw(byte col, byte row) {
-    char* dp = cell_ptr(col, row);
+    char* dp = cell_at(col, row);
     // exclusive-or turns every bit of our half round and leaves the other half alone
     char m = (col & 1) ? 0x0F : 0xF0;
     #pragma unroll(full)

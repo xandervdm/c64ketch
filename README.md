@@ -46,6 +46,9 @@ You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) c
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything
 
+VICE is started with its own symbolic keymap, plus `+` and `-` of the numeric keypad (`tools/vicekeys.py` makes `build/vice.vkm`). If you start VICE yourself, choose that file under
+Settings, as the user symbolic keymap.
+
 ## Your own program
 
     python3 compiler/ketch.py my.prg -r customer.dbf        compile it, put it on a disk with this table, start VICE
@@ -65,6 +68,7 @@ why the result is called `.c64.prg`.)
 | | |
 |---|---|
 | `compiler/ketch.py` | the compiler |
+| `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()` |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
 | `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `tutorial`: the program of the tutorial |

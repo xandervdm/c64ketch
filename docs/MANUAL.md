@@ -388,6 +388,19 @@ DO WHILE choice <> 0 .AND. choice <> 3
 ENDDO
 ```
 
+**A longer list** comes from an array. `ACHOICE()` shows it in a part of the screen, and gives the number of the element that the user chose:
+
+```ketch
+LOCAL names[40], n := ADIR("*.DBF", names)
+@ 4, 4 TO 11, 21
+n = ACHOICE(5, 5, 10, 20, names)        && 0 with RUN/STOP
+IF n > 0
+   ? "You chose", names[n]
+ENDIF
+```
+
+The list may be longer than its place on the screen: `+` and `-` turn the page. A letter goes to the next element that begins with it.
+
 **One key.** `INKEY(0)` waits for a key and gives its number, `INKEY(5)` waits at most 5 seconds, `INKEY()` doesn't wait. `UPPER(CHR(INKEY(0)))` is
 the letter. The function `Ask()` in `samples/customer.prg` shows how to use that for a question.
 
@@ -541,6 +554,22 @@ GO BOTTOM
 - **Other fields in an existing table?** Rename the old one, make the new one, and get the records back: `RENAME boats.dbf TO old.dbf`, `CREATE TABLE boats (...)`,
   `APPEND FROM old`, `ERASE old.dbf`. Check that all is well before the last one.
 - `ADIR("*.DBF")` tells how many tables are on the disk, and `ADIR("*.DBF", names)` puts their names in an array. `samples/look.prg` uses that.
+
+**The whole table as a list.** `DBEDIT()` shows the records on the screen, and the user goes through them with the cursor keys, `+` and `-`, CLR/HOME and SHIFT + CLR/HOME. RETURN and
+RUN/STOP leave it, and then the table is at that record:
+
+```ketch
+USE customer
+DBEDIT(3, 0, 22, 79)
+? lastname, city
+```
+
+With an array you choose the columns; a field of another table can be one of them (chapter 10). With a function of your own the user can also change something in the list: see
+`DBEDIT()` in the [reference](REFERENCE.md).
+
+- `ACHOICE()`, `DBEDIT()` and `AFIELDS()` are written in Ketch themselves (`compiler/library`). The compiler adds them to your program as files on the disk, like `myprog-ac.kp`: they are
+  loaded when they are used. `DBEDIT()` needs some 2 KB of free memory.
+- On a 1541 a page of `DBEDIT()` can take ten seconds or more, if the table is too big to stay in memory: the drive is slow.
 
 ---
 
@@ -851,7 +880,7 @@ AMOUNT N        474.93
 PAID L .F.
 ```
 
-`samples/look.prg` does just that: it shows and changes any table, in some 120 lines.
+`samples/look.prg` does just that: it shows and changes any table, in some 100 lines.
 
 - Only a **name** can be in the variable, not a calculation or a condition. (In Clipper it could be anything; that needs a compiler on the C64.)
 - A macro is slower than the name itself. In a loop over a big table, choose with `DO CASE` instead.
@@ -1041,8 +1070,10 @@ The details are in `REFERENCE.md`.
 |---|---|---|
 | `ABS(n)` | the number without its minus | `ABS(-3)` is 3 |
 | `ACOPY(from, to [, first [, n [, place]]])` | copies elements | |
+| `ACHOICE(t, l, b, r, a [, ...])` | a list to choose from: the number of the element, or 0 | |
 | `ADIR(pattern [, a])` | how many files there are with such a name, like `*.DBF`; the names go to the array | |
 | `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
+| `AFIELDS(names [, types [, lengths [, decimals]]])` | what is in the table, in arrays; gives the number of fields | |
 | `AFILL(a, value [, first [, n]])` | gives elements this value | |
 | `ALLTRIM(text)` | without blanks in front and at the end | |
 | `ASC(text)` | the code of the first character | `ASC("A")` is 65 |
@@ -1054,6 +1085,7 @@ The details are in `REFERENCE.md`.
 | `COL()` | the column of the cursor | |
 | `CTOD(text)` | a date | `CTOD("25/12/2026")` |
 | `DAY(date)` | 1 to 31 | |
+| `DBEDIT([t, l, b, r [, ...]])` | the table as a list on the screen | |
 | `DELETED()` | is the record marked as deleted? | |
 | `DOW(date)` | day of the week, 1 is Sunday | |
 | `DTOC(date)` | the date as text | `"25/12/2026"` |
@@ -1062,6 +1094,7 @@ The details are in `REFERENCE.md`.
 | `EOF()` | past the last record? | |
 | `FCOUNT()` | the number of fields | |
 | `FIELD(n)` | the name of field n | |
+| `FIELDDECI(n)`, `FIELDSIZE(n)` | its decimals, and how long it is | |
 | `FILE(name)` | is this file on the disk? Without an ending it means .DBF | `FILE("names.64x")` |
 | `FOUND()` | did the last SEEK, LOCATE or CONTINUE find something? | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
@@ -1099,4 +1132,5 @@ The details are in `REFERENCE.md`.
 | `UPDATED()` | has something been typed in the last `READ`? | |
 | `UPPER(text)` | in capitals | |
 | `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |
+| `VALTYPE(value)` | what kind of value: `C`, `N`, `D`, `L`, `A`, `U` | |
 | `YEAR(date)` | | |

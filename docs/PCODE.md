@@ -93,7 +93,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 45 | AT | pop column and row: the cursor goes there, and PRINT to the screen |
 | 46 | GET n, w, b | a field to type in, at the cursor; w: where its RANGE and VALID begin (they end with RET), or 0; b: 1 pop its PICTURE, 2 n is a LOCAL and not a name, 4 VALID uses LOCALs, 8 pop an EREF instead of a name, 16 (with 2) one more byte: the name of the LOCAL, for READVAR() |
 | 47 | READ | |
-| 48 | BOX b | pop two corners; b = 1: double lines |
+| 48 | BOX b | pop two corners; b = 1: double lines; 2: no box, but turn the characters of the first line round |
 | 49 | CLEARBOX | pop two corners |
 | 50 | CLS | |
 | 51 | PROMPT | pop a text: a choice of the menu, at the cursor |
@@ -122,7 +122,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 81 | ONCE s, w | for STATIC: if variable s exists go to w, else make it (a PUBLIC one) |
 | 82 | OPT s | push a variable, never a field (`M->x`), or nothing (type U) if it doesn't exist |
 | 83 | FIELD a, s | push field s of the table with alias a. An alias is the number of a name, or 254 to 249: areas 1 to 6 |
-| 84 | AREA a | push the number of the area with this alias |
+| 84 | AREA a | push the number of the area with this alias; 255: the name of MACRO |
 | 85 | SELECT | pop the number of an area; 0: the first without a table |
 | 86 | ALIAS a | the table of this area has alias a |
 | 87 | CLOSEALL | |
@@ -138,6 +138,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 98 | SETKEY w | pop the number of a key: call the p-code at w (it ends with RET) when it is pressed; w = 0: no longer |
 | 99 | FILES n, b | pop n values, and do what b says to files: see FILES in ketch.py and runtime/files.h |
 | 100 | RELATION w | w = 0: this table leads no other any more; else pop the number of an area: it follows this one, with the value that the p-code at w gives |
+| 101 | CALLV n | pop the number of a function, then CALL it with n arguments: for ACHOICE() and DBEDIT() |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

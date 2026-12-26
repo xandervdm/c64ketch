@@ -42,9 +42,9 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ACOPY ADEL ADIR AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDNAME FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
+**Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CHR COL CTOD DAY DBEDIT DELETED DOW DTOC DTOS EMPTY EOF FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN
 LOWER LTRIM MAX MIN MOD MONTH PCOL PCOUNT PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE STR SUBSTR TRANSFORM TRIM TYPE
-UPDATED UPPER VAL YEAR`.
+UPDATED UPPER VAL VALTYPE YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
 
@@ -196,7 +196,11 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
   variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
-  a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`. `AFIELDS` and `ACHOICE` aren't there yet.
+  a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`.
+- **`ACHOICE()` and `DBEDIT()`** turn the page at the end of the window instead of scrolling. `+` and `-` are PgDn and PgUp, which the C64 hasn't; HOME and CLR go to the first and last
+  record in `DBEDIT()` too. The name of the function must be there as a text, not in a variable. `DBEDIT()` has eight arguments: no other separators and no footings. A column is the name of a field, or
+  `alias->field`, not an expression. `ACHOICE()` takes `.T.`, `.F.` or an array of those, not conditions as texts. Keys of `SET KEY` don't work in them. If your program has a function or file
+  with the same name, that one is used.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
 - `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it, `&f.2` and `alias->&f` don't work. `TYPE()` takes a name

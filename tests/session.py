@@ -267,9 +267,114 @@ for drive in (), ('-sd',):
     want[39].update(CITY='Somewhere'.ljust(14), BALANCE='     12.50', ACTIVE='F', deleted=True)
     check('changed with macros', new == want, [(n, w) for n, w in zip(new, want) if n != w])
 
-s, f = play('lookmany', open(os.path.join(ROOT, 'samples/look.prg')).read(), 'nothing{RET}{SNAP}{CLR}orders{RET}{SNAP}l' '{CLR}orders.dbf{RET}{SNAP}l{STOP} ',
+s, f = play('lookmany', open(os.path.join(ROOT, 'samples/look.prg')).read(), '{SNAP}' '+{SNAP}{HOME}o{SNAP}{RET}b{DOWN}{DOWN}{SNAP}{RET}{SNAP}l{STOP} ',
             disk + [('orders.dbf', orders)] + [('t%02d.dbf' % i, orders) for i in range(16)])
-check('too many for a menu', 'not on this disk' in s[0] and 'T15.DBF' in s[0] and all('474.93' in t for t in s[1:]), s)
+line = lambda s, n: s.split('\n')[n]
+check('16 of the 18 tables', 'CUSTOMER.DBF' in s[0] and 'T13.DBF' in s[0] and 'T14.DBF' not in s[0], s[0])
+check('the second page', 'T15.DBF' in s[1] and 'CUSTOMER.DBF' not in s[1], s[1])
+check('a letter goes there', '\u2588' in [l for l in s[2].split('\n') if 'ORDERS.DBF' in l][0], s[2])
+check('browse', 'NUMBER' in line(s[3], 3) and '2003' in line(s[3], 7) and '\u2588' in line(s[3], 7) and '474.93' in line(s[3], 5), s[3])
+check('at the record of the list', 'record 3 of' in s[4], s[4])
+
+# ---- ACHOICE() ----
+s, f = play('achoice', '''DECLARE m[12], can[8]
+FOR i = 1 TO 8
+   m[i] = SUBSTR("AppleBreadCreamDatesEggs Fish GrapeHoney", i * 5 - 4, 5)
+   can[i] = i <> 1 .AND. i <> 4
+NEXT
+@ 4, 9 TO 10, 21
+n = ACHOICE(5, 10, 9, 20, m)
+? n, LASTKEY()
+n = ACHOICE(5, 30, 9, 40, m, .T., "Func", 4, 2)
+? n
+n = ACHOICE(5, 50, 9, 60, m, can)
+? n
+i = ACHOICE(5, 50, 9, 60, m, .F.)
+j = ACHOICE(5, 50, 9, 60, m)
+CLEAR
+? n, i, j, LASTKEY()
+WAIT ""
+
+FUNCTION Func(mode, item, line)
+@ 22, 0 SAY STR(mode, 3) + STR(item, 3) + STR(line, 3) + STR(LASTKEY(), 4)
+IF mode = 3 .AND. LASTKEY() = 13
+   RETURN 1
+ENDIF
+RETURN IIF(mode = 3, 3, 2)
+''', '{SNAP}{DOWN}{DOWN}{UP}{SNAP}h{SNAP}{RET}{SNAP}c{SNAP}{RET}{DOWN}{UP}{UP}{DOWN}{SNAP}{RET}{CLR}{STOP}{SNAP}  ', [])
+bar = lambda s: [l.strip(' |\u2588')[-5:] for l in s.split('\n') if '\u2588\u2588' in l]
+check('the bar', [bar(x) for x in s[:3]] == [['Apple'], ['Bread'], ['Honey']], s[:3])
+check('it moves the list', 'Dates' in line(s[2], 5) and 'Cream' not in s[2], s[2])
+check('first item and line', 'Dates\u2588' in line(s[3], 7) and 'Bread' in line(s[3], 5) and '8         13' in s[3], s[3])
+check('the function', ' 3  4  2  99' in s[4] and 'Cream\u2588' in s[4], s[4])
+check('not all can be chosen', 'Cream\u2588' in s[5], s[5])
+check('what it gives', [l.split() for l in s[6].split('\n') if l.strip()][0][:4] == ['3', '0', '0', '27'], s[6])
+
+# ---- DBEDIT() ----
+s, f = play('dbedit', '''SELECT 1
+USE customer
+INDEX ON UPPER(lastname) TO cust
+SELECT 2
+USE orders
+SET RELATION TO UPPER(name) INTO customer
+DECLARE c[6], h[2], p[2]
+c[1] = "number"
+c[2] = "customer->lastname"
+c[3] = "day"
+c[4] = "amount"
+c[5] = "customer->active"
+c[6] = "customer->balance"
+DBEDIT(3, 1, 22, 78, c)
+CLEAR
+SELECT customer
+GO TOP
+c[1] = "lastname"
+c[2] = "balance"
+c[3] = ""
+h[1] = "Name"
+h[2] = "Owes"
+p[1] = "@!"
+p[2] = "99,999.99"
+DBEDIT(3, 1, 10, 50, c, "Edit()", p, h)
+SET FILTER TO balance > 99999
+GO TOP
+DBEDIT(12, 0, 20, 79, c, "Edit")
+CLEAR
+? EOF()
+WAIT ""
+
+FUNCTION Edit(mode, col)
+LOCAL f := IIF(col = 1, "lastname", "balance"), r := ROW(), k := COL()
+@ 22, 0 SAY STR(mode, 3) + STR(col, 3) + STR(LASTKEY(), 4) + STR(r, 3) + STR(k, 4)
+IF mode = 4
+   DO CASE
+   CASE LASTKEY() = 27
+      RETURN 0
+   CASE LASTKEY() = 13
+      @ r, k GET &f
+      READ
+   CASE CHR(LASTKEY()) = "g"
+      GO 12
+      RETURN 2
+   ENDCASE
+ENDIF
+RETURN 1
+''', '{SNAP}+{UP}{UP}{DOWN}{DOWN}{SNAP}{CLR}{HOME}{DOWN}{RIGHT}{RIGHT}{SNAP}{STOP}'
+            '{SNAP}{UP}{SNAP}{RIGHT}{RET}5{RET}{SNAP}g{SNAP}{STOP}{SNAP}{DOWN}{STOP}{SNAP}  ', disk + [('orders.dbf', orders)])
+of = {r['LASTNAME'].strip().upper(): r for r in old}
+for n, l in enumerate(s[0].split('\n')[5:23]):
+    cells = [x.strip(' \u2588') for x in l.split('|')]
+    o, who = rows[n], of[rows[n]['NAME'].strip().upper()]
+    d = o['DAY']
+    check('orders with their customers', cells == [o['NUMBER'].strip(), who['LASTNAME'].strip(), '%s/%s/%s' % (d[6:], d[4:6], d[:4]), o['AMOUNT'].strip(), who['ACTIVE'], who['BALANCE'].strip()], l)
+check('the second page', '2020' in line(s[1], 6) and '\u2588' in line(s[1], 5) and '2019' in line(s[1], 5), s[1])
+check('the third column', '\u2588' not in line(s[2], 6)[:29] and '2002' in line(s[2], 6), s[2])
+byname = sorted(old, key=lambda r: r['LASTNAME'].upper())
+check('heading and picture', 'Name' in line(s[3], 3) and '     Owes' in line(s[3], 3) and 'ANDERSSON' in line(s[3], 7) and ' 6,600.00' in line(s[3], 7), s[3])
+check('edited in the list', '\u25885.00' in line(s[5], 5) and ' 4  2  13  5' in s[5], s[5])
+check('the function goes elsewhere', 'BROWN' in s[6] and '\u2588' in [l for l in s[6].split('\n') if 'BROWN' in l][0], s[6])
+check('no records', line(s[7], 14).count('\u2588') > 9 and not line(s[7], 14).strip(' \u2588|'), s[7])
+check('saved', [r['BALANCE'].strip() for r in table(f['CUSTOMER.DBF']) if r['LASTNAME'] == byname[0]['LASTNAME']] == ['5.00'])
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i

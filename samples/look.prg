@@ -1,25 +1,26 @@
 * Look at any table, and change it. This program doesn't know the names of the fields: FCOUNT(), FIELD() and macros (&f)
 * find out.
-LOCAL names[40], n, choice := 1, file, key, rec
+LOCAL names[41], n, choice := 1, key, rec
 n = ADIR("*.DBF", names)
 IF n = 0
    ? "There is no table on this disk."
    QUIT
 ENDIF
-n = MIN(n, LEN(names))
-ASORT(names, 1, n)
+ASORT(names, 1, MIN(n, 40))
 DO WHILE .T.
    CLEAR
    @ 0, 0 TO 2, 79
    @ 1, 3 SAY "LOOK AT A TABLE"
-   file = Choose(names, n, @choice)
-   IF EMPTY(file)
+   @ 4, 4 SAY "Which table? Cursor keys and RETURN; RUN/STOP to leave"
+   @ 5, 4 TO 6 + MIN(n, 16), 23
+   choice = ACHOICE(6, 5, 5 + MIN(n, 16), 22, names, .T., "", MAX(choice, 1))
+   IF choice = 0
       EXIT
    ENDIF
-   USE (file)
+   USE (names[choice])
    DO WHILE .T.
       DO ShowRec
-      @ 23, 4 SAY "Next  Previous  Change  Delete or recall  Go to  Leave"
+      @ 23, 4 SAY "Next  Previous  Browse  Change  Delete or recall  Go to  Leave"
       key = UPPER(CHR(INKEY(0)))
       DO CASE
       CASE key = "N"
@@ -29,6 +30,11 @@ DO WHILE .T.
          ENDIF
       CASE key = "P"
          SKIP -1
+      CASE key = "B"
+         @ 1, 40 SAY SPACE(38)
+         @ 23, 0 CLEAR
+         @ 23, 4 SAY "Cursor keys, + and - for a page, HOME and CLR; RETURN: this record"
+         DBEDIT(3, 0, 22, 79)
       CASE key = "C"
          DO ChangeRec
       CASE key = "D"
@@ -51,39 +57,6 @@ DO WHILE .T.
 ENDDO
 CLEAR
 RETURN
-
-* Which table? With up to 16 of them, choose with the cursor keys and RETURN; else type a name. Empty: none
-FUNCTION Choose(names, n, choice)
-LOCAL file := SPACE(16), i
-IF n <= 16
-   @ 4, 4 SAY "Which table? Cursor keys and RETURN; RUN/STOP to leave"
-   FOR i = 1 TO n
-      @ 5 + i, 6 PROMPT " " + PadTo(names[i], 17)
-   NEXT
-   MENU TO choice
-   RETURN IIF(choice = 0, "", names[MAX(choice, 1)])
-ENDIF
-FOR i = 1 TO n
-   @ 8 + INT((i - 1) / 4), 4 + (i - 1) % 4 * 18 SAY names[i]
-NEXT
-DO WHILE .T.
-   @ 4, 4 SAY "Which table (empty: leave)?" GET file PICTURE "@!"
-   READ
-   IF EMPTY(file) .OR. LASTKEY() = 27
-      RETURN ""
-   ENDIF
-   IF .NOT. "." $ file                  && ORDERS is as good as ORDERS.DBF
-      file = PadTo(TRIM(file) + ".DBF", 16)
-   ENDIF
-   IF ASCAN(names, TRIM(file), 1, n) > 0
-      RETURN TRIM(file)
-   ENDIF
-   @ 6, 4 SAY "It is not on this disk."
-ENDDO
-RETURN ""
-
-FUNCTION PadTo(text, width)
-RETURN LEFT(text + SPACE(width), width)
 
 * The first 18 fields, each on its own line
 PROCEDURE ShowRec

@@ -87,9 +87,10 @@ READ
 
 ### @ ... TO
 
-    @ line, column TO line, column [DOUBLE]
+    @ line, column TO line, column [DOUBLE | INVERT]
 
-Draws a box, from the top left corner to the bottom right one. `DOUBLE`: with double lines.
+Draws a box, from the top left corner to the bottom right one. `DOUBLE`: with double lines. `INVERT` draws nothing, but turns the characters of the first line round, blue on white; a second
+time turns them back. (That is not in Clipper.)
 
 ### @ ... CLEAR
 
@@ -577,6 +578,7 @@ SEEK UPPER("smi")
 
     SELECT n
     SELECT alias
+    SELECT &name
 
 Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. Each area has its own table,
 index, filter and current record.
@@ -815,6 +817,45 @@ The number without its minus sign.
          3.5
 ```
 
+### ACHOICE(top, left, bottom, right, array [, can [, function [, first [, line]]]])
+
+A list to choose from, in that part of the screen. Gives the number of the element, or 0 if the user left with RUN/STOP or cursor left or right. The list ends at the first
+empty element. If it is longer than the place for it, it turns the page.
+
+```ketch
+DECLARE town[3]
+town[1] = "Auckland"
+town[2] = "Dunedin"
+town[3] = "Napier"
+@ 4, 9 TO 8, 21
+n = ACHOICE(5, 10, 7, 20, town)
+IF n > 0
+   ? town[n]
+ENDIF
+```
+
+| Key | |
+|---|---|
+| cursor up, down | the one before, the next one |
+| `+`, `-` | a page further, or back |
+| CLR/HOME, SHIFT + CLR/HOME | the first, the last |
+| a letter | the next one that begins with it |
+| RETURN | this one |
+
+- **can**: `.F.` or `.T.` for the whole list, or an array with `.T.` for each element that can be chosen.
+- **function**: the name of a function of your own, between quotes (`"Keys"`, or `""` for none). It is called with three values: what happened, the element, and the line of the
+  list, from 0.
+- **first**, **line**: the element to begin with, and on which line of the list, from 0.
+
+| What happened | | The function gives | |
+|---|---|---|---|
+| 0 | nothing: no key is waiting | 0 | leave: `ACHOICE()` gives 0 |
+| 1, 2 | the user tried to go past the first or the last one | 1 | choose this one |
+| 3 | another key: see `LASTKEY()` | 2 | go on |
+| 4 | nothing can be chosen | 3 | go to the next one with the letter that was pressed |
+
+With a function only the cursor keys up and down, `+` and `-` still work by themselves: all others, RETURN and RUN/STOP too, go to the function.
+
 ### ACOPY(from, to [, first [, n [, place]]])
 
 Copies elements of one array to another: n of them, beginning with `first`, to `place` in the other. What doesn't fit is left out.
@@ -836,6 +877,25 @@ ASORT(names, 1, n)
 ```
 ```output
          3 CUSTOMER.DBF ORDERS.DBF
+```
+
+### AFIELDS(names [, types [, lengths [, decimals]]])
+
+Puts what is in the table into arrays: the names of the fields, their types (`C`, `N`, `D`, `L`), lengths and decimals. Gives the number of fields. Make the arrays big enough first.
+
+```ketch
+USE orders
+DECLARE f[32], t[32], s[32]
+FOR i = 1 TO AFIELDS(f, t, s)
+   ? f[i], t[i], s[i]
+NEXT
+```
+```output
+NUMBER N          6
+NAME C         16
+DAY D          8
+AMOUNT N          9
+PAID L          1
 ```
 
 ### AFILL(array, value [, first [, n]])
@@ -947,6 +1007,67 @@ The day of the month.
         25
 ```
 
+### DBEDIT([top, left, bottom, right [, columns [, function [, pictures [, headings]]]]])
+
+Shows the records of the table as a list, in that part of the screen or all of it. The user goes through it with the cursor; afterwards the table is at the chosen
+record. The index, `SET FILTER` and `SET DELETED` count.
+
+```ketch
+USE customer
+DECLARE c[3], h[3]
+c[1] = "lastname"
+c[2] = "city"
+c[3] = "balance"
+h[1] = "Name"
+h[2] = "Town"
+h[3] = "To pay"
+DBEDIT(3, 0, 22, 79, c, "", "", h)
+IF LASTKEY() = 13
+   ? "You chose", lastname
+ENDIF
+```
+
+| Key | |
+|---|---|
+| cursor keys | another record, another column |
+| `+`, `-` | a page further, or back |
+| CLR/HOME, SHIFT + CLR/HOME | the first, the last record |
+| RETURN, RUN/STOP | leave |
+
+- **columns**: an array with the names of fields, up to the first empty element. `"customer->city"` is a field of another table, for `SET RELATION`. Without it: all fields. A whole expression
+  can't be a column.
+- **pictures**: an array with a [picture](#picture) for each column, or one text for all.
+- **headings**: an array with what is above the columns. Without it: the names of the fields.
+- **function**: the name of a function of your own, between quotes (`"Edit"`, or `""` for none). It is called with two values: what happened, and the number of the column.
+  `ROW()` and `COL()` are then the place on the screen.
+
+| What happened | | The function gives | |
+|---|---|---|---|
+| 0 | nothing: no key is waiting | 0 | leave |
+| 1, 2 | the user tried to go past the first or the last record | 1 | go on |
+| 3 | there are no records | 2 | show all of it again |
+| 4 | another key: see `LASTKEY()` | | |
+
+With such a function the list can also be changed. The keys that move still work by themselves; all others, RETURN and RUN/STOP too, go to the function:
+
+```ketch
+USE customer
+DBEDIT(0, 0, 24, 79, "", "Edit")
+
+FUNCTION Edit(what, column)
+LOCAL f := FIELD(column)
+IF what = 4
+   DO CASE
+   CASE LASTKEY() = 27
+      RETURN 0
+   CASE LASTKEY() = 13
+      @ ROW(), COL() GET &f
+      READ
+   ENDCASE
+ENDIF
+RETURN 1
+```
+
 ### DELETED()
 
 Is the current record marked as deleted?
@@ -1022,6 +1143,22 @@ NAME C O'Brien
 DAY D 24/01/2026
 AMOUNT N        474.93
 PAID L .F.
+```
+
+### FIELDDECI(n)
+
+How many decimals field n has. (Not in Clipper itself.)
+
+### FIELDSIZE(n)
+
+How long field n is, or 0 if there is no such field. (Not in Clipper itself.)
+
+```ketch
+USE orders
+? FIELD(4), FIELDSIZE(4), FIELDDECI(4)
+```
+```output
+AMOUNT          9          2
 ```
 
 ### FILE(name)
@@ -1358,6 +1495,17 @@ The number at the beginning of a text; 0 if there is none.
 ```
 ```output
         12.50
+```
+
+### VALTYPE(value)
+
+What kind of value this is: `C`, `N`, `D`, `L`, `A` for an array, `U` for nothing. `TYPE()` wants the name of a variable, this the value itself. (From Clipper 5.)
+
+```ketch
+? VALTYPE("Smith"), VALTYPE(12.5)
+```
+```output
+C N
 ```
 
 ### YEAR(date)

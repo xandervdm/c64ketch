@@ -26,62 +26,62 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   12
+#define VERSION   13
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x9340, , , {code, data})
+#pragma region(main, 0x0880, 0x93f0, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x9340
-#define SLOT_END   0x9fc0
+#define SLOT_START 0x93f0
+#define SLOT_END   0xa070
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x9340, 0x9fc0, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x93f0, 0xa070, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x9340, 0x9fc0, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x93f0, 0xa070, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x9340, 0x9fc0, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x93f0, 0xa070, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x9340, 0x9fc0, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x93f0, 0xa070, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x9340, 0x9fc0, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x93f0, 0xa070, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x9340, 0x9fc0, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x93f0, 0xa070, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x9340, 0x9fc0, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x93f0, 0xa070, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x9340, 0x9fc0, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x93f0, 0xa070, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
-#pragma region(ghosts, 0xa000, 0xbd00, , 10, {ghost})
+#pragma region(ghosts, 0xa200, 0xbd00, , 10, {ghost})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
 #pragma region(low, 0x0400, 0x0800, , , {low})
@@ -1802,7 +1802,7 @@ enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE
        F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
        F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
        F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR };
+       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -2116,18 +2116,21 @@ static void function(byte f, byte n) {
         break;
     case F_ADIR: files(n, FILE_ADIR); break;
     case F_FCOUNT: v = fields_n; goto as_int;
-    case F_FIELD: {                                     // the name of field n, or an empty text
-        byte i = (byte)int_of(x) - 1, n = 0;
+    case F_FIELD:                                       // the name of field n, or an empty text
+    case F_FIELDSIZE:
+    case F_FIELDDECI: {
+        const Dbf::FieldDesc* d = Dbf::fields + (byte)(int_of(x) - 1);
         if (stopped) return;
-        const char* s = Dbf::fields[i].name;
-        if (i < fields_n) while (s[n]) n++;
-        result_text(x, s, n);
-        break;
+        bool there = d < Dbf::fields + fields_n;
+        if (f == F_FIELD) { result_text(x, d->name, there ? strlen(d->name) : 0); break; }
+        v = !there ? 0 : f == F_FIELDSIZE ? d->length : d->decimals;
+        goto as_int;
     }
+    case F_VALTYPE:                                     // the kind of the value itself
     case F_TYPE: {
-        byte s = find_name(x);
+        byte s = f == F_TYPE ? find_name(x) : 255;
         if (stopped) return;
-        wanted[0] = 'U';
+        wanted[0] = f == F_TYPE ? 'U' : vT[x];
         if (s != 255) {
             byte f = field_of(s), c = *bind_of(s);
             if (f != 255) wanted[0] = Dbf::fields[f].type; else if (c) wanted[0] = vT[c];
@@ -2463,9 +2466,16 @@ __noinline static void do_GET() {
     add_get(s, valid, how);
 }
 // BOX
+// CALL, but the number of the function is on top of the stack
+__noinline static void do_CALLV() {
+    sp--;
+    ip++; vm_enter(v0[sp], ip[-1], 1); go_there();
+}
 __noinline static void do_BOX() {
     byte d = *ip++;
-    if (corners()) Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
+    if (!corners()) return;
+    if (d == 2) Console::invert_at(line[1], line[0], line[3] - line[1] + 1);        // (one line)
+    else Console::draw_box(line[1], line[0], line[3] - line[1] + 1, line[2] - line[0] + 1, d != 0);
 }
 // CLEARBOX
 __noinline static void do_CLEARBOX() {
@@ -2627,7 +2637,9 @@ __noinline static void do_FIELD() {
 }
 // AREA: its number
 __noinline static void do_AREA() {
-    byte k = find_area(*ip++);
+    byte k = *ip++;
+    if (k == 255) k = macro;                            // SELECT &name
+    k = find_area(k);
     if (k == 255) { error(ERR_ALIAS); return; }
     set_int(sp, k + 1);
     sp++;
@@ -3134,7 +3146,7 @@ __asm OP_TABLE {
         byt <do_PRINTER, >do_PRINTER, <do_SAYAT, >do_SAYAT, <do_ROUTE, >do_ROUTE, <do_DIM, >do_DIM
         byt <do_ELEM, >do_ELEM, <do_ESTORE, >do_ESTORE, <do_EREF, >do_EREF, <do_GETVAL, >do_GETVAL
         byt <do_MACRO, >do_MACRO, <do_KEYBOARD, >do_KEYBOARD, <do_SETKEY, >do_SETKEY, <do_FILES, >do_FILES
-        byt <do_RELATION, >do_RELATION
+        byt <do_RELATION, >do_RELATION, <do_CALLV, >do_CALLV
 }
 // (see all_functions())
 #pragma code(ghost)
@@ -3166,6 +3178,7 @@ __noinline void all_ops() {
     do_COMPARE();
     do_IN();
     do_CALL();
+    do_CALLV();
     do_DO();
     do_RETURN();
     do_FUNC();
