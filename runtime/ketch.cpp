@@ -26,58 +26,58 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   13
+#define VERSION   14
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x93f0, , , {code, data})
+#pragma region(main, 0x0880, 0x94a0, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x93f0
-#define SLOT_END   0xa070
+#define SLOT_START 0x94a0
+#define SLOT_END   0xa120
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x93f0, 0xa070, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x94a0, 0xa120, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x93f0, 0xa070, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x94a0, 0xa120, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x93f0, 0xa070, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x94a0, 0xa120, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x93f0, 0xa070, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x94a0, 0xa120, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x93f0, 0xa070, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x94a0, 0xa120, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x93f0, 0xa070, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x94a0, 0xa120, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x93f0, 0xa070, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x94a0, 0xa120, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x93f0, 0xa070, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x94a0, 0xa120, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
@@ -135,7 +135,7 @@ __zeropage word vec;                    // where its machine code is
 
 #include "area.h"
 
-const byte* pcode;                      // the p-code in the program: header, and what stays in memory
+#define pcode ((byte*)SLOT_END)          // the p-code in the program: header, and what stays in memory. It is right behind the slot (pack.py)
 __zeropage const byte* base;                       // where offset 0 would be of the p-code that runs now: see go_far()
 #pragma bss(low)
 __zeropage byte vtop, ptop;                        // private cells go up from vtop, public ones down from ptop
@@ -214,7 +214,7 @@ static const char messages[] =              // in the order of ERR_...
     "no such field\0"
     "not a key for an index\0"
     "no index is open\0"
-    "A file of the program (KETCH.* or *.KP) is missing or too old\0"
+    "A file of the program (KETCH.*, *.KP or *.KR) is missing or too old\0"
     "CONTINUE without LOCATE\0"
     "SELECT: at most 6 tables\0"
     "no table with this alias is open\0"
@@ -1444,9 +1444,15 @@ static void enter(word offset, byte args, byte kind) {
 }
 
 // PARAMETERS: the arguments are still on the stack, from f_args on
+#pragma bss(low)
+byte run_args;                          // 1: this program was started with RUN ... WITH: the text is in cell 0
+#pragma bss(bss)
+// How many the running procedure got
+__noinline static byte arguments() { return calls ? f_nargs[calls - 1] : run_args; }
+
 static void parameters() {
     byte n = *ip++;
-    byte from = calls ? f_args[calls - 1] : 0, nargs = calls ? f_nargs[calls - 1] : 0;
+    byte from = calls ? f_args[calls - 1] : 0, nargs = arguments();
     for (byte i = 0; i < n; i++) {
         byte s = *ip++;
         if (i < nargs && vT[from + i] == 'R') {
@@ -1567,11 +1573,9 @@ __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it
 static const byte LFN_PART = 5;
 void release_index();
 
-// Read a file that must begin with this word: how much there is behind it, or 0. The border is light meanwhile.
+// Read a file that must begin with this word: how much there is behind it, or 0.
 __noinline word read_file(const char* name, word first, char* to, word size) {
     release_index();                                // (a 1541 can have three files open)
-    byte border = vic.color_border;
-    vic.color_border = LIGHT_BLUE;
     word n = 0, w;
     krnio_setnam(name);
     if (krnio_open(LFN_PART, device, 0)) {
@@ -1581,7 +1585,6 @@ __noinline word read_file(const char* name, word first, char* to, word size) {
         }
         krnio_close(LFN_PART);
     }
-    vic.color_border = border;
     return n;
 }
 
@@ -2043,7 +2046,7 @@ static void function(byte f, byte n) {
         break;
     }
     case F_PCOUNT:
-        v = calls ? f_nargs[calls - 1] : 0;
+        v = arguments();
         goto as_int;
     case F_VAL:
         if (scan_number(text_of(x), len, x) == 255) error(ERR_BIG);
@@ -2470,6 +2473,34 @@ __noinline static void do_GET() {
 __noinline static void do_CALLV() {
     sp--;
     ip++; vm_enter(v0[sp], ip[-1], 1); go_there();
+}
+// Another program: NAME.KR has only its p-code (behind 2 bytes), the rest is here already. It comes in the place of this one,
+// and then all begins again as after RUN. On the stack: the name of the file with a 0 behind it, and a text for its PARAMETERS
+__export byte font_there = 0;           // 1: the font and the code at $D000 are at their places (not cleared by RUN); 2: so they are, but the p-code is new
+#define RUN_TEXT ((char*)0xbc00)        // its length, and the text: above every p-code
+__noinline static void finish() {
+    all_areas(DO_CLOSE);
+    if (pr_len || pr_open) print_part(PR_END, 0);
+    Dbf::close_command();
+}
+__noinline static void do_RUN() {                       // (rx instead of a variable of its own: that is smaller)
+    finish();
+    if (stopped) return;
+    collect();                                          // (so that the name isn't where the text goes)
+    rx = sp - 1;
+    RUN_TEXT[0] = vD[rx];
+    memmove(RUN_TEXT + 1, text_of(rx), vD[rx]);
+    pcode[2] = 0;
+    if (read_file(text_of(rx - 1), 'K' | 'R' << 8, (char*)pcode, RUN_TEXT - (char*)pcode) != *(const volatile word*)(pcode + 4)) {
+        if (!pcode[2]) { pcode[2] = VERSION; error(ERR_PART); return; }      // it isn't there: nothing has changed
+        pcode[2] = 0;                          // only a part of it: main() will say that it is wrong
+    }
+    font_there = 2;
+    __asm volatile {
+        ldx #$ff
+        txs
+        jmp $080d
+    }
 }
 __noinline static void do_BOX() {
     byte d = *ip++;
@@ -3146,7 +3177,7 @@ __asm OP_TABLE {
         byt <do_PRINTER, >do_PRINTER, <do_SAYAT, >do_SAYAT, <do_ROUTE, >do_ROUTE, <do_DIM, >do_DIM
         byt <do_ELEM, >do_ELEM, <do_ESTORE, >do_ESTORE, <do_EREF, >do_EREF, <do_GETVAL, >do_GETVAL
         byt <do_MACRO, >do_MACRO, <do_KEYBOARD, >do_KEYBOARD, <do_SETKEY, >do_SETKEY, <do_FILES, >do_FILES
-        byt <do_RELATION, >do_RELATION, <do_CALLV, >do_CALLV
+        byt <do_RELATION, >do_RELATION, <do_CALLV, >do_CALLV, <do_RUN, >do_RUN
 }
 // (see all_functions())
 #pragma code(ghost)
@@ -3179,6 +3210,7 @@ __noinline void all_ops() {
     do_IN();
     do_CALL();
     do_CALLV();
+    do_RUN();
     do_DO();
     do_RETURN();
     do_FUNC();
@@ -3258,7 +3290,6 @@ void run() {
 
 // ketch.py finds the text and writes the address of the p-code behind it
 __export byte header[] = {'K', 'E', 'T', 'C', 'H', 'R', 'T', VERSION, 0, 0};
-__export byte font_there = 0;           // (not cleared by RUN: the font is still there then)
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
@@ -3312,15 +3343,17 @@ __noinline void start_up() {
 #else
     // init() first: it makes interrupts safe while the ROMs are switched off, as they are when
     // the font is moved to its place. The other way round the C64 crashed.
-    Console::init(WHITE, BLUE, BLUE);
+    // After RUN of a program all is there: only clear, because init() switches the screen off for a moment.
+    if (font_there == 2) Console::clear(WHITE, BLUE);
+    else Console::init(WHITE, BLUE, BLUE);
 #endif
-    if (!font_there) {                                  // (texts will be written over all this)
+    if (font_there != 1) {                              // (texts will be written over all this)
         char m = mmap_set(MMAP_RAM);
         // (memcpy: Oscar64 made a loop of this that forgot to go on to the next 256 bytes)
-        memcpy((char*)0xd000, font + 1024, ram_free - (char*)0xd000);
+        if (!font_there) memcpy((char*)0xd000, font + 1024, ram_free - (char*)0xd000);
         if (room) memcpy(ram_free, text_start, font - text_start);
         mmap_set(m);
-        Console::load_font(font);
+        if (!font_there) Console::load_font(font);
         font_there = 1;
     }
     byte i = 0;
@@ -3368,9 +3401,10 @@ int main() {
     // At a second RUN another part can be in the slot. Without this one nothing works
     memset(state_memory, 0, STATE_SIZE);       // (only the section "bss" is clear by itself)
     init_tables();
-    pcode = (const byte*)*(volatile word*)(header + 8);
     if (!load_part(PART_OPEN)) goto back;
+    byte n = font_there == 2 ? RUN_TEXT[0] : 0;
     start_up();
+    if (n) { result_text(0, RUN_TEXT + 1, n); sp = run_args = 1; }
     if (pcode[0] != 'K' || pcode[1] != 'P' || pcode[2] != VERSION) {
         print("Wrong p-code version\r");
     } else {
@@ -3378,9 +3412,8 @@ int main() {
         run();
         // QUIT, the end or an error: changes are saved in every case
         report();
-        if (pr_len || pr_open) { print_part(PR_END, 0); report(); }
-        all_areas(DO_CLOSE);
-        Dbf::close_command();
+        finish();
+        report();
     }
     print("\rPress a key");
 back:

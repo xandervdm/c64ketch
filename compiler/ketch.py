@@ -7,6 +7,7 @@
         -l    also list the p-code
         -d    also make a disk: python3 compiler/ketch.py my.prg -d customer.dbf ... makes build/my.d64
         -r    make that disk, and start the program in VICE
+              Other programs can go along, for RUN: menu.prg -d guess.prg look.prg customer.dbf
         -w    warn when a procedure changes a variable that it has not declared
 
 HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
@@ -16,7 +17,7 @@ docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
 
-VERSION = 13
+VERSION = 14
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -51,7 +52,7 @@ OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JM
        'FORTEST TESTCALL AT GET READ BOX CLEARBOX CLS PROMPT MENU WAIT USE CLOSE GO TOP BOTTOM SKIP APPEND '
        'REPLACE DELETE RECALL COMMIT INDEX SETINDEX NOINDEX SEEK REINDEX ORDER SETTING FILTER LOCATE CONTINUE '
        'SETFOUND PACK LVAR LSTORE LADDI LREF ONCE OPT FIELD AREA SELECT ALIAS CLOSEALL PRINTER SAYAT ROUTE '
-       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION CALLV').split()
+       'DIM ELEM ESTORE EREF GETVAL MACRO KEYBOARD SETKEY FILES RELATION CALLV RUN').split()
 OP = {n: i for i, n in enumerate(OPS)}
 # What FILES does (runtime/files.h), and how many values it takes from the stack
 FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
@@ -62,11 +63,11 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''BEGIN CALL CANCEL
 DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
-RELEASE REPORT RESTORE RUN SAVE SORT TEXT TOTAL TYPE
+RELEASE REPORT RESTORE SAVE SORT TEXT TOTAL TYPE
 UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -137,10 +138,11 @@ def read_source(text):
 
 
 class Compiler:
-    def __init__(self, text, find=lambda name: None, name='PROGRAM'):
+    def __init__(self, text, find=lambda name: None, name='PROGRAM', taken=()):
         """find(name): the text of name.prg, or None: for DO name and SET PROCEDURE TO name.
-        name: of the program, for the file with its line numbers"""
-        self.source, self.find, self.first_name = text, find, name
+        name: of the program, for the file with its line numbers
+        taken: files that other programs on the same disk have"""
+        self.source, self.find, self.first_name, self.taken = text, find, name, taken
         self.name = re.sub('[^A-Z0-9_-]', '', name.upper())[:12] or 'PROGRAM'
         self.code = bytearray()
         self.names = {}                 # variable -> number
@@ -582,12 +584,15 @@ class Compiler:
             missing = [name for name, n in self.procs.items() if n not in self.starts]
             if not missing:
                 if self.nameless and self.readvar:      # once more, with the names of LOCALs in the GETs
-                    self.__init__(self.source, self.find, self.first_name)
+                    self.__init__(self.source, self.find, self.first_name, self.taken)
                     self.readvar = True
                     return self.compile()
                 return self.link()
             name = missing[0]
-            text, on_disk = self.find(name), name
+            text, on_disk, k = self.find(name), name, 2
+            while on_disk + '.KP' in self.taken:        # (each program needs its own)
+                on_disk = '%s-%d' % (name, k)
+                k += 1
             if text is None and name in LIBRARY:
                 text = open(os.path.join(ROOT, 'compiler', 'library', name.lower() + '.prg'), encoding='utf-8').read()
                 on_disk = self.name[:10] + LIBRARY[name][3]
@@ -1039,6 +1044,43 @@ class Compiler:
         else:
             self.expr()
             self.emit('RET')
+
+    def text(self, s):
+        self.emit('TEXT', len(s), *s.encode('cp437'))
+
+    def do_run(self):
+        """RUN name, (value) or &name [WITH text]: the name of the file and a 0, and the text"""
+        if self.peek()[0] == 'name':
+            name = self.take_name()
+            if self.is_op('.'):                         # RUN guess.prg
+                self.i += 2
+            if len(name) > 13:
+                raise Error('the name of a program has at most 13 characters')
+            self.text(name + '.KR\0')
+        else:
+            self.file()
+            self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
+            self.emit('FUNC', FUNCTION_NO['UPPER'], 1)
+            self.store(self.hidden(98))
+            self.text('.')                              # with an ending it is the name of a file, as ADIR() gives it
+            self.load(self.hidden(98))
+            self.emit('IN')
+            no = self.emit_jump('JF')
+            self.load(self.hidden(98))
+            self.text('\0')
+            out = self.emit_jump('JMP')
+            self.patch(no)
+            self.load(self.hidden(98))
+            self.text('.KR\0')
+            self.patch(out)
+            self.emit('ADD')
+        if self.words('WITH'):
+            self.expr()
+            self.text('')                               # (a number is a wrong type)
+            self.emit('ADD')
+        else:
+            self.text('')
+        self.emit('RUN')
 
     def do_quit(self):
         self.emit('QUIT')
@@ -2104,6 +2146,39 @@ def start_vice(image, name):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def one_program(source, args, out, taken=()):
+    """Compile it and write its files. Returns the files for a disk: (name there, file)"""
+    name = os.path.splitext(os.path.basename(source))[0]
+    build = os.path.join(ROOT, 'build')
+    try:
+        c = Compiler(open(source, encoding='utf-8').read(), finder(source), name, taken)
+        pcode = c.compile()
+    except Error as e:
+        raise Error(str(e), os.path.join(os.path.dirname(source), e.file.lower() + '.prg') if e.file else source)
+    if '-w' in args:
+        for w in c.warnings():
+            print('%s: %s' % (source, w))
+    if '-l' in args:
+        c.list()
+    only = '-p' in args
+    out = out or os.path.join(build, name + ('.pco' if only else '.c64.prg'))
+    folder = os.path.dirname(os.path.abspath(out))
+    os.makedirs(folder, exist_ok=True)
+    if only:
+        data = pcode
+    else:
+        data, size, left, room = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
+    open(out, 'wb').write(data)
+    print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + (c.moved if c.moved <= room else 0))))
+    for n, data in c.parts:
+        open(os.path.join(folder, n.lower()), 'wb').write(data)
+        print('    %s: %d bytes, %s' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2,
+              'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
+    if not only:
+        open(os.path.join(folder, name.lower() + '.kr'), 'wb').write(b'KR' + pcode)         # for RUN name in another program
+    return [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts] + [(name + '.KR', os.path.join(folder, name.lower() + '.kr'))]
+
+
 def main():
     args = sys.argv[1:]
     out = args.pop(args.index('-o') + 1) if '-o' in args[:-1] else None
@@ -2113,33 +2188,17 @@ def main():
     name = os.path.splitext(os.path.basename(files[0]))[0]
     build = os.path.join(ROOT, 'build')
     try:
-        c = Compiler(open(files[0], encoding='utf-8').read(), finder(files[0]), name)
-        pcode = c.compile()
-        if '-w' in args:
-            for w in c.warnings():
-                print('%s: %s' % (files[0], w))
-        if '-l' in args:
-            c.list()
-        only = '-p' in args
-        out = out or os.path.join(build, name + ('.pco' if only else '.c64.prg'))
-        folder = os.path.dirname(os.path.abspath(out))
-        os.makedirs(folder, exist_ok=True)
-        if only:
-            data = pcode
-        else:
-            data, size, left, room = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
-        open(out, 'wb').write(data)
-        print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + (c.moved if c.moved <= room else 0))))
-        for n, data in c.parts:
-            open(os.path.join(folder, n.lower()), 'wb').write(data)
-            print('    %s: %d bytes, %s' % (os.path.relpath(os.path.join(folder, n.lower())), len(data) - 2,
-                  'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
+        on = one_program(files[0], args, out)
         if '-d' in args or '-r' in args:
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import disk
-            on = [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts]
+            programs = [f for f in files[1:] if f.lower().endswith('.prg')]
+            if not programs:
+                on.pop()                                # (nobody needs the .KR)
+            for f in programs:                          # programs that it starts with RUN: the runtime is there already
+                on += one_program(f, args, None, {n.upper() for n, _ in on})[1:]
             on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy')]
-            on += [(os.path.basename(f), f) for f in files[1:]]
+            on += [(os.path.basename(f), f) for f in files[1:] if f not in programs]
             image = os.path.join(build, name + '.d64')
             data = disk.image([(n, open(f, 'rb').read()) for n, f in on])
             open(image, 'wb').write(data)
@@ -2147,8 +2206,7 @@ def main():
             if '-r' in args:
                 start_vice(image, name)
     except (Error, OSError) as e:
-        file = getattr(e, 'file', '')
-        sys.exit('%s: %s' % (os.path.join(os.path.dirname(files[0]), file.lower() + '.prg') if file else files[0], e))
+        sys.exit('%s: %s' % (getattr(e, 'file', '') or files[0], e))
 
 
 if __name__ == '__main__':

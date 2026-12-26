@@ -1,4 +1,5 @@
 * Guess the number: a small game with RANDOM(), and F1 for a hint (SET KEY)
+PARAMETERS back                         && the program that started this one, if there is one: see menu.prg
 LOCAL secret, guess, turns, again := .T.
 PRIVATE low, high                       && Hint can see these
 SET KEY 28 TO Hint
@@ -40,6 +41,9 @@ DO WHILE again
    WAIT " Again (Y/N)?" TO key
    again = UPPER(key) = "Y"
 ENDDO
+IF PCOUNT() > 0
+   RUN (back)
+ENDIF
 
 PROCEDURE Hint
 @ 21, 10 CLEAR TO 21, 79

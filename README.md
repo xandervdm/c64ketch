@@ -39,9 +39,9 @@ SUM balance TO total FOR country = "Canada"
 
 You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, in the PATH or in `$OSCAR64`. For the tests also a C++ compiler (`c++`).
 
-    ./build.sh            build the runtime, the samples and four disks in build/
+    ./build.sh            build the runtime, the samples and five disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), look (any table), guess (a small game), hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), look (any table), guess (a small game), menu (starts those two), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything

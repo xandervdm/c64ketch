@@ -1,5 +1,6 @@
 * Look at any table, and change it. This program doesn't know the names of the fields: FCOUNT(), FIELD() and macros (&f)
 * find out.
+PARAMETERS back                         && the program that started this one, if there is one: see menu.prg
 LOCAL names[41], n, choice := 1, key, rec
 n = ADIR("*.DBF", names)
 IF n = 0
@@ -56,6 +57,9 @@ DO WHILE .T.
    USE
 ENDDO
 CLEAR
+IF PCOUNT() > 0
+   RUN (back)
+ENDIF
 RETURN
 
 * The first 18 fields, each on its own line

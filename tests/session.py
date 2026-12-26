@@ -376,6 +376,76 @@ check('the function goes elsewhere', 'BROWN' in s[6] and '\u2588' in [l for l in
 check('no records', line(s[7], 14).count('\u2588') > 9 and not line(s[7], 14).strip(' \u2588|'), s[7])
 check('saved', [r['BALANCE'].strip() for r in table(f['CUSTOMER.DBF']) if r['LASTNAME'] == byname[0]['LASTNAME']] == ['5.00'])
 
+# ---- One program starts another: RUN ----
+def chain(name, programs, keys, disk, more=(), find=lambda name: None, spoil=lambda n, d: d):
+    """The first one starts; the others are .KR files. Returns as play()"""
+    taken, parts, first = set(), [], None
+    for n, source in programs:
+        c = ketch.Compiler(source, find, n, taken)
+        p = c.compile()
+        first = first or p
+        parts += c.parts + [(n.upper() + '.KR', spoil(n, b'KR' + p))]
+        taken |= {x for x, _ in c.parts}
+    text, how = run.run_pcode(name, first, keys=keys, disk=disk, more=more, parts=parts)
+    check(name + ' ends', how.startswith('back to BASIC'), how)
+    return [screen.text(open(os.path.join(run.OUT, '%s.%d' % (name, i)), 'rb').read()) for i in range(1, keys.count('{SNAP}') + 1)], files(os.path.join(run.OUT, name + '.d64')), taken
+
+
+samples = [(n, open(os.path.join(ROOT, 'samples', n + '.prg')).read()) for n in ('menu', 'guess', 'look')]
+for drive in (), ('-1541',), ('-sd',):
+    s, f, _ = chain('menu', samples, '{RET}50{RET}{STOP}n{SNAP}{DOWN}{RET}{SNAP}{RET}b{SNAP}{RET}l{STOP}{SNAP}{UP}{RET}{SNAP}  ', disk + [('orders.dbf', orders)], more=drive)
+    check('from the menu to a game and back', all('WHAT SHALL' in s[i] and 'Guess\u2588the' in s[i] for i in (0, 3)), s[0] + s[3])
+    check('to a program with files', 'CUSTOMER.DBF\u2588' in s[1] and 'Smith & Sons' in s[2], s[1] + s[2])
+    check('the end', 'Goodbye!' in s[4], s[4])
+
+first = '''PRIVATE x
+x = "abc"
+USE customer
+REPLACE city WITH "Rotterdam"
+? Twice("one"), PCOUNT()
+SET PRINTER TO page
+SET PRINT ON
+? "on paper"
+SET PRINT OFF
+@ 10, 0 GET x VALID Leave()
+READ
+
+FUNCTION Leave
+   GO 2
+   REPLACE city WITH "Zwolle"
+   DECLARE names[9]
+   n = ADIR("*.KR", names)
+   RUN (names[ASCAN(names, "SECOND")]) WITH "Hello " + REPLICATE("x", 249)
+RETURN .T.
+'''
+second = '''PARAMETERS a, b
+? PCOUNT(), LEN(a), LEFT(a, 8), TYPE("b"), TYPE("x"), SELECT(), FCOUNT(), LASTKEY(), Twice("two"), COL()
+USE customer
+? city
+SKIP
+? city
+WAIT ""
+RUN third
+'''
+third = '''? "third", PCOUNT()
+WAIT ""
+third = "nowhere  "
+%s
+? "not here"
+'''
+twice = lambda n: 'FUNCTION Twice(s)\nRETURN s + s\n' if n == 'TWICE' else None
+for what, line, message in ('missing', 'RUN &third', 'line 4: A file of the program'), ('a number', 'RUN second WITH 5', 'line 4: wrong type'):
+    s, f, taken = chain('run', [('first', first), ('second', second), ('third', third % line)], '{RET}{SNAP} {SNAP} {SNAP} ', disk, find=twice)
+    check('each has its own files', {'TWICE.KP', 'TWICE-2.KP'} <= taken, taken)
+    words = s[0].split()
+    check('what the second one gets', words[:9] == ['1', '255', 'Hello', 'xx', 'U', 'U', '1', '0', '0'] and 'twotwo' in words, s[0])
+    check('saved before it starts', 'Rotterdam' in words and 'Zwolle' in words, s[0])
+    check('the printer file is closed', b'on paper' in f['PAGE.PRN'], f.keys())
+    check('nothing for the third', s[1].split()[:2] == ['third', '0'], s[1])
+    check('RUN: ' + what, message in s[2] and 'not here' not in s[2], s[2])
+s, f, _ = chain('damaged', [('first', 'RUN second\n'), ('second', second)], '{SNAP} ', disk, find=twice, spoil=lambda n, d: d[:150] if n == 'second' else d)
+check('a damaged program', 'Wrong p-code' in s[0], s[0])
+
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i
 DECLARE t[2]

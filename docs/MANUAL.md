@@ -919,6 +919,28 @@ Invoice       2002
   should not be bigger than about 1 KB of p-code; the compiler tells how big they are.
 - `SET PROCEDURE TO tools` adds the procedures of `tools.prg` to the main program, always in memory.
 
+**One program starts another.** `RUN` ends this program and starts another one from the same disk, with an empty memory. So a big system can be a few programs with a menu in front:
+
+```ketch
+CLEAR
+@ 6, 30 PROMPT "Customers"
+@ 7, 30 PROMPT "Stock"
+MENU TO choice
+DO CASE
+CASE choice = 1
+   RUN customer WITH "menu"
+CASE choice = 2
+   RUN stock WITH "menu"
+ENDCASE
+```
+
+- `RUN` doesn't come back by itself. The text behind `WITH` is for the other program, which begins with `PARAMETERS back`: at its end it does `RUN (back)`. The menu then starts from the beginning.
+- Tables are saved and closed, and variables are gone. What the other program must know goes along as text, or in a table.
+- Only the program itself is loaded, a few KB, because the runtime is in memory already.
+- Put the programs behind `-d` too: `python3 compiler/ketch.py menu.prg -d customer.prg stock.prg customer.dbf`. If two of them have a procedure with the same name in a file, the compiler gives
+  one of those files another name on the disk. That only works if you compile them together.
+- `samples/menu.prg` is an example, with `guess.prg` and `look.prg`: `./build.sh run menu`.
+
 **How big can it be?** What is on the disk hardly counts: a test with 2,500 lines in 92 files ran with two tables open. The limits are 100 files and 64 KB of p-code
 for all together, some 4,000 lines.
 
@@ -1033,6 +1055,7 @@ The details are in `REFERENCE.md`.
 | `RENAME file TO file` | give a file another name |
 | `REPLACE [scope] field WITH value, ...` | change fields |
 | `RETURN [value]` | back to the caller |
+| `RUN program [WITH text]` | end this program and start another one |
 | `SEEK value` | find in the index |
 | `SELECT n`, `SELECT alias` | work with another table |
 | `SET CONSOLE ON`, `OFF` | show what `?` prints on the screen or not |

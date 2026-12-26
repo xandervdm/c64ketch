@@ -170,7 +170,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
 - **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX`, KETCH.FILES for `FILE()`, KETCH.BIG and KETCH.MERGE
-  for indexes that stay on the disk. It saves time to open all tables first, and then the indexes. The border is light blue meanwhile.
+  for indexes that stay on the disk. It saves time to open all tables first, and then the indexes.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
 - **`GET`:** at most 24 at a time and one line each. At an even column its colour fits exactly.
 - **Tables:** at most 32 fields and 512 bytes a record; numbers up to 9 or 10 digits; memo fields can't be read.
@@ -197,6 +197,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many
   variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
   a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`.
+- **`RUN`** starts another Ketch program (NAME.KR on the same disk), not a command of DOS, and doesn't come back. `RUN name WITH text` gives it one text, for `PARAMETERS`. `!` isn't there.
 - **`ACHOICE()` and `DBEDIT()`** turn the page at the end of the window instead of scrolling. `+` and `-` are PgDn and PgUp, which the C64 hasn't; HOME and CLR go to the first and last
   record in `DBEDIT()` too. The name of the function must be there as a text, not in a variable. `DBEDIT()` has eight arguments: no other separators and no footings. A column is the name of a field, or
   `alias->field`, not an expression. `ACHOICE()` takes `.T.`, `.F.` or an array of those, not conditions as texts. Keys of `SET KEY` don't work in them. If your program has a function or file

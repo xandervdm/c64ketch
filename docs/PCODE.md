@@ -30,6 +30,8 @@ Behind it `ketch.py` puts the font (1 KB) and the part of the runtime that works
 moves these to their places, and the line tables and names behind the code there if they fit; else they stay. From there on
 texts are written.
 
+**NAME.KR** is only the p-code, behind the letters KR: for `RUN` in another program. The runtime, the font and the code at $D000 are in memory already.
+
 **NAME.KL** has the line tables of a program with files on the disk: a word, the check number - 1, then one table for each source file. It is only read
 to tell the line of an error. Without it the message has the place in the p-code instead (`ketch.py -l` shows those).
 
@@ -139,6 +141,7 @@ s: number of a name, w: word, b: byte. "Pop" takes a value off the stack.
 | 99 | FILES n, b | pop n values, and do what b says to files: see FILES in ketch.py and runtime/files.h |
 | 100 | RELATION w | w = 0: this table leads no other any more; else pop the number of an area: it follows this one, with the value that the p-code at w gives |
 | 101 | CALLV n | pop the number of a function, then CALL it with n arguments: for ACHOICE() and DBEDIT() |
+| 102 | RUN | pop a text for the PARAMETERS of the other program and the name of its file with a 0 behind it: close all tables, load that p-code in the place of this, and start |
 | 90 | ROUTE b | where PRINT goes from here: 0 as for `?`, 1 the screen (WAIT) |
 
 Commands with a scope (`REPLACE ... FOR`, `COUNT`, `SUM` ...) have no instructions of their own: the compiler writes

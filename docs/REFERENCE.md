@@ -554,6 +554,35 @@ SUM balance TO total FOR country = "Canada"
 
 Back to the caller; from a function with a value. At the end of a procedure it can be left out. In the main program it ends the program.
 
+### RUN
+
+    RUN program [WITH text]
+    RUN (value) [WITH text]
+    RUN &name [WITH text]
+
+Ends this program and starts another Ketch program on the same disk. All tables are saved and closed first. It doesn't come back: the other program can use `RUN` to start this one again,
+which then begins at its first line. The `text` goes to the first name behind `PARAMETERS` at the beginning of the other program; `PCOUNT()` is then 1.
+
+`guess.prg`:
+
+```ketch
+PARAMETERS back
+? "Let's play"
+IF PCOUNT() > 0
+   RUN (back)
+ENDIF
+```
+
+`menu.prg`:
+
+```ketch
+WAIT "Press a key to play"
+RUN guess WITH "menu"
+```
+
+The other program must be there as `guess.kr`. The compiler makes that file. With all programs behind `-d` they come on one disk: `ketch.py menu.prg -d guess.prg customer.dbf`. In Clipper `RUN`
+gives a command to DOS, and does come back.
+
 ### SEEK
 
     SEEK value

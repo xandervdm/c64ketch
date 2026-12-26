@@ -1,7 +1,7 @@
 #!/bin/sh
-#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, big.d64
+#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
-#   ./build.sh run hello    ... or hello, guess, look, orders, bench, big
+#   ./build.sh run hello    ... or hello, guess, look, menu, orders, bench, big
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 cd "$(dirname "$0")"
@@ -19,7 +19,7 @@ python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
-for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big bench/bench; do
+for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big samples/menu bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
@@ -33,11 +33,14 @@ python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=sa
     customer.dbf=build/cust20.dbf look=build/look.c64.prg look.kl=build/look.kl look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $PARTS || exit 1
 python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg hello=build/hello.c64.prg $PARTS || exit 1
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $PARTS || exit 1
+python3 tools/disk.py build/menu.d64 menu=build/menu.c64.prg menu.kr=build/menu.kr guess.kr=build/guess.kr look.kr=build/look.kr look.kl=build/look.kl \
+    look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp customer.dbf=build/cust20.dbf orders.dbf=samples/orders.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch
     [ "$P" = "big" ] && DISK=big
     [ "$P" = "orders" ] || [ "$P" = "look" ] && DISK=orders
+    [ "$P" = "menu" ] && DISK=menu
     [ "$P" = "guess" ] || [ "$P" = "hello" ] && DISK=games
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done
