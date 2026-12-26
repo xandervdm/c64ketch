@@ -670,6 +670,36 @@ for n in ('shop', 'people', 'goods', 'invoice', 'money'):
 check('no file of the shop in two programs', len(names) == len(set(names)), sorted(names))
 check('all of them on the disk', all(' %s ' % n.lower() in open(os.path.join(ROOT, 'build.sh')).read().replace(';', ' ') for n in names), names)
 
+# ---- The game with the ship ----
+GAME = os.path.join(ROOT, 'samples/trader/trader.prg')
+trader = lambda name, keys, disk: play(name, open(GAME).read(), keys, disk, 'waits for a key', find=ketch.finder(GAME))
+gold = lambda t: int(t.split('Gold ')[1].split()[0].replace(',', ''))
+s, f = trader('trader', '{SNAP}h{SNAP} n{SNAP}b1{RET}{SNAP}s1{CLR}15{RET}{SNAP}t{SNAP}2' + '{RET}' * 3 + 'p{RET}{RET}{SNAP}k{SNAP}c{SNAP}s1{RET}t1{STOP}{RET}{RET}{STOP}{RET}yr{STOP}eyBob{RET}{SNAP} b{SNAP} ', [('x', b'x')])
+price = int(s[2].split('Grain')[1].split()[0])
+check('the title', '(N)ew voyage' in s[0] and '(C)ont' not in s[0] and 'How to play' in s[1])
+check('buy', gold(s[3]) == 1000 - 40 * price and 'Hold 40/40' in s[3], s[3])
+check('sell', gold(s[4]) == 1000 - 25 * price and 'Hold 25/40' in s[4], s[4])
+check('the map', all(t in s[5] for t in ('Whitecliff', '4 days', '7 days')), s[5])
+check('sail', 'Coral Bay' in s[6].split('\n')[0] and 'Day 1 of' not in s[6], s[6])
+check('keep', '(C)ontinue' in s[7] and len(table(f['VOYAGE.DBF'])) == 1, s[7])
+check('go on', s[8].split('\n')[:15] == s[6].split('\n')[:15], (s[6], s[8]))
+check('the best', 'Bob' in s[9] and 'Bob' in s[10], s[9:])
+mem = open(os.path.join(run.OUT, 'trader.1'), 'rb').read()
+check('the sprite', mem[65536 + 0x15] == 3 and mem[0xcff8] == 253 and any(mem[0xff40:0xff7f]))
+check('the ship begins at the left, and at the harbour', mem[65536] < 30, mem[65536])
+mem = open(os.path.join(run.OUT, 'trader.6'), 'rb').read()
+check('the ship is at Port Ashby', (mem[65536], mem[65537]) == (8 * 4 - 4 + 24, 4 * 8 - 18 + 50), (mem[65536], mem[65537]))
+t, g = trader('trader3', 'nb1{RET}b2{SNAP}s2{SNAP}s1{RET}yr{SNAP}n{SNAP}{STOP}mb4000{RET}b{SNAP}{STOP}b6{STOP}{SNAP}', [('x', b'x')])
+check('why not', all(a in b for a, b in zip(('hold is full', 'no salt on board', 'No need', 'Not enough gold', 'No more than', 'Press the letter'), t)), t)
+points = [r['POINTS'].strip() for r in table(f['BEST.DBF'])]
+def full(n):
+    head = f['BEST.DBF'][:struct.unpack('<H', f['BEST.DBF'][8:10])[0]]
+    return head[:4] + struct.pack('<I', n) + head[8:] + b''.join(b' %9d' % (i * 1000 - 500) + (b'Captain %d' % i).ljust(20) + b'Palm Cove  ' for i in range(1, n + 1)) + b'\x1a'
+s, f = trader('trader2', 'b{SNAP} neyNew one{RET}{SNAP}', [('best.dbf', full(10))])
+names = [r['CAPTAIN'].strip() for r in table(f['BEST.DBF'])]
+check('ten in the list', s[0].index('Captain 10') < s[0].index('Captain 9 ') < s[0].index('Captain 1 ') and 'Captain 1 ' in s[0], s[0])
+check('an eleventh takes the place of the last one', len(names) == 10 and ('New one' in names) != ('Captain 1' in names), (names, s[1]))
+
 # ---- PROMPT: (C)ustomers, a figure, an empty one ----
 s, f = play('brackets', '''FOR i = 1 TO 4
    @ 5, 5 PROMPT "(Y)es"

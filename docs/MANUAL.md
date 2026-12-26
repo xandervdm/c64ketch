@@ -238,6 +238,24 @@ Ketch & Co no. 103
 **Changing a variable of the caller.** `DO Swap WITH a, b` hands over the variables themselves, so `Swap` can change them. A function gets
 a copy, unless you write `@`: `ok = Read_it(@amount)`. Between extra brackets, `WITH (a)`, a procedure gets a copy too.
 
+**A function can call itself** (recursion). Every call has its own parameters and `LOCAL`s:
+
+```ketch
+? Factorial(5), Factorial(10)
+
+FUNCTION Factorial(n)
+IF n <= 1
+   RETURN 1
+ENDIF
+RETURN n * Factorial(n - 1)
+```
+```output
+       120    3628800
+```
+
+At most 32 calls can be going on at once. Fewer with many parameters and `LOCAL`s, because all calls share 48 places: with one parameter and three `LOCAL`s it stops after 16. The message is
+then "too many calls". What can go deeper needs a loop.
+
 `ketch.py -w` tells which procedures change a variable that they haven't declared: often a forgotten `LOCAL`.
 
 ---
@@ -1067,7 +1085,7 @@ out of any number of procedures.
 | out of memory | too many tables or too much code at the same time: see chapter 14 |
 | too many variables | more than 207 at a time, the elements of arrays included |
 | no such element | the number of an array element is 0, or higher than the array is long |
-| too many calls | more than 32: often a procedure that calls itself |
+| too many calls | more than 32 at once, or too many `LOCAL`s in them: often a procedure that calls itself for ever |
 | no table is open | `USE` is missing, or another work area is selected |
 | no such field | `INDEX ON` or `REPLACE` with a name that isn't in this table |
 | not a key for an index | use `UPPER(textfield)`, a number field, or a date field |

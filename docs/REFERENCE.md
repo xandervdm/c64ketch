@@ -1331,7 +1331,8 @@ yes
 
 ### INKEY([seconds])
 
-The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds. See [Keys](#keys).
+The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds. Only whole seconds: `INKEY(0.5)` is `INKEY(0)`. For a shorter time, use `INKEY()` in a loop with
+`SECONDS()`. See [Keys](#keys).
 
 ### INT(number)
 
