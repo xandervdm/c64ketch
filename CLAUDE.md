@@ -21,7 +21,7 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
 APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others.
-The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. The game POKEs two sprites to $FF40 and $FF80 (the line of the printer; bank 3, pointers at $CFF8). They must be off while anything is loaded, so they are only on while a routine calls nothing but trader.prg itself. samples/letters does the same with guns and bullets; GLIDE() (runtime/printer.h, in KETCH.PRINT: call it once before the sprites are on) moves all letters by points; its loop does 16 to 26 turns a second: a division costs 11 ms, PEEK and POKE 1.5, SAY 2.5, a comparison 0.4. The simulator has -stick N ($DC00) and -held N ($CB). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
+The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. The game POKEs two sprites to $FF40 and $FF80 (the line of the printer; bank 3, pointers at $CFF8). They must be off while anything is loaded, so they are only on while a routine calls nothing but trader.prg itself. samples/letters does the same with guns and bullets; GLIDE() (runtime/printer.h, in KETCH.PRINT: call it once before the sprites are on) moves all letters by points; its loop does 16 to 26 turns a second: a division costs 4 to 9 ms, PEEK 0.5, POKE 1.3, SAY 2.8, a comparison 0.5: more in docs/REFERENCE.md, "How long things take". The simulator has -stick N ($DC00) and -held N ($CB). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
@@ -35,6 +35,12 @@ so a number is found without a second index. On a 1541 every part of the runtime
     $BD00-$C3FF  cells, bind[]   $C400-$C52F  state of the selected table (dbf_state)   $C530-$CBFF  variables, stack
     $CC00  colours   $D000-$DBFF  code (KETCHRAM), line table and names if they fit   $DC00  font   $E000  picture
     $FF40-$FFDF  the line that is being printed   $FFE0  name of the printer file
+
+PACKED. compiler/squeeze.py makes the program file a quarter smaller (45 KB becomes 35, 23 seconds less on a stock 1541); it unpacks itself in 4 seconds, and then $0801 up is as if the
+old one was loaded. `-u` leaves it out. The .KR and .KP files and KETCH.* are not packed. The unpacker is at $CF00, only at the start.
+
+SPEED. Done in assembler: numbers of 32 bits, reading and writing numbers, printing on the screen. The functions up to F_DTOS are in the order of the kind of their first value (C, N, D), so function() can check it without a
+table: a new one goes at the end. EOF(), LEN() and PEEK() have a shortcut in do_FUNC(). Scrolling (95 ms a line) moves the whole picture.
 
 INSTRUCTIONS. Each one is a routine: `op_name` in assembler for the fast ones, `do_NAME()` for the others (a fast one jumps to its do_NAME when the case
 is not simple). OP_TABLE has their addresses. Oscar64 can't see those jumps, so `all_ops()` in the section `ghost`, which is not in the program (build/ketchghost.prg), calls
@@ -120,7 +126,7 @@ A drive answers for a printer that isn't there until a character is sent; then `
 one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
 A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp), and a line in docs/MANUAL.md and docs/REFERENCE.md:
-`tests/manual.py` checks that, and compiles and runs the examples in all documents.
+docs/REFERENCE.md must be complete by itself: users have no manual of Clipper. `tests/manual.py` checks that every statement and function is there, and compiles and runs the examples in all documents.
 A new instruction: `OPS`, `do_NAME()`, OP_TABLE, `all_ops()` and `docs/PCODE.md`. `tools/speed.py` measures.
 
 ## Rules

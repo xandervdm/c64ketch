@@ -2,7 +2,7 @@
 PROCEDURE Browse
 LOCAL key, n := 0
 DO Title WITH "BROWSE"
-key = Ask("All customers, those that Owe money, or Not active?", "AON")
+key = Ask("(A)ll customers, those that (O)we money, or (N)ot active?", "AON")
 DO CASE
 CASE key = "O"
    SET FILTER TO balance > 0

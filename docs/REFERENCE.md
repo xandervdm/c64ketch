@@ -1,13 +1,274 @@
 # C64 Ketch: reference
 
-Every statement and every function, in alphabetical order. `MANUAL.md` explains the language from the beginning; this is to look things up.
+The whole language: first how it works, then every statement and every function in alphabetical order. You need no other book. New to programming? Begin with `TUTORIAL.md`; `MANUAL.md` explains more, step by step.
 
 **How to read it.** Words in capitals are typed as they are (small letters work too). `[ ]` can be left out, `|` means one of
 these, `...` more of the same. *condition* is anything that is `.T.` or `.F.`. The examples have been compiled and run by the tests; they use the
 tables `customer.dbf` (40 customers) and `orders.dbf` from `samples`.
 
-**Contents:** [Statements](#statements) · [Scope: which records](#scope) · [Functions](#functions) · [Operators](#operators) ·
-[Picture](#picture) · [Keys](#keys) · [Limits](#limits)
+**Contents:** [The language](#the-language) · [Finding what you need](#finding-what-you-need) · [Statements](#statements) · [Scope: which records](#scope) · [Functions](#functions) · [Operators](#operators) ·
+[Picture](#picture) · [Graphics and sound](#graphics-and-sound) · [Keys](#keys) · [Limits](#limits) · [Messages](#messages) · [How long things take](#how-long-things-take) · [The compiler](#the-compiler) · [If you know Clipper](#if-you-know-clipper)
+
+---
+
+# The language
+
+You need nothing else to work with Ketch: this part tells the rules, and the rest of this file has every statement and function. Ketch follows **Clipper**, a language for the PC of 1987 that itself
+followed dBASE. You don't have to know those; where Ketch differs from Clipper it says so, for who does.
+
+## A program
+
+A program is a text file `name.prg`, written on a PC or Mac. One statement on each line. Capitals or small letters make no difference, except inside a text. Blanks in front of a line are free: use them to
+show what belongs together. Of the words of a statement four letters are enough: `PROC` is `PROCEDURE`.
+
+```ketch
+* A line that begins with a star is a comment
+LOCAL price := 12.50, n                 && so is what comes behind these signs
+n = 3
+IF price * n > 30
+   ? "That is", price * n
+ENDIF
+? "A long statement can go on in " + ;
+  "the next line"
+```
+```output
+That is         37.50
+A long statement can go on in the next line
+```
+
+The program begins at the first line and ends at `RETURN`, `QUIT` or the first `PROCEDURE` or `FUNCTION`. What comes behind that only runs when it is called. A program can also begin with `PROCEDURE Main`.
+
+## Values
+
+| Kind | Letter | In a program | |
+|---|---|---|---|
+| Text | `C` | `"Smith"`, `'say "hi"'`, `[it's]` | 0 to 255 characters. Choose signs around it that are not in it |
+| Number | `N` | `5`, `-12.50` | exact decimals: 0.1 + 0.2 is 0.3 |
+| Date | `D` | `CTOD("26/12/2026")` | can be empty: `CTOD("")` |
+| Yes or no | `L` | `.T.`, `.F.` | also what a condition gives |
+| Array | `A` | `DECLARE a[10]` | a row of variables |
+| Nothing | `U` | | a variable or array element that has no value yet |
+
+A variable has no fixed kind: it gets the kind of the value that it is given. A field of a table does have one. Kinds are never changed by themselves: `"5" + 1` stops with "wrong type". These do it:
+
+| From | To a text | To a number | To a date |
+|---|---|---|---|
+| number | `STR(n, 8, 2)`, `LTRIM(STR(n))`, `TRANSFORM(n, "9,999.99")` | | |
+| text | | `VAL(s)` | `CTOD(s)` |
+| date | `DTOC(d)`, `DTOS(d)` | `DAY(d)`, `MONTH(d)`, `YEAR(d)` | |
+| yes or no | `IIF(l, "yes", "no")` | `IIF(l, 1, 0)` | |
+
+**Numbers** have at most 6 decimals. Without decimals they go up to 2,147,483,647, with two up to 21,474,836.47. A result keeps the decimals it needs: 1.25 * 0.5 is 0.625. If there is no room for all of them the last ones
+are rounded; if it is still too big the program stops with "number too big". Dividing gives up to 6 decimals and shows 2, or more if one of the numbers has more. So `1 / 3 * 3` is 0.999999: use `ROUND()` for money
+before you compare.
+
+```ketch
+? 0.1 + 0.2 = 0.3, 7 / 2, 1 / 3
+? 19.99 * 0.15, ROUND(19.99 * 0.15, 2)
+```
+```output
+.T.          3.50          0.33
+         2.9985          3.00
+```
+
+**Dates.** Add days, or take one date from another: the answer is a number of days. An empty date stays empty when you add days to it. How they are typed and shown is chosen with [SET DATE](#set-date).
+
+```ketch
+due = CTOD("26/12/2026") + 30
+? due, due - CTOD("01/01/2027"), CDOW(due)
+```
+```output
+25/01/2027         24 Monday
+```
+
+## Variables
+
+A name has letters, digits and `_`, begins with a letter or `_`, and counts to 10 characters. `name = value` makes a variable if it isn't there. Who can see it?
+
+| | Seen by | Until |
+|---|---|---|
+| `LOCAL x` | only this procedure | it ends |
+| `STATIC x` | only this procedure | the program ends: it keeps its value between calls |
+| `PRIVATE x`, or not declared | this procedure, and all that it calls | it ends |
+| `PUBLIC x` | the whole program | the program ends |
+
+Use `LOCAL` where you can: nobody else can change it by accident, and it is a bit quicker. Declare at the top of the procedure. The value behind `:=` is the first one; without it the variable has no value (`PUBLIC`: `.F.`).
+
+```ketch
+x = 1
+y = 1
+DO Inner
+? x, y
+
+PROCEDURE Inner
+LOCAL x := 100                          && another x than that of the caller
+x = x + 1
+y = y + 1                               && not declared here: this is the one of the caller
+RETURN
+```
+```output
+         1          2
+```
+
+**A field with the same name.** While a table is open, its fields come before variables with that name: `? city` shows the field. A `LOCAL` or `STATIC` comes before the field. `name = value` always means the variable; a field is
+changed with `REPLACE`. `M->city` is always the variable, `customer->city` always the field.
+
+## Arrays
+
+`DECLARE a[10]` (or `LOCAL a[10]`, `PUBLIC a[10]`) makes the elements `a[1]` to `a[10]`. The number can be calculated: `a[i + 1]`. An array has one row: for lines and columns together use `a[(line - 1) * 8 + column]`.
+The elements can be of different kinds, and have no value at first.
+
+An array that is handed to a procedure is the array itself, not a copy; so is `b = a`. `LEN(a)` tells how many elements it has. Every element counts as one of the 207 variables that there can be.
+See `ACOPY`, `ADEL`, `ADIR`, `AFIELDS`, `AFILL`, `AINS`, `ASCAN` and `ASORT`.
+
+## Procedures and functions
+
+A **procedure** does something: `DO Heading WITH "Customers"`. A **function** gives a value: `total = Vat(price)`. Both can be called from everywhere, also by themselves.
+
+```ketch
+DO Heading WITH "Prices"
+? Vat(100), Vat(100, 6)
+
+PROCEDURE Heading(text)
+? text
+? REPLICATE("-", LEN(text))
+RETURN
+
+FUNCTION Vat(amount, rate)
+IF PCOUNT() < 2                         && only one value was given
+   rate = 15
+ENDIF
+RETURN ROUND(amount * rate / 100, 2)
+```
+```output
+Prices
+------
+        15.00          6.00
+```
+
+- **What the caller gives.** `DO name WITH a` hands over the variable itself: if the procedure changes it, `a` changes. `DO name WITH (a)` gives a copy. A function gets a copy: `f(a)`; `f(@a)` hands over the variable.
+- **Fewer values** than there are names: the others have no value. `PCOUNT()` tells how many came.
+- **A function as a statement**: `Beep()` alone on a line; its value is forgotten.
+- **In other files.** `DO invoice` without a procedure of that name in the program: the compiler looks for `invoice.prg` beside it. That part is loaded from the disk when it is called, so a program can be much bigger than
+  the memory. `SET PROCEDURE TO tools` adds the procedures of `tools.prg` to the part that stays in memory.
+- **Calling itself** is possible, 32 levels deep at most, and fewer with many variables.
+
+## Macros
+
+`&name` uses the text in a variable as the name of a field or variable. So the user can choose a column:
+
+```ketch
+USE customer
+f = "city"
+? f, "is", &f
+SET FILTER TO UPPER(&f) = "LYON"
+GO TOP
+? TRIM(lastname), &f
+```
+```output
+city is Auckland
+Dubois Lyon
+```
+
+It can stand in values, in `GET`, `REPLACE &f WITH`, `INDEX ON &f`, `SET FILTER`, `SELECT &name`, `USE &file`, `RUN &name` and before `=`. It must be one name: a whole calculation in a text isn't possible, because the program is
+translated on the PC.
+
+## Tables
+
+A **table** is a file NAME.DBF on the disk: every **record** (a customer) has the same **fields** (name, city). It is the format of dBASE III, so spreadsheets and databases on a PC can open it. The kinds of fields are in
+[CREATE](#create).
+
+`USE customer` opens it. One record is always the **current** one: `? city` is its city. These go to another: `GO`, `SKIP`, `LOCATE`, `SEEK`. The classic loop over a table:
+
+```ketch
+USE customer
+total = 0
+DO WHILE .NOT. EOF()
+   IF country = "Ireland"
+      ? TRIM(lastname) + ", " + city
+      total = total + balance
+   ENDIF
+   SKIP
+ENDDO
+? "Together", total
+```
+```output
+O'Brien, Dublin
+Murphy, Cork
+Together       1060.40
+```
+
+- **The end.** After the last record `EOF()` is `.T.`: there is no current record then, and the fields are empty. `SKIP -1` at the first one makes `BOF()` `.T.`
+- **Adding:** `APPEND BLANK` and `REPLACE`. **Changing:** `REPLACE field WITH value`. **Taking out:** `DELETE` marks a record, `PACK` takes the marked ones away for good.
+- **A text field always has its full width**, with blanks behind it: use `TRIM()`.
+- **Saving.** Changes stay in memory until `COMMIT`, `CLOSE`, another `USE` or the end of the program. Use `COMMIT` after everything that must not get lost.
+- **Marked records** are still seen, until `SET DELETED ON`.
+- **More tables** can be open at the same time, 6 at most, each in its own **work area**: `SELECT 2` and then `USE orders`. `orders->amount` is a field of a table in another area. Each area has its own current record,
+  index and filter. [SET RELATION](#set-relation) makes one table follow another.
+
+## Indexes
+
+An index is a file NAME.64X with the order of one field. With it a table is seen in that order, and `SEEK` finds a value at once, without looking at every record.
+
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname    && makes it; the next time: SET INDEX TO custname
+GO TOP
+? "First:", lastname
+SEEK "MUR"
+IF FOUND()
+   ? "Found:", lastname
+ENDIF
+```
+```output
+First: Adams
+Found: Murphy
+```
+
+- The field is a text, with `UPPER()` around it, a number or a date. Of a text the first 10 characters decide the order.
+- Keep the index open while the table changes: then it follows. If it was closed, `SET INDEX TO` sees that and makes it again.
+- One index at a time for each open table. For another order: `INDEX ON` another field, or `SET INDEX TO` another index.
+- A loop over a whole big table is fastest in the order of the file: `SET ORDER TO 0`.
+
+## The disk
+
+A name has at most 16 characters with its ending. Capitals make no difference. Without an ending Ketch uses `.DBF` for a table and `.64X` for an index; `ERASE`, `RENAME` and `COPY FILE` need the whole name. Ketch works with the drive that the program came from.
+
+| File | |
+|---|---|
+| `NAME` | the program: `LOAD "NAME",8` and `RUN` |
+| `NAME.KR` | the same program for `RUN` from another Ketch program |
+| `*.KP` | procedures from other files, loaded when they are called. They belong to one program |
+| `NAME.KL` | the line numbers, for messages. Without it the message has a "place" instead of a line |
+| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk |
+| `*.DBF`, `*.64X` | tables and indexes |
+| `*.PRN` | what was printed to a file |
+
+All files of a program belong together: after compiling, use the new ones of all of them. `ketch.py name.prg -d` makes a disk with everything.
+
+---
+
+# Finding what you need
+
+| I want to ... | |
+|---|---|
+| show something | [?](#-and-), [@ ... SAY](#--say), [@ ... TO](#--to) (boxes), [CLEAR](#clear), [SET COLOR](#set-color), [TRANSFORM()](#transformvalue-picture), [Picture](#picture) |
+| let the user type | [@ ... GET](#--get) and [READ](#read), [ACCEPT](#accept), [WAIT](#wait), [INKEY()](#inkeyseconds), [Keys](#keys), [LASTKEY()](#lastkey), [UPDATED()](#updated) |
+| let the user choose | [@ ... PROMPT](#--prompt) and [MENU TO](#menu-to), [ACHOICE()](#achoicetop-left-bottom-right-array--can--function--first--line), [DBEDIT()](#dbedittop-left-bottom-right--columns--function--pictures--headings), [SET KEY](#set-key), [KEYBOARD](#keyboard) |
+| choose and repeat | [IF](#if), [DO CASE](#do-case), [IIF()](#iifcondition-a-b), [DO WHILE](#do-while), [FOR](#for), [LOOP](#loop), [EXIT](#exit) |
+| make parts of a program | [PROCEDURE](#procedure), [FUNCTION](#function), [DO](#do), [RETURN](#return), [RUN](#run), [SET PROCEDURE](#set-procedure), [LOCAL](#local), [PRIVATE](#private), [PUBLIC](#public), [STATIC](#static) |
+| catch errors | [BEGIN SEQUENCE](#begin-sequence), [BREAK](#break), [MESSAGE()](#message), [ERROR()](#error) |
+| open and make tables | [USE](#use), [CREATE](#create), [COPY STRUCTURE](#copy-structure), [SELECT](#select), [CLOSE](#close), [COMMIT](#commit) |
+| go to a record | [GO](#go), [SKIP](#skip), [LOCATE](#locate), [CONTINUE](#continue), [SEEK](#seek), [EOF()](#eof), [BOF()](#bof), [FOUND()](#found), [RECNO()](#recno), [LASTREC()](#lastrec) |
+| change records | [APPEND BLANK](#append-blank), [REPLACE](#replace), [DELETE](#delete), [RECALL](#recall), [PACK](#pack), [ZAP](#zap) |
+| see only some records, or in order | [SET FILTER](#set-filter), [INDEX ON](#index-on), [SET INDEX](#set-index), [SET ORDER](#set-order), [SET DELETED](#set-deleted), [SET RELATION](#set-relation) |
+| calculate over a table | [SUM](#sum), [COUNT](#count), [AVERAGE](#average), [Scope](#scope) |
+| copy | [COPY TO](#copy-to), [APPEND FROM](#append-from), [COPY FILE](#copy-file), [ERASE](#erase), [RENAME](#rename), [FILE()](#filename), [ADIR()](#adirpattern--array) |
+| print | [SET PRINT](#set-print), [SET DEVICE](#set-device), [SET PRINTER](#set-printer), [EJECT](#eject), [ISPRINTER()](#isprinter), [PROW()](#prow), [PCOL()](#pcol) |
+| work with texts | [SUBSTR()](#substrtext-from--n), [LEFT()](#lefttext-n), [RIGHT()](#righttext-n), [TRIM()](#trimtext), [ALLTRIM()](#alltrimtext), [UPPER()](#uppertext), [AT()](#atwhat-text), [STRTRAN()](#strtrantext-old--new), [LEN()](#lentext-or-array), [REPLICATE()](#replicatetext-n) |
+| work with numbers | [ROUND()](#roundnumber-decimals), [INT()](#intnumber), [ABS()](#absnumber), [MOD()](#moda-b), [MAX()](#maxa-b), [MIN()](#mina-b), [SQRT()](#sqrtnumber), [STR()](#strnumber--width--decimals), [VAL()](#valtext) |
+| work with dates | [DATE()](#datedate), [CTOD()](#ctodtext), [DTOC()](#dtocdate), [DAY()](#daydate), [MONTH()](#monthdate), [YEAR()](#yeardate), [DOW()](#dowdate), [CMONTH()](#cmonthdate) |
+| draw, or make a game | [Graphics and sound](#graphics-and-sound), [RANDOM()](#randomn), [TONE()](#tonefrequency-ticks), [GLIDE()](#glideletters-columns-lines-step-bottom), [PEEK()](#peekaddress), [POKE()](#pokeaddress-value), [SECONDS()](#seconds) |
 
 ---
 
@@ -92,6 +353,12 @@ READ
 Draws a box, from the top left corner to the bottom right one. `DOUBLE`: with double lines. `INVERT` draws nothing, but turns the characters of the first line round, blue on white; a second
 time turns them back. (That is not in Clipper.)
 
+```ketch
+@ 5, 10 TO 9, 40 DOUBLE
+@ 7, 12 SAY "In a box"
+@ 7, 12 TO 7, 19 INVERT
+```
+
 ### @ ... CLEAR
 
     @ line, column CLEAR [TO line, column]
@@ -153,6 +420,15 @@ APPEND FROM customer FOR city = "Lyon"
     AVERAGE value [, value ...] TO name [, name ...] [scope]
 
 The average over all records, or those of the [scope](#scope). See [SUM](#sum).
+
+```ketch
+USE orders
+AVERAGE amount TO a FOR paid
+? a
+```
+```output
+       460.06
+```
 
 ### BEGIN SEQUENCE
 
@@ -231,6 +507,8 @@ waiting. Until then a power cut loses them: use it after each complete record.
 ### CONTINUE
 
 Goes on with the search of the last [LOCATE](#locate).
+
+Only behind a `LOCATE` in the same work area. `FOUND()` tells if there was another one.
 
 ### COPY FILE
 
@@ -350,6 +628,19 @@ bow mast stern
 Marks the current record, or those of the [scope](#scope), as deleted. It stays in the table until `PACK`; `RECALL` takes the mark off. After
 `SET DELETED ON` such records are passed over.
 
+```ketch
+USE customer
+DELETE ALL FOR city = "Lyon"
+COUNT TO n FOR DELETED()
+? n, LASTREC()
+PACK
+? LASTREC()
+```
+```output
+         2         40
+        38
+```
+
 ### DO
 
     DO name [WITH value, value ...]
@@ -387,6 +678,21 @@ RETURN
 
 Does the statements of the first case that is true, and no other. `OTHERWISE`: if none is.
 
+```ketch
+points = 75
+DO CASE
+CASE points >= 90
+   ? "Very good"
+CASE points >= 60
+   ? "Good"
+OTHERWISE
+   ? "Once more"
+ENDCASE
+```
+```output
+Good
+```
+
 ### DO WHILE
 
     DO WHILE condition
@@ -396,6 +702,17 @@ Does the statements of the first case that is true, and no other. `OTHERWISE`: i
     ENDDO
 
 Repeats as long as the condition is true. It is looked at before each round. `LOOP` goes on with the next round, `EXIT` leaves the loop.
+
+```ketch
+sum = 1
+DO WHILE sum < 100
+   sum = sum * 2
+ENDDO
+? sum
+```
+```output
+       128
+```
 
 ### EJECT
 
@@ -411,6 +728,8 @@ Deletes a file. The name must be complete: `ERASE old.dbf`. Nothing happens if t
 ### EXIT
 
 Leaves the `DO WHILE` or `FOR` around it.
+
+See the example at [LOOP](#loop).
 
 ### FOR
 
@@ -440,6 +759,17 @@ then         -5
 Begins a function of your own: call it with `name(...)` in a value, or alone on a line. The names between brackets are the
 parameters, and `LOCAL`. The caller gives copies, unless there is `@` in front: `f(@total)`.
 
+```ketch
+? Initials("Anna", "Smith")
+
+FUNCTION Initials(first, last)
+LOCAL c := LEFT(first, 1)
+RETURN c + "." + LEFT(last, 1) + "."
+```
+```output
+A.S.
+```
+
 ### GO
 
     GO n
@@ -447,6 +777,8 @@ parameters, and `LOCAL`. The caller gives copies, unless there is `@` in front: 
     GO BOTTOM
 
 To record number n, the first one or the last one. With an index, `TOP` and `BOTTOM` are those of the index. `GO n` also goes to a record that a filter hides. `GOTO` is the same.
+
+A number that isn't there brings the table to its end: `EOF()` is `.T.`
 
 ### IF
 
@@ -458,6 +790,23 @@ To record number n, the first one or the last one. With an index, `TOP` and `BOT
        statements]
     ENDIF
 
+Does the statements behind the first condition that is true; behind `ELSE` if none is. There can be an `IF` inside an `IF`. For a value instead of statements there is
+[IIF()](#iifcondition-a-b).
+
+```ketch
+stock = 3
+IF stock = 0
+   ? "Sold out"
+ELSEIF stock < 5
+   ? "Order some"
+ELSE
+   ? "Enough"
+ENDIF
+```
+```output
+Order some
+```
+
 ### INDEX ON
 
     INDEX ON UPPER(textfield) TO name
@@ -468,6 +817,16 @@ Makes an index, a file NAME.64X with the order of a field, and opens it. The tab
 capitals. The first 10 characters decide. One index at a time for each table. The field can be a macro: `INDEX ON &f TO name`.
 
 It reads the whole table. The next time, `SET INDEX TO name` is quicker.
+
+```ketch
+USE orders
+INDEX ON amount TO amounts
+GO BOTTOM
+? "The biggest:", name, amount
+```
+```output
+The biggest: Smith                   893.58
+```
 
 ### KEYBOARD
 
@@ -488,6 +847,20 @@ a b
     LOCAL name [:= value] [, name[n] ...]
 
 Makes variables that only this procedure can see. Every call has new ones, and they are gone when it ends. Declare them before you use them. (From Clipper 5.)
+
+They can't be used in `SET FILTER` and `SET RELATION`, nor in a macro.
+
+```ketch
+total = 50
+? Add(1, 2), total
+
+FUNCTION Add(a, b)
+LOCAL total := a + b                    && the total of the caller stays 50
+RETURN total
+```
+```output
+         3         50
+```
 
 ### LOCATE
 
@@ -513,6 +886,23 @@ Murphy           Cork
 
 Goes on with the next round of the `DO WHILE` or `FOR` around it.
 
+`EXIT` leaves it. In a loop inside a loop both are about the inner one.
+
+```ketch
+FOR i = 1 TO 10
+   IF i % 2 = 0
+      LOOP                              && not the even ones
+   ENDIF
+   IF i > 7
+      EXIT                              && and enough at 7
+   ENDIF
+   ?? i
+NEXT
+```
+```output
+         1         3         5         7
+```
+
 ### MENU TO
 
     MENU TO name
@@ -532,17 +922,52 @@ MENU TO choice
 Takes the records out of the table that are marked with `DELETE`. The whole file is written again, so there must be room for a second copy on the disk. The records get
 new numbers; the index is made again.
 
+Afterwards the first record is the current one. See the example at [DELETE](#delete).
+
 ### PARAMETERS
 
     PARAMETERS name [, name ...]
 
 The names for what the caller gives, as Summer '87 has it: these are private and not local. Shorter: put them behind the name of the procedure.
 
+Put it at the top of the procedure. What the caller doesn't give has no value: test it with `PCOUNT()`. In the main program there can be one: the text of [RUN](#run).
+
+```ketch
+DO Show WITH "Smith"
+
+PROCEDURE Show
+PARAMETERS name, city
+? name, PCOUNT()
+RETURN
+```
+```output
+Smith          1
+```
+
 ### PRIVATE
 
     PRIVATE name [:= value] [, name[n] ...]
 
 Makes variables for this procedure and those it calls. One with the same name that the caller has is hidden meanwhile. A variable that isn't declared at all is private too.
+
+```ketch
+colour = "red"
+DO Outer
+? "main:", colour
+
+PROCEDURE Outer
+PRIVATE colour := "blue"
+DO Inner
+RETURN
+
+PROCEDURE Inner
+? "inner:", colour                      && that of Outer, which called this
+RETURN
+```
+```output
+inner: blue
+main: red
+```
 
 ### PROCEDURE
 
@@ -552,11 +977,41 @@ Makes variables for this procedure and those it calls. One with the same name th
 
 Begins a procedure; call it with `DO name`. The names between brackets are the parameters, and `LOCAL`.
 
+A procedure can be called before the place where it stands. Two in one program can't have the same name, and the first 10 characters count.
+
+```ketch
+DO Line WITH "=", 20
+DO Line WITH "-"
+
+PROCEDURE Line(sign, n)
+IF PCOUNT() < 2
+   n = 10
+ENDIF
+? REPLICATE(sign, n)
+RETURN
+```
+```output
+====================
+----------
+```
+
 ### PUBLIC
 
     PUBLIC name [:= value] [, name[n] ...]
 
 Makes variables for the whole program, until it ends. The first value is `.F.`
+
+```ketch
+DO Settings
+? firm, rate
+
+PROCEDURE Settings
+PUBLIC firm := "Sailmakers", rate := 15
+RETURN
+```
+```output
+Sailmakers         15
+```
 
 ### QUIT
 
@@ -566,11 +1021,30 @@ Ends the program. All tables are saved and closed.
 
 Lets the user fill in the fields that `GET` has put on the screen. Afterwards `LASTKEY()` tells how the user left it: 27 is RUN/STOP. See [Keys](#keys).
 
+The fields are filled in one after another, in the order of the `GET`s. A text is typed over what is there; in a number or a date the first key begins a new value. Each value is checked with `RANGE` and `VALID` when the
+user leaves the field. Afterwards the `GET`s are forgotten: for another round, write them again.
+
+The usual form to change a record works on variables, and only writes when the user didn't stop:
+
+```ketch
+USE customer
+LOCAL n := lastname, c := city
+@ 5, 5 SAY "Name" GET n PICTURE "@!" VALID .NOT. EMPTY(n)
+@ 6, 5 SAY "City" GET c
+READ
+IF LASTKEY() <> 27 .AND. UPDATED()
+   REPLACE lastname WITH n, city WITH c
+   COMMIT
+ENDIF
+```
+
 ### RECALL
 
     RECALL [scope]
 
 Takes the mark of `DELETE` off.
+
+Without a scope: only that of the current record; `RECALL ALL` for all. After `PACK` or `ZAP` there is nothing left to take back.
 
 ### REINDEX
 
@@ -606,6 +1080,8 @@ SUM balance TO total FOR country = "Canada"
     RETURN [value]
 
 Back to the caller; from a function with a value. At the end of a procedure it can be left out. In the main program it ends the program.
+
+`RETURN` in the middle of a procedure is allowed: the rest is skipped. Its `LOCAL` and `PRIVATE` variables are gone then.
 
 ### RUN
 
@@ -665,6 +1141,18 @@ SEEK UPPER("smi")
 Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. Each area has its own table,
 index, filter and current record.
 
+```ketch
+USE customer
+SELECT 2
+USE orders
+GO 3
+SELECT customer
+? SELECT(), lastname, orders->number
+```
+```output
+         1 Smith                  2003
+```
+
 ### SET COLOR
 
     SET COLOR TO [text/background [, text/background of a GET [, border]]]
@@ -713,11 +1201,34 @@ SET COLOR TO
 
 How dates are shown and typed: DD/MM/YYYY (the first two, and at the start), MM/DD/YYYY, or YYYY-MM-DD.
 
+```ketch
+d = CTOD("26/12/2026")
+SET DATE AMERICAN
+? d
+SET DATE ANSI
+? d
+```
+```output
+12/26/2026
+2026-12-26
+```
+
 ### SET DELETED
 
     SET DELETED ON | OFF
 
 `ON`: records that are marked as deleted are passed over. At the start it is `OFF`.
+
+```ketch
+USE customer
+DELETE                                  && record 1
+SET DELETED ON
+GO TOP
+? RECNO()
+```
+```output
+         2
+```
 
 ### SET DEVICE
 
@@ -731,6 +1242,18 @@ Where `@ ... SAY` goes. On paper, line 0 to 65 and column 0 to 79 are a page; a 
 
 How `=` compares texts. `OFF`, at the start: `"Smith" = "Sm"` is true, because only as many characters are compared as the right side has. `ON`: both must be the same, but
 for blanks at the end.
+
+`==` always compares exactly, blanks too. Mind an empty text on the right: `name = ""` is always true with `OFF`. Use `EMPTY(name)`.
+
+```ketch
+? "Smith" = "Sm", "Smith" = "", "Smith" == "Sm"
+SET EXACT ON
+? "Smith" = "Sm", "Smith  " = "Smith"
+```
+```output
+.T. .T. .F.
+.F. .T.
+```
 
 ### SET FILTER
 
@@ -788,6 +1311,20 @@ RETURN
 
 0: the order of the file, 1: that of the index. The index stays open, and follows changes. A loop over a big table is much faster in the order of the file.
 
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+GO TOP
+? "By name:", lastname
+SET ORDER TO 0
+GO TOP
+? "In the file:", lastname
+```
+```output
+By name: Adams
+In the file: Smith
+```
+
 ### SET PRINT
 
     SET PRINT ON | OFF
@@ -801,6 +1338,14 @@ RETURN
 
 With a name: what is printed goes to a text file on the disk, with `.PRN` behind its name if it has no ending. An old one is replaced. Without a name: the file is closed, and it is the printer
 again, device 4 (`LPT1`) or 5 (`LPT2`).
+
+```ketch
+SET PRINTER TO list                     && to the file LIST.PRN
+SET PRINT ON
+? "Name of the customer"
+SET PRINT OFF
+SET PRINTER TO                          && closes the file
+```
 
 ### SET PROCEDURE
 
@@ -842,11 +1387,34 @@ SKIP
 
 `ON`: a `SEEK` that finds nothing stops at the next one in the order, instead of `EOF()`.
 
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+SET SOFTSEEK ON
+SEEK "MB"
+? FOUND(), lastname
+```
+```output
+.F. Murphy
+```
+
 ### SKIP
 
     SKIP [n]
 
 n records further, or back if n is negative; without a number 1. After the last one the table is at `EOF()`.
+
+```ketch
+USE customer
+SKIP 3
+? RECNO()
+SKIP -1
+? RECNO()
+```
+```output
+         4
+         3
+```
 
 ### STATIC
 
@@ -854,11 +1422,31 @@ n records further, or back if n is negative; without a number 1. After the last 
 
 Makes variables that only this procedure can see, but that keep their value between calls. The first value is given only once. (From Clipper 5.)
 
+```ketch
+? Next(), Next(), Next()
+
+FUNCTION Next
+STATIC n := 100
+n = n + 1
+RETURN n
+```
+```output
+       101        102        103
+```
+
 ### STORE
 
     STORE value TO name [, name ...]
 
 Gives several variables the same value.
+
+```ketch
+STORE 0 TO n, total
+? n, total
+```
+```output
+         0          0
+```
 
 ### SUM
 
@@ -890,11 +1478,18 @@ table. The name can come from a variable: `USE (file)` or `USE &file`.
 
 Shows a text and waits for a key; without a text "Press any key to continue...". `LASTKEY()` is the number of the key. With `TO` its character goes to *name*.
 
----
+```ketch
+WAIT "Delete this one? (Y/N) " TO answer
+IF UPPER(answer) = "Y"
+   ? "Gone"
+ENDIF
+```
 
 ### ZAP
 
 Takes all records out of the table, for good. It doesn't ask. Much faster than `DELETE ALL` and `PACK`.
+
+---
 
 # Scope
 
@@ -972,9 +1567,34 @@ With a function only the cursor keys up and down, `+` and `-` still work by them
 
 Copies elements of one array to another: n of them, beginning with `first`, to `place` in the other. What doesn't fit is left out.
 
+```ketch
+DECLARE a[3], b[5]
+AFILL(a, "x")
+AFILL(b, "-")
+ACOPY(a, b, 1, 2, 4)                    && two elements, to place 4
+? b[1], b[2], b[3], b[4], b[5]
+```
+```output
+- - - x x
+```
+
 ### ADEL(array, n)
 
 Takes element n out. The ones behind it move up; the last one has no value any more.
+
+The array stays as long as it is.
+
+```ketch
+DECLARE a[3]
+a[1] = "one"
+a[2] = "two"
+a[3] = "three"
+ADEL(a, 1)
+? a[1], a[2], VALTYPE(a[3])
+```
+```output
+two three U
+```
 
 ### ADIR(pattern [, array])
 
@@ -1018,6 +1638,19 @@ Gives all elements a value, or n of them from `first` on.
 
 Makes room for a new element n. The ones behind it move down; the last one is lost.
 
+The new one has no value yet: give it one.
+
+```ketch
+DECLARE a[3]
+AFILL(a, "old")
+AINS(a, 2)
+a[2] = "new"
+? a[1], a[2], a[3]
+```
+```output
+old new old
+```
+
 ### ALLTRIM(text)
 
 Without the blanks in front and at the end.
@@ -1039,6 +1672,8 @@ The code of the first character.
 ```output
         65
 ```
+
+0 for an empty text. `CHR()` is the other way round.
 
 ### ASCAN(array, value [, first [, n]])
 
@@ -1080,6 +1715,17 @@ Where the first text begins in the second; 0 if it isn't in it.
 
 `.T.` after `SKIP -1` at the first record.
 
+The table then stays at the first record.
+
+```ketch
+USE customer
+SKIP -1
+? BOF(), RECNO()
+```
+```output
+.T.          1
+```
+
 ### CDOW(date)
 
 The name of the day.
@@ -1100,7 +1746,7 @@ Saturday December
 The character with this code. `CHR(13)` is RETURN.
 
 Ketch has the characters of the PC (code page 437), as Clipper had, not those of PETSCII. So there are lines and blocks to draw with, from `CHR(176)` to `CHR(223)`. They can also stand in
-the source as they are: `@ 5, 10 SAY "░▒▓█ ▄▀ ┌─┐"`. A bigger coloured block is quicker with `SET COLOR` and `@ ... CLEAR TO`. The signs below 32, such as the hearts and arrows, are not there.
+the source as they are: `@ 5, 10 SAY "░▒▓█ ▄▀ ┌─┐"`. See [Graphics and sound](#graphics-and-sound). A bigger coloured block is quicker with `SET COLOR` and `@ ... CLEAR TO`. The signs below 32, such as the hearts and arrows, are not there.
 
 ```ketch
 ? CHR(75)
@@ -1220,6 +1866,18 @@ RETURN 1
 
 Is the current record marked as deleted?
 
+```ketch
+USE customer
+DELETE
+? DELETED()
+RECALL
+? DELETED()
+```
+```output
+.T.
+.F.
+```
+
 ### DOW(date)
 
 The day of the week: 1 is Sunday, 7 Saturday. 0 for an empty date.
@@ -1270,9 +1928,36 @@ The date as YYYYMMDD: good for the order of texts.
 
 Is the table past its last record?
 
+There is no current record then: its fields are empty, and `RECNO()` is one more than `LASTREC()`. Also after a `SEEK` or `LOCATE` that finds nothing, and in an empty table.
+
+```ketch
+USE customer
+GO BOTTOM
+? EOF(), RECNO()
+SKIP
+? EOF(), RECNO()
+```
+```output
+.F.         40
+.T.         41
+```
+
 ### ERROR()
 
 The number of the last error that [BEGIN SEQUENCE](#begin-sequence) caught, or 0. 11 is an error of the drive.
+
+All numbers are in [Messages](#messages).
+
+```ketch
+BEGIN SEQUENCE
+   ? 5 / 0
+RECOVER
+   ? ERROR(), MESSAGE()
+END
+```
+```output
+         4 division by zero
+```
 
 ### FCOUNT()
 
@@ -1317,9 +2002,28 @@ AMOUNT          9          2
 
 Is this file on the disk? Without an ending it means `.DBF`. Looking takes a moment.
 
+```ketch
+? FILE("customer.dbf"), FILE("nothing.dbf")
+```
+```output
+.T. .F.
+```
+
 ### FOUND()
 
 Did the last `SEEK`, `LOCATE` or `CONTINUE` in this work area find something?
+
+```ketch
+USE customer
+LOCATE FOR city = "Lyon"
+? FOUND()
+LOCATE FOR city = "Atlantis"
+? FOUND()
+```
+```output
+.T.
+.F.
+```
 
 ### GLIDE(letters, columns, lines, step, bottom)
 
@@ -1365,6 +2069,15 @@ yes
 The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds. Only whole seconds: `INKEY(0.5)` is `INKEY(0)`. For a shorter time, use `INKEY()` in a loop with
 `SECONDS()`. See [Keys](#keys).
 
+```ketch
+? "Press a key to stop"
+n = 0
+DO WHILE INKEY() = 0
+   n = n + 1
+ENDDO
+? "Counted to", n
+```
+
 ### INT(number)
 
 The number without its decimals; it doesn't round.
@@ -1386,9 +2099,19 @@ Is there a printer? `.T.` too when it prints to a file.
 
 The number of the last key that was used. 27 is RUN/STOP, 13 RETURN.
 
+For [READ](#read), menus, `WAIT`, `INKEY()`, `ACHOICE()` and `DBEDIT()`. Other numbers: see [Keys](#keys).
+
 ### LASTREC()
 
 The number of records in the table, deleted ones included. `RECCOUNT()` is the same.
+
+```ketch
+USE customer
+? LASTREC()
+```
+```output
+        40
+```
 
 ### LEFT(text, n)
 
@@ -1400,6 +2123,8 @@ The first n characters.
 ```output
 Ket
 ```
+
+The whole text if it is shorter.
 
 ### LEN(text or array)
 
@@ -1512,6 +2237,12 @@ Writes a byte in the memory of the C64. A wrong one can crash it. (Not in Clippe
 
 The line on the printed page, from 0. `EJECT` sets it to 0.
 
+```ketch
+SET DEVICE TO PRINT
+@ PROW() + 1, 0 SAY "The next line on the paper"
+SET DEVICE TO SCREEN
+```
+
 ### RANDOM(n)
 
 A whole number from 1 to n, by chance; n is at most 32,767. (Not in Clipper.)
@@ -1535,9 +2266,13 @@ The place where a text is in another for the last time, or 0. `AT()` gives the f
 
 The name of the variable or field that is being filled in, in capitals; empty outside a `READ`, and for an element of an array. For a procedure of `SET KEY` or `VALID`.
 
+See the example at [SET KEY](#set-key).
+
 ### RECNO()
 
 The number of the current record.
+
+One more than `LASTREC()` at the end of the table. `PACK` gives records other numbers: for a customer number, use a field.
 
 ### REPLICATE(text, n)
 
@@ -1574,17 +2309,39 @@ Rounded to so many decimals; a half goes up.
          4.20
 ```
 
+A negative number goes the other way: `ROUND(-2.5, 0)` is -3. The decimals can't be negative.
+
 ### ROW()
 
 The line of the cursor, 0 to 24.
+
+```ketch
+@ 10, 5 SAY "Here"
+r = ROW()
+c = COL()
+? r, c
+```
+```output
+Here
+        10          5
+```
 
 ### SECONDS()
 
 A clock that counts seconds with two decimals: for measuring how long something takes.
 
+```ketch
+t = SECONDS()
+FOR i = 1 TO 1000
+NEXT
+? "That took", SECONDS() - t
+```
+
 ### SELECT()
 
 The number of the selected work area.
+
+See the example at [SELECT](#select).
 
 ### SETPRC(line, column)
 
@@ -1612,6 +2369,8 @@ The square root, with 4 decimals; from 10,000 on with 2.
          4.0000          1.4142
 ```
 
+0 for a negative number.
+
 ### STR(number [, width [, decimals]])
 
 The number as a text, with blanks in front: 10 wide and without decimals if you say nothing. If it doesn't fit you get stars.
@@ -1626,6 +2385,8 @@ The number as a text, with blanks in front: 10 wide and without decimals if you 
 ***
 7
 ```
+
+The width counts the point and the minus sign. The last decimal is rounded.
 
 ### STRTRAN(text, old [, new])
 
@@ -1709,6 +2470,8 @@ U
 
 `.T.` if something was typed in the last `READ`. Handy to ask "Save the changes?" only when there are any.
 
+See the example at [READ](#read).
+
 ### UPPER(text)
 
 In capitals. Letters with an accent stay as they are.
@@ -1730,6 +2493,8 @@ The number at the beginning of a text; 0 if there is none.
 ```output
         12.50
 ```
+
+Blanks in front don't matter; a comma is not a part of a number.
 
 ### VALTYPE(value)
 
@@ -1819,6 +2584,192 @@ $$1,234.50
 
 ---
 
+# Graphics and sound
+
+The screen is a picture of 640 by 200 points. Ketch draws its characters in it: 80 across, 25 down, each 8 points wide and 8 high. There are no statements for single points or lines at any angle yet. What there is:
+
+| | |
+|---|---|
+| boxes | [@ ... TO](#--to) |
+| lines, blocks, shades, bars | the characters below, with `SAY` and [REPLICATE()](#replicatetext-n) |
+| colours | [SET COLOR](#set-color), and `@ ... CLEAR TO` for a coloured block |
+| letters that move smoothly | [GLIDE()](#glideletters-columns-lines-step-bottom) |
+| sprites: pictures that move over the screen | with [POKE()](#pokeaddress-value), see below |
+| joystick, keys that are held | with [PEEK()](#peekaddress), see below |
+| sound | [TONE()](#tonefrequency-ticks), or with `POKE()`, see below |
+
+## Characters to draw with
+
+| | |
+|---|---|
+| blocks | `█` 219   `▄` 220   `▌` 221   `▐` 222   `▀` 223 |
+| shades | `░` 176   `▒` 177   `▓` 178 |
+| single lines | `─` 196   `│` 179   `┌` 218   `┐` 191   `└` 192   `┘` 217   `├` 195   `┤` 180   `┬` 194   `┴` 193   `┼` 197 |
+| double lines | `═` 205   `║` 186   `╔` 201   `╗` 187   `╚` 200   `╝` 188   `╠` 204   `╣` 185   `╦` 203   `╩` 202   `╬` 206 |
+
+Type them in the source as they are, or use `CHR()` with the number. A chart takes one line for each bar:
+
+```ketch
+LOCAL sales[3], i, most := 1
+sales[1] = 120
+sales[2] = 300
+sales[3] = 210
+FOR i = 1 TO 3
+   most = MAX(most, sales[i])
+NEXT
+FOR i = 1 TO 3
+   ? STR(i, 2), REPLICATE("█", INT(sales[i] * 20 / most)), LTRIM(STR(sales[i]))
+NEXT
+```
+```output
+ 1 ████████ 120
+ 2 ████████████████████ 300
+ 3 ██████████████ 210
+```
+
+`▄` and `▀` are half a line high: with them a drawing has 50 lines instead of 25.
+
+## Sprites
+
+A sprite is a picture of 24 by 21 points that the C64 shows over the screen, and that can be moved without drawing anything again. Its points are twice as wide as those of the characters: for sprites the screen is 320 by 200. There are 8, with number 0 to 7,
+but in Ketch there is only room for **two different pictures**, at 65344 and 65408. More sprites can show the same picture.
+
+| What | `POKE` |
+|---|---|
+| a picture | 63 bytes from 65344, or from 65408: 21 lines of 3 bytes. In a byte the points count 128, 64, 32, 16, 8, 4, 2, 1 from left to right |
+| which picture sprite n shows | `POKE(53240 + n, 253)` for the one at 65344, 254 for the one at 65408 |
+| its colour | `POKE(53287 + n, colour)`, 0 to 15 |
+| its place | `POKE(53248 + n * 2, x + 24)`, `POKE(53249 + n * 2, y + 50)`, for x 0 to 319 and y 0 to 199 |
+| if x + 24 is more than 255 | take 256 off it, and add the bit of the sprite to 53264 |
+| which are seen | 53269: the bits of the sprites together, 0 for none |
+| twice as wide, twice as high | 53277, 53271: the bits |
+
+The bit of sprite 0 is 1, of sprite 1 it is 2, then 4, 8, 16, 32, 64 and 128. The colours: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey.
+
+- **Switch the sprites off (`POKE(53269, 0)`) before anything is loaded from the disk**: a table, a procedure from another file, or a part of Ketch. Loading can go wrong while they are on.
+- The pictures are in the memory where a line for the printer is made. After printing, put them there again.
+- One `POKE` takes 1.3 thousandths of a second. Keep the loop that moves things short.
+
+A ball that bounces until a key is pressed:
+
+```ketch
+LOCAL x := 100, y := 80, dx := 2, dy := 1, px
+CLEAR
+@ 12, 30 SAY "Press a key to stop"
+POKE(53269, 0)
+DO Ball
+POKE(53240, 253)                        && sprite 0 shows the picture at 65344
+POKE(53287, 7)                          && in yellow
+POKE(53277, 0)
+POKE(53271, 0)
+POKE(53269, 1)                          && and is on
+DO WHILE PEEK(203) = 64
+   x = x + dx
+   y = y + dy
+   IF x < 2 .OR. x > 302
+      dx = -dx
+   ENDIF
+   IF y < 1 .OR. y > 185
+      dy = -dy
+   ENDIF
+   px = x + 24
+   IF px > 255
+      POKE(53248, px - 256)
+      POKE(53264, 1)
+   ELSE
+      POKE(53248, px)
+      POKE(53264, 0)
+   ENDIF
+   POKE(53249, y + 50)
+ENDDO
+POKE(53269, 0)
+CLEAR TYPEAHEAD
+CLEAR
+
+* The picture: 16 points wide and 14 high, the rest empty
+PROCEDURE Ball
+LOCAL i
+FOR i = 0 TO 62
+   POKE(65344 + i, 0)
+NEXT
+DO Line WITH 0, ".....######....."
+DO Line WITH 1, "...##########..."
+DO Line WITH 2, "..############.."
+DO Line WITH 3, ".####..########."
+DO Line WITH 4, ".###..#########."
+FOR i = 5 TO 8
+   DO Line WITH i, "################"
+NEXT
+DO Line WITH 9, ".##############."
+DO Line WITH 10, ".##############."
+DO Line WITH 11, "..############.."
+DO Line WITH 12, "...##########..."
+DO Line WITH 13, ".....######....."
+RETURN
+
+* One line of the picture: 8 characters are one byte
+PROCEDURE Line(n, s)
+LOCAL b, i, sum, bit
+FOR b = 0 TO 1
+   sum = 0
+   bit = 128
+   FOR i = 1 TO 8
+      IF SUBSTR(s, b * 8 + i, 1) = "#"
+         sum = sum + bit
+      ENDIF
+      bit = bit / 2
+   NEXT
+   POKE(65344 + n * 3 + b, sum)
+NEXT
+RETURN
+```
+
+Making a big picture like this takes some seconds. `samples/trader/shipdata.prg` has a quicker way: two letters for each byte.
+
+## Joystick and keys
+
+`INKEY()` tells which keys were pressed. A game must know what is held **now**:
+
+- `PEEK(203)` is the key that is down, with a number of its own: 64 none, 60 the space bar, 10 A, 18 D, 9 W, 13 S, 2 cursor right and left, 7 cursor down and up, 1 RETURN, 63 RUN/STOP.
+  `PEEK(653)` is 1 while SHIFT is held. Use `CLEAR TYPEAHEAD` afterwards: the keys were remembered for `INKEY()` too.
+- `PEEK(56320)` is the joystick in port 2, `PEEK(56321)` the one in port 1. The bits are 1 up, 2 down, 4 left, 8 right and 16 fire, and a bit is **0** when it is pressed.
+
+```ketch
+IF Stick(4)
+   ? "To the left"
+ENDIF
+IF Stick(16)
+   ? "Fire"
+ENDIF
+
+* Is the joystick in port 2 pushed this way?
+FUNCTION Stick(bit)
+RETURN INT(PEEK(56320) / bit) % 2 = 0
+```
+
+## Sound that goes on
+
+The program waits while `TONE()` sounds. With `POKE()` it doesn't:
+
+```ketch
+POKE(54296, 12)                         && how loud, 0 to 15
+POKE(54277, 9)                          && it fades out by itself
+POKE(54278, 0)
+DO Ping WITH 40
+? "The program goes on"
+
+* f: how high, 1 to 255
+PROCEDURE Ping(f)
+POKE(54276, 16)
+POKE(54273, f)
+POKE(54276, 17)                         && 16 is a soft sound; 32 and 33 is a sharp one, 128 and 129 noise
+RETURN
+```
+
+Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/trader` (a drawing, a ship of two sprites) and `samples/guess.prg`.
+
+---
+
 # Keys
 
 In a form (`READ`):
@@ -1868,3 +2819,122 @@ Letters and digits give their code: `CHR(INKEY(0))` is the character. For `SET K
 | A page | 66 lines, 160 columns (most printers have 80) |
 
 Memory is often the first limit: see "Bigger programs" in `MANUAL.md`.
+
+---
+
+# Messages
+
+**The compiler** stops at the first mistake, with the file and the line. **On the C64** the program ends with `Error in line 12: ...`, or `Error in INVOICE, line 3: ...` for a part from another file. Changes in tables are saved first.
+A program can catch errors itself with [BEGIN SEQUENCE](#begin-sequence); `ERROR()` gives the number, `MESSAGE()` the text.
+
+| | Message | What it means, and what to do |
+|---|---|---|
+| 1 | wrong type | a text where a number is needed, or the other way round. Use `STR()` or `VAL()`. Also: a variable without a value |
+| 2 | no such variable | a typing error, or a field while its table isn't the selected one |
+| 3 | number too big | over the limit, or it doesn't fit in the field |
+| 4 | division by zero | |
+| 5 | text longer than 255 | |
+| 6 | out of memory | too many tables or too much code at the same time. Close a table, or put procedures in files of their own |
+| 7 | too many variables | more than 207 at a time, the elements of arrays included |
+| 8 | too many calls | more than 32 inside each other, or too many `LOCAL`s in them: often a procedure that calls itself for ever |
+| 9 | wrong arguments | |
+| 10 | bad p-code | the files on the disk don't belong together |
+| 11 | what the drive said | for example `62,FILE NOT FOUND`, `63,FILE EXISTS`, `72,DISK FULL`, `26,WRITE PROTECT ON`; or "is the disk full?" |
+| 12 | bad file name | more than 16 characters with its ending, or empty |
+| 13 | no table is open | `USE` is missing, or another work area is selected |
+| 14 | not on the screen | a line over 24 or a column over 79 |
+| 15 | too many GETs, PROMPTs or keys | 24, 16 and 24 |
+| 16 | no such field | |
+| 17 | not a key for an index | use `UPPER(textfield)`, a number field or a date field |
+| 18 | no index is open | `SEEK` without `INDEX ON` or `SET INDEX TO` |
+| 19 | A file of the program ... is missing or too old | a KETCH.* or .KP file isn't on the disk, or comes from another build |
+| 20 | CONTINUE without LOCATE | |
+| 21 | SELECT: at most 6 tables | |
+| 22 | no table with this alias is open | |
+| 23 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
+| 24 | no such element | the number of an array element is 0, or higher than the array is long |
+| 25 | file is open | `ERASE`, `RENAME` or `COPY FILE` with a table or index that is in use: close it first |
+| 26 | BREAK without BEGIN SEQUENCE | |
+
+---
+
+# How long things take
+
+Thousandths of a second on a C64, measured. They help to choose between two ways; in a program that waits for the user nothing of this matters.
+
+| | | | |
+|---|---|---|---|
+| `x = 1`, `x = x + 1` | 0.2 | `SUBSTR()`, `LEFT()`, `UPPER()` | 2 |
+| `x + y`, `x - y` | 0.6 | `s + t` | 1.6 |
+| `x * y` | 2 to 3 | `STR()` | 4 to 5 |
+| `x / y` | 4 to 9 | `TRANSFORM()` | 6.5 |
+| `x % y` | 2 | `INT()`, `ROUND()` | 3 |
+| `IF x < 3` | 0.5 | calling a procedure | 1 |
+| `a[i]` | 0.7 | `@ ... SAY`, 5 or 40 characters | 3, 9 |
+| `LEN()`, `EOF()`, `PEEK()` | 0.5 | `@ ... SAY` of a number, with a picture | 6, 10 |
+| most other functions | 1 to 2 | `CLEAR` | 50 |
+| `SKIP` in a table in memory | 2 | `?` at the bottom: the screen scrolls | 95 |
+| using a number field | 2 | reading 1,000 characters on a 1541, on a fast drive | 2,500, 200 |
+
+**To make a program quicker**
+- Calculate outside the loop what stays the same in it. `x * 0.25` is quicker than `x / 4`.
+- Several totals in one `SUM` are quicker than one after another.
+- Print a page with `@ ... SAY`, and ask before the next one: that avoids the scrolling of `?`.
+- `SEEK` instead of `LOCATE` in a big table; `SET ORDER TO 0` for a loop over all of it; `WHILE` after a `SEEK` instead of `FOR`:
+  `SEEK "SM"` and then `COUNT TO n WHILE UPPER(name) = "SM"`.
+- **On a stock 1541 loading is what takes the time**: 400 characters a second. Every part of Ketch (KETCH.*) that must be loaded takes 8 seconds. So open tables first and the indexes after that, keep a table open that you need again soon,
+  and do changes in several tables before one `COMMIT`. `FILE()` needs a part too: `BEGIN SEQUENCE` around `USE` is quicker to see if a table is there.
+- A fast drive, or a cartridge or KERNAL with fast loading, helps more than anything else.
+
+---
+
+# The compiler
+
+Ketch is translated on a PC or Mac, with Python 3:
+
+    python3 compiler/ketch.py my.prg                     makes build/my.c64.prg, and the files that belong to it
+    python3 compiler/ketch.py my.prg -d customer.dbf     ... and a disk build/my.d64 with everything, and this table
+    python3 compiler/ketch.py my.prg -r customer.dbf     ... and starts it in VICE
+    python3 compiler/ketch.py menu.prg -d game.prg       two programs on one disk, for RUN
+
+| Option | |
+|---|---|
+| `-o NAME` | another name for the program file |
+| `-d` | make a disk |
+| `-r` | make a disk, and start VICE |
+| `-w` | warn when a procedure changes a variable that it has not declared: often a forgotten `LOCAL` |
+| `-u` | don't pack the program. A packed one is a quarter smaller and loads 25 seconds quicker on a stock 1541, but needs 4 seconds to unpack itself: with a very fast drive `-u` starts sooner |
+| `-p`, `-l` | write only the p-code; list it (for who wants to know how it works: `PCODE.md`) |
+
+It tells how much memory is free. With less than some 3,000 bytes for a program with tables, put big procedures in files of their own.
+
+---
+
+# If you know Clipper
+
+Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, parameters between brackets, `ELSEIF`, `RECOVER` and `VALTYPE()`. What is different or missing, and what to do instead:
+
+| Clipper | In Ketch |
+|---|---|
+| `.NTX`, more than one index, a key of several fields | one `.64X` index for each table, on one field: `UPPER(text)`, a number or a date. For two fields together make an extra field with both in it |
+| memo fields | not there. Use a second table with a record for each line of text |
+| `LIST`, `DISPLAY` | a loop with `?`, or `DBEDIT()` |
+| `INPUT`, `TEXT` ... `ENDTEXT`, `CANCEL`, `RELEASE` | `GET` or `VAL()` after `ACCEPT`; lines with `?`; `QUIT`; not needed |
+| `FIND` | `SEEK` |
+| `SORT`, `TOTAL`, `JOIN`, `UPDATE ON` | an index with `COPY TO`; a loop with `SUM ... WHILE`; `SET RELATION` |
+| `REPORT FORM`, `LABEL FORM` | write the list yourself: see `samples/orders.prg` and `samples/shop/money.prg` |
+| `COPY TO` and `APPEND FROM` with `SDF`, `DELIMITED` | only tables. A PC program can turn those into a `.DBF` |
+| `SAVE SCREEN`, `RESTORE SCREEN` | draw the screen again with a procedure |
+| `SAVE TO`, `RESTORE FROM` (variables) | a table with one record |
+| `FOPEN()`, `FREAD()` and the like, `MEMOEDIT()` | not there |
+| networks: `RLOCK()`, `USE ... EXCLUSIVE` | not there |
+| `RUN` a DOS command | `RUN` starts another Ketch program, and doesn't come back |
+| `&(expression)`, `&condition` | a macro is one name |
+| `a - b` for texts, `**` | `TRIM(a) + b`; multiply in a loop |
+| `SET CENTURY`, `EPOCH`, `DECIMALS`, `MARGIN`, `ALTERNATE`, `CONFIRM`, `ESCAPE`, `BELL` | not there. Years always have four digits, and a full field waits for RETURN |
+| `CREATE`, `COPY` over a file that exists | stops with "FILE EXISTS": use `ERASE` first |
+| `DATE()` | is empty until the program sets it: a C64 has no calendar |
+| floating point | exact decimals, at most 10 digits |
+| PgUp, PgDn, Esc, Home, End | `-`, `+`, RUN/STOP, CLR/HOME, SHIFT + CLR/HOME |
+
+New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `GLIDE()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.

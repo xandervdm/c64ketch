@@ -120,7 +120,7 @@ public:
 
     // ---- Direct placement (no cursor movement) ----
     static void put_at(byte col, byte row, char ch);
-    static void print_at(byte col, byte row, const char* str);
+    static void print_at(byte col, byte row, const char* str, byte width = COLS);
     // Print at most 'width' chars and pad the rest of 'width' with spaces.
     static void print_field(byte col, byte row, const char* str, byte width);
     static void fill_at(byte col, byte row, byte count, char ch);

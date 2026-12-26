@@ -29,7 +29,7 @@ SUM balance TO total FOR country = "Canada"
 |---|---|
 | [docs/TUTORIAL.md](docs/TUTORIAL.md) | getting started, step by step |
 | [docs/MANUAL.md](docs/MANUAL.md) | the whole language explained, with examples |
-| [docs/REFERENCE.md](docs/REFERENCE.md) | every statement and function, to look things up |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | the whole language: how it works, every statement and function with examples, graphics and sound for games, all messages, what takes how long |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
 | [docs/PCODE.md](docs/PCODE.md) | how it works inside |
 
@@ -68,6 +68,7 @@ why the result is called `.c64.prg`.)
 | | |
 |---|---|
 | `compiler/ketch.py` | the compiler |
+| `compiler/squeeze.py` | packs the finished program, which unpacks itself: it loads quicker (`-u`: don't) |
 | `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()` |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |

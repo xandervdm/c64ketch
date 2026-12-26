@@ -23,7 +23,7 @@ DO WHILE .NOT. EOF()
 ENDDO
 SET FILTER TO
 @ 21, 1 SAY "Up to 30 days late" + Money(month) + "     More" + Money(more) + "     Together" + Money(month + more)
-IF Ask("RETURN, or Print this list?", "P" + CHR(13)) = "P"
+IF Ask("RETURN: leave   (P)rint this list", "P" + CHR(13)) = "P"
    DO PrintDue
 ENDIF
 RETURN

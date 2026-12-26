@@ -30,6 +30,7 @@ def go(source, find=lambda name: None):
     out, how = run.run_pcode('manual', c.compile(), '-dTEXT_ONLY', disk=disk, parts=c.parts)
     if not how.startswith('back'):
         out += how
+    out = ''.join(bytes([ord(c)]).decode('cp437') if 128 <= ord(c) < 256 else c for c in out)      # the characters of the PC
     lines = out.replace('\nPress a key', '').strip('\n').split('\n')
     return '\n'.join(l.rstrip() for l in lines)
 
@@ -127,7 +128,7 @@ for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE', 'ENDSEQUENCE
 for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md':        # links inside a document
     t = open(os.path.join(DOCS, d), encoding='utf-8').read()
     plain = re.sub(r'```.*?```', '', t, flags=re.S)
-    slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.lower()).strip().replace(' ', '-')
+    slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.strip().lower()).replace(' ', '-')      # as GitHub does it
     there = {slug(h) for h in re.findall(r'^#+ (.*)', plain, re.M)}
     for l in re.findall(r'\]\(#([^)]+)\)', plain):
         if l not in there:

@@ -1,6 +1,6 @@
 * Where should it be printed? .F. if the user doesn't want to, or if there is no printer
 FUNCTION PrintTo(file)
-LOCAL to := Ask("To the Printer, or a text File on the disk?", "PF")
+LOCAL to := Ask("To the (P)rinter, or a text (F)ile on the disk?", "PF")
 IF to = "F"
    SET PRINTER TO (file)
 ELSEIF to = "P" .AND. .NOT. ISPRINTER()

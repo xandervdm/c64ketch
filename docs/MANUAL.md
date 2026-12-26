@@ -1235,7 +1235,7 @@ The details are in `REFERENCE.md`.
 | `FIELDDECI(n)`, `FIELDSIZE(n)` | its decimals, and how long it is | |
 | `FILE(name)` | is this file on the disk? Without an ending it means .DBF | `FILE("names.64x")` |
 | `FOUND()` | did the last SEEK, LOCATE or CONTINUE find something? | |
-| `GLIDE(letters, columns, lines, step, bottom)` | for games: small tiles with letters go down smoothly, see the reference | |
+| `GLIDE(letters, columns, lines, step, bottom)` | for games: small tiles with letters go down smoothly; see "Graphics and sound" in the reference | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
 | `INKEY([seconds])` | the number of the key pressed, or 0 | |
 | `INT(n)` | without decimals | `INT(-2.7)` is -2 |

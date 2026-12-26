@@ -16,7 +16,7 @@ DO WHILE .T.
    @ 11, 4 SAY "Balance  " + LTRIM(Money(balance))
    @ 12, 4 SAY "Since    " + DTOC(since) + ", " + LTRIM(STR(INT((today - since) / 365.25))) + " years"
    @ 5, 50 SAY IIF(DELETED(), "DELETED", IIF(active, "", "not active"))
-   key = Ask("Change, Delete or recall, Orders, Next, Previous, Leave?", "CDONPL")
+   key = Ask("(C)hange   (D)elete or recall   (O)rders   (N)ext   (P)revious   (L)eave", "CDONPL")
    DO CASE
    CASE key = "C"
       DO Change

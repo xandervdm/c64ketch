@@ -29,21 +29,22 @@ ENDIF
 DO WHILE .T.
    DO Title WITH "CUSTOMERS AND ORDERS"
    @ 4, 24 TO 17, 55
-   @ 5, 30 PROMPT "New customer"
-   @ 6, 30 PROMPT "Find a customer"
-   @ 7, 30 PROMPT "Browse"
-   @ 8, 30 PROMPT "Enter an order"
-   @ 9, 30 PROMPT "Invoice"
-   @ 10, 30 PROMPT "Payments"
-   @ 11, 30 PROMPT "Overdue orders"
-   @ 12, 30 PROMPT "Totals"
-   @ 13, 30 PROMPT "Months"
-   @ 14, 30 PROMPT "Housekeeping"
-   @ 16, 30 PROMPT "Leave"
+   @ 5, 30 PROMPT "(N)ew customer      "
+   @ 6, 30 PROMPT "(F)ind a customer   "
+   @ 7, 30 PROMPT "(B)rowse            "
+   @ 8, 30 PROMPT "(E)nter an order    "
+   @ 9, 30 PROMPT "(I)nvoice           "
+   @ 10, 30 PROMPT "(P)ayments          "
+   @ 11, 30 PROMPT "(O)verdue orders    "
+   @ 12, 30 PROMPT "(T)otals            "
+   @ 13, 30 PROMPT "(M)onths            "
+   @ 14, 30 PROMPT "(H)ousekeeping      "
+   @ 16, 30 PROMPT "(L)eave             "
    SELECT orders
    @ 19, 24 SAY LTRIM(STR(LASTREC())) + " orders in the file"
    SELECT customer
    @ 18, 24 SAY LTRIM(STR(LASTREC())) + " customers in the file"
+   @ 23, 2 SAY "Press the letter in brackets, or use the cursor keys and RETURN"
    MENU TO choice
    DO CASE
    CASE choice = 1

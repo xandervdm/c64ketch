@@ -4,7 +4,7 @@
     python3 tests/session.py [-v]       -v also shows the screens
 
 The screens are read from the picture; the tables are read from the disk image afterwards."""
-import datetime, os, re, struct, sys
+import datetime, os, re, struct, subprocess, sys
 import run, screen
 from session_tools import files, table
 import ketch
@@ -758,6 +758,22 @@ check('the tiles', (dots(1, 10), dots(1, 20), dots(1, 78)) == (list(range(9, 17)
 check('further, and one at the bottom', (dots(2, 10), dots(2, 78)) == (list(range(11, 19)), []), (dots(2, 10), dots(2, 78)))
 check('the lines', [l.strip() for l in s[1].split('\n')[20:23]] == ['11', '0', '0'], s[1])
 check('no array', 'wrong type' in s[2], s[2])
+
+# ---- A packed program: it unpacks itself, and can be RUN again ----
+import squeeze
+for size in 40, 3000, 7000:
+    text = '? "Hello from a packed program"\n' + ''.join('x = "ab%dxyz"\n' % (i * 7919) for i in range(size // 35))
+    raw = ketch.join_runtime(ketch.Compiler(text + '? "the end"\nWAIT ""\n').compile(), run.build())[0]
+    small = squeeze.squeeze(raw)
+    check('packed', small and len(small) < len(raw) * 0.85, (len(raw), small and len(small)))
+    name = os.path.join(run.OUT, 'packed')
+    open(name + '.prg', 'wb').write(small)
+    r = subprocess.run([run.C64, name + '.prg', '-', '{SNAP}   {SNAP}   ', name, '-again'], capture_output=True)
+    for i in 1, 2:
+        text = screen.text(open('%s.%d' % (name, i), 'rb').read())
+        check('a packed program, time %d' % i, 'Hello from a packed program' in text and 'the end' in text, text)
+data = bytes(range(256)) * 3 + b'a' * 5000 + os.urandom(3000) + b'abc' * 700
+check('what is packed comes back', squeeze.unpack(squeeze.write(data, squeeze.parse(data)))[0] == data)
 
 # ---- SET COLOR leaves the border alone, unless it names one ----
 s, f = play('border', '''SET COLOR TO W+/N, N/W, G

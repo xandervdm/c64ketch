@@ -405,15 +405,9 @@ static bool parse_number(const char* s, byte n, byte x) {
 
 // YYYYMMDD <-> a date in cell x: a long, 0 for an empty one
 static void parse_ymd(const char* s, byte x) {
-    long v = 0;
-    for (byte i = 0; i < 8; i++) {
-        byte c = s[i] - '0';
-        if (c > 9) { v = 0; break; }
-        v = ten(v, c);
-    }
+    if (scan_number(s, 8, x) != 8) set(x, 0);           // (an empty one is 0 too)
     vT[x] = 'D';
     vD[x] = 0;
-    set(x, v);
 }
 static void ymd_text(byte x, char* to) {
     cell_digits(x);

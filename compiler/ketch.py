@@ -8,6 +8,7 @@
         -d    also make a disk: python3 compiler/ketch.py my.prg -d customer.dbf ... makes build/my.d64
         -r    make that disk, and start the program in VICE
               Other programs can go along, for RUN: menu.prg -d guess.prg look.prg customer.dbf
+        -u    don't pack the program: it is a third bigger, but starts 4 seconds sooner from a very fast drive
         -w    warn when a procedure changes a variable that it has not declared
 
 HOW IT WORKS. Lexer cuts a line into tokens. Compiler goes through the statements once, from top
@@ -16,8 +17,9 @@ It keeps no tree of the program, so that a compiler on the C64 itself could work
 docs/LANGUAGE.md tells what it understands.
 """
 import os, re, sys, zlib
+import squeeze
 
-VERSION = 16
+VERSION = 17
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -25,19 +27,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # name: least and most arguments. The order is that of the F_ list in runtime/ketch.cpp.
 FUNCTIONS = {
-    'LEN': (1, 1), 'STR': (1, 3), 'SUBSTR': (2, 3), 'INT': (1, 1), 'UPPER': (1, 1), 'LOWER': (1, 1),
-    'TRIM': (1, 1), 'LTRIM': (1, 1), 'SPACE': (1, 1), 'CHR': (1, 1), 'ASC': (1, 1), 'SECONDS': (0, 0),
-    'PCOUNT': (0, 0), 'VAL': (1, 1), 'ABS': (1, 1), 'AT': (2, 2), 'REPLICATE': (2, 2),
-    'EOF': (0, 0), 'BOF': (0, 0), 'RECNO': (0, 0), 'LASTREC': (0, 0), 'DELETED': (0, 0), 'INKEY': (0, 1),
-    'LASTKEY': (0, 0), 'DTOC': (1, 1), 'CTOD': (1, 1), 'DTOS': (1, 1), 'EMPTY': (1, 1), 'ROW': (0, 0),
-    'COL': (0, 0), 'FOUND': (0, 0),
-    'TRANSFORM': (2, 2), '(RANGE)': (3, 3), 'SELECT': (0, 0),
-    'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2), 'ROUND': (2, 2),
-    'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0),
-    'AFILL': (2, 4), 'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2),
-    'FCOUNT': (0, 0), 'FIELD': (1, 1), 'TYPE': (1, 1),
-    'UPDATED': (0, 0), 'READVAR': (0, 0), 'RAT': (2, 2), 'RANDOM': (1, 1), 'ADIR': (1, 2),
-    'VALTYPE': (1, 1), 'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1), 'POKE': (2, 2), 'GLIDE': (5, 5),
+    'SUBSTR': (2, 3), 'UPPER': (1, 1), 'LOWER': (1, 1), 'TRIM': (1, 1), 'LTRIM': (1, 1), 'ASC': (1, 1), 'VAL': (1, 1),
+    'AT': (2, 2), 'RAT': (2, 2), 'REPLICATE': (2, 2), 'CTOD': (1, 1), 'STR': (1, 3), 'INT': (1, 1), 'ABS': (1, 1),
+    'DTOC': (1, 1), 'DTOS': (1, 1), 'LEN': (1, 1), 'SPACE': (1, 1), 'CHR': (1, 1), 'SECONDS': (0, 0), 'PCOUNT': (0, 0),
+    'EOF': (0, 0), 'BOF': (0, 0), 'RECNO': (0, 0), 'LASTREC': (0, 0), 'DELETED': (0, 0), 'INKEY': (0, 1), 'LASTKEY': (0, 0),
+    'EMPTY': (1, 1), 'ROW': (0, 0), 'COL': (0, 0), 'FOUND': (0, 0), 'TRANSFORM': (2, 2), '(RANGE)': (3, 3),
+    'SELECT': (0, 0), 'YEAR': (1, 1), 'MONTH': (1, 1), 'DAY': (1, 1), 'DOW': (1, 1), 'MAX': (2, 2), 'MIN': (2, 2),
+    'ROUND': (2, 2), 'FILE': (1, 1), 'PROW': (0, 0), 'PCOL': (0, 0), 'SETPRC': (2, 2), 'ISPRINTER': (0, 0), 'AFILL': (2, 4),
+    'ASCAN': (2, 4), 'ASORT': (1, 3), 'ACOPY': (2, 5), 'ADEL': (2, 2), 'AINS': (2, 2), 'FCOUNT': (0, 0), 'FIELD': (1, 1),
+    'TYPE': (1, 1), 'UPDATED': (0, 0), 'READVAR': (0, 0), 'RANDOM': (1, 1), 'ADIR': (1, 2), 'VALTYPE': (1, 1),
+    'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1),
+    'POKE': (2, 2), 'GLIDE': (5, 5),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -2234,6 +2234,8 @@ def one_program(source, args, out, taken=()):
         data = pcode
     else:
         data, size, left, room = join_runtime(pcode, os.path.join(build, 'ketch-rt.prg'))
+        if '-u' not in args:
+            data = squeeze.squeeze(data) or data
     open(out, 'wb').write(data)
     print('%s: %d bytes of p-code%s' % (os.path.relpath(out), len(pcode), '' if only else ', runtime %d, %d free for texts' % (size, left + (c.moved if c.moved <= room else 0))))
     for n, data in c.parts:

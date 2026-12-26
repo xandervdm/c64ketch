@@ -14,14 +14,14 @@
 // So two characters share every byte: the even column is the high nibble (upper 4 bits)
 // and the odd column is the low nibble. Writing one character means keeping the other
 // half of each byte. Writing a pair fills the whole cell, which is much faster
-// (put_pair).
+// (put_pairs).
 //
 // BANKING. The bitmap is in the RAM "behind" the KERNAL ROM ($E000-$FFFF). Writing
 // there always reaches the RAM, but reading gives the ROM. Whenever we must read the
 // bitmap (or a font in RAM under the I/O chips) the ROM is switched out for a moment:
 // bitmap_begin() ... bitmap_end(). Functions called ..._raw expect that to be done
 // already, and expect their position to be on the screen.
-// READING GUIDE. put_raw() and put_pair() are the heart: everything that prints ends up there.
+// READING GUIDE. put_raw() and put_pairs() are the heart: everything that prints ends up there.
 // init() shows how the VIC is set up for a bitmap, map_key() how the C64's own character codes
 // become ASCII, and input() is a complete line editor in one function.
 //
@@ -101,49 +101,219 @@ __noinline static char* cell_at(byte col, byte row) { return cell_ptr(col, row);
 // (The 6502's "LDA address,X" adds an index of one byte, so everything reached this way must lie
 // within 256 bytes of a fixed address. A table ordered glyph by glyph, 256 x 8 bytes, would need a
 // 16-bit calculation for each glyph; ordered dot row by dot row it doesn't.)
-#define FONT_LINE(r, x) (((const byte*)font + (r) * 128)[x])
 
-// Draw one character. First the 8 rows of the glyph are put into g[], in the high
-// nibble; then they are merged into the bitmap, shifted down for an odd column. (Doing
-// it in two steps lets the compiler use fast indexed loops.)
+#ifdef SOFT80_FONT_ADDR
+#define FONT_AT SOFT80_FONT_ADDR
+#else
+#define FONT_AT soft80_font
+#endif
+
+// Draw one character; the other half of the cell stays as it is. A loop in assembler, because that is small.
+// The half with the glyph, high for a code below 128, must go to the half of the column, high for an even one: if these
+// differ the byte is shifted by 4. Then two exclusive-ors and a mask put it into the byte that is there.
 static void put_raw(byte col, byte row, char ch) {
-    // dp: the first of the 8 bytes of this cell in the bitmap; dp[1] is the dot row below it
     char* dp = cell_ptr(col, row);
-    // x: place of the glyph in each font line; g: the glyph, one byte per dot row
-    byte x = (byte)ch & 0x7F;
-    byte g[8];
-    // codes 128-255 are in the low half of the font bytes: move them up
-    if ((byte)ch & 0x80) {
-        #pragma unroll(full)
-        for (byte r = 0; r < 8; r++) g[r] = FONT_LINE(r, x) << 4;
-    } else {
-        #pragma unroll(full)
-        for (byte r = 0; r < 8; r++) g[r] = FONT_LINE(r, x) & 0xF0;
-    }
-    // keep the neighbour's half of each byte, and put ours into the other
-    if (col & 1) {
-        for (byte r = 0; r < 8; r++) dp[r] = (dp[r] & 0xF0) | (g[r] >> 4);
-    } else {
-        for (byte r = 0; r < 8; r++) dp[r] = (dp[r] & 0x0F) | g[r];
+    __asm volatile {
+        lda dp
+        sta __accu
+        lda dp + 1
+        sta __accu + 1
+        lda ch
+        and #$7f
+        clc
+        adc #<FONT_AT               // the byte with the glyph in the first dot row
+        sta __addr
+        lda #>FONT_AT
+        adc #0
+        sta __addr + 1
+        lda col
+        lsr
+        lda #$f0
+        ldx #0
+        bcc w1
+        lda #$0f
+        ldx #1
+    w1: sta __tmp                   // the mask; X: 1 for an odd column
+        lda ch
+        bpl w2
+        txa
+        eor #1
+        beq w3                      // low half to low half
+        ldx #2                      // to the left
+        bne w2
+    w3: tax
+    w2: ldy #0
+    w4: lda (__addr), y
+        cpx #1
+        bcc w6
+        bne w5
+        lsr
+        lsr
+        lsr
+        lsr
+        bpl w6
+    w5: asl
+        asl
+        asl
+        asl
+    w6: eor (__accu), y
+        and __tmp
+        eor (__accu), y
+        sta (__accu), y
+        lda __addr                  // the next dot row is 128 bytes further, and Y goes 1 further by itself
+        clc
+        adc #127
+        sta __addr
+        bcc w7
+        inc __addr + 1
+    w7: iny
+        cpy #8
+        bne w4
     }
 }
 
-// Two characters with codes below 128 that fill one cell. Nothing has to be kept, so
-// the bitmap is not read.
-static void put_pair(char* dp, byte a, byte b) {
-    #pragma unroll(full)
-    for (byte r = 0; r < 8; r++)
-        dp[r] = (FONT_LINE(r, a) & 0xF0) | (FONT_LINE(r, b) >> 4);
-}
-
-// Blank n characters from col. An odd column at the start or a half cell at the end is
-// drawn as a blank character; whole cells in between are cleared as one block of
-// memory.
-static void blank_raw(byte col, byte row, byte n) {
-    // n columns are n / 2 cells of 8 bytes: n * 4 bytes
-    if (n && (col & 1)) { put_raw(col, row, ' '); col++; n--; }
-    if (n & 1) { n--; put_raw(col + n, row, ' '); }
-    if (n) memset(cell_at(col, row), 0, (word)n << 2);
+// Nearly all text is drawn here: two characters at a time that fill a cell, from str to the cells at dp, at most n times
+// (n isn't 0). Nothing has to be kept of what was there, so the bitmap is not read. It stops at the end of the text and at a
+// code above 127. How many times it was. In assembler, one block for each dot row: the half of the second character moves to
+// the right, and two exclusive-ors put the half of the first one in front of it.
+__noinline static byte put_pairs(const char* str, char* dp, byte n) {
+    return __asm {
+        lda str
+        sta __addr
+        lda str + 1
+        sta __addr + 1
+        lda dp
+        sta __accu
+        lda dp + 1
+        sta __accu + 1
+        lda n
+        sta __tmp
+        lda #0
+        sta __tmp + 2
+        beq next                    // (always)
+    stop:
+        jmp done
+    next:
+        ldy #0
+        lda (__addr), y
+        beq stop
+        sta __tmp + 1               // the first character
+        iny
+        lda (__addr), y
+        beq stop
+        tax                         // the second one
+        ora __tmp + 1
+        bmi stop
+        lda FONT_AT + 0, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 0, y
+        and #$0f
+        eor FONT_AT + 0, y
+        ldy #0
+        sta (__accu), y
+        lda FONT_AT + 128, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 128, y
+        and #$0f
+        eor FONT_AT + 128, y
+        ldy #1
+        sta (__accu), y
+        lda FONT_AT + 256, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 256, y
+        and #$0f
+        eor FONT_AT + 256, y
+        ldy #2
+        sta (__accu), y
+        lda FONT_AT + 384, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 384, y
+        and #$0f
+        eor FONT_AT + 384, y
+        ldy #3
+        sta (__accu), y
+        lda FONT_AT + 512, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 512, y
+        and #$0f
+        eor FONT_AT + 512, y
+        ldy #4
+        sta (__accu), y
+        lda FONT_AT + 640, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 640, y
+        and #$0f
+        eor FONT_AT + 640, y
+        ldy #5
+        sta (__accu), y
+        lda FONT_AT + 768, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 768, y
+        and #$0f
+        eor FONT_AT + 768, y
+        ldy #6
+        sta (__accu), y
+        lda FONT_AT + 896, x
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy __tmp + 1
+        eor FONT_AT + 896, y
+        and #$0f
+        eor FONT_AT + 896, y
+        ldy #7
+        sta (__accu), y
+        inc __tmp + 2
+        lda __accu
+        clc
+        adc #8
+        sta __accu
+        bcc w1
+        inc __accu + 1
+    w1: lda __addr
+        clc
+        adc #2
+        sta __addr
+        bcc w2
+        inc __addr + 1
+    w2: dec __tmp
+        beq done
+        jmp next
+    done:
+        lda __tmp + 2
+        sta __accu
+        lda #0
+        sta __accu + 1
+    };
 }
 
 // Swap ink and paper of one character (for the text cursor).
@@ -220,7 +390,46 @@ void Console::shutdown() {
 void Console::clear(byte fg, byte bg) {
     set_color(fg, bg);
     // 40 x 25 cells: 8 bytes each in the bitmap, 1 byte each for the colours
-    memset((void*)SOFT80_BITMAP, 0x00, 8000);   // writes go to RAM, no banking needed
+    // (writes go to RAM, no banking needed. 31 parts of 256 bytes at once: twice as fast as memset(). 64 bytes are left)
+    __asm volatile {
+        ldx #0
+        txa
+    w1:
+        sta SOFT80_BITMAP + $0000, x
+        sta SOFT80_BITMAP + $0100, x
+        sta SOFT80_BITMAP + $0200, x
+        sta SOFT80_BITMAP + $0300, x
+        sta SOFT80_BITMAP + $0400, x
+        sta SOFT80_BITMAP + $0500, x
+        sta SOFT80_BITMAP + $0600, x
+        sta SOFT80_BITMAP + $0700, x
+        sta SOFT80_BITMAP + $0800, x
+        sta SOFT80_BITMAP + $0900, x
+        sta SOFT80_BITMAP + $0a00, x
+        sta SOFT80_BITMAP + $0b00, x
+        sta SOFT80_BITMAP + $0c00, x
+        sta SOFT80_BITMAP + $0d00, x
+        sta SOFT80_BITMAP + $0e00, x
+        sta SOFT80_BITMAP + $0f00, x
+        sta SOFT80_BITMAP + $1000, x
+        sta SOFT80_BITMAP + $1100, x
+        sta SOFT80_BITMAP + $1200, x
+        sta SOFT80_BITMAP + $1300, x
+        sta SOFT80_BITMAP + $1400, x
+        sta SOFT80_BITMAP + $1500, x
+        sta SOFT80_BITMAP + $1600, x
+        sta SOFT80_BITMAP + $1700, x
+        sta SOFT80_BITMAP + $1800, x
+        sta SOFT80_BITMAP + $1900, x
+        sta SOFT80_BITMAP + $1a00, x
+        sta SOFT80_BITMAP + $1b00, x
+        sta SOFT80_BITMAP + $1c00, x
+        sta SOFT80_BITMAP + $1d00, x
+        sta SOFT80_BITMAP + $1e00, x
+        inx
+        bne w1
+    }
+    memset((void*)(SOFT80_BITMAP + 31 * 256), 0x00, 64);
     memset((void*)SOFT80_SCREEN, cur_attr, 1000);
     cur_x = 0;
     cur_y = 0;
@@ -243,33 +452,27 @@ void Console::put_at(byte col, byte row, char ch) {
 // characters at a time where it can: from an even column, both codes below 128.
 static byte text_raw(byte col, byte row, const char* str, byte width) {
     if (width > COLS - col) width = COLS - col;
-    // a, b: the next two characters. A pair is drawn in about the time of one single character,
-    // and ordinary text is nearly all pairs.
     byte end = col + width;
     while (col < end) {
-        byte a = *str;
-        if (!a) break;
         if (!(col & 1) && col + 1 < end) {
-            byte b = str[1];
-            if (b && !((a | b) & 0x80)) {
-                put_pair(cell_ptr(col, row), a, b);
-                str += 2;
-                col += 2;
-                continue;
-            }
+            byte k = put_pairs(str, cell_ptr(col, row), (byte)(end - col) >> 1) * 2;
+            str += k;
+            col += k;
+            if (col == end) break;
         }
-        put_raw(col, row, a);
+        if (!*str) break;
+        put_raw(col, row, *str);
         str++;
         col++;
     }
     return col;
 }
 
-// Text from a position to at most the right edge. What was behind it stays.
-void Console::print_at(byte col, byte row, const char* str) {
+// Text from a position to at most the right edge, or width characters. What was behind it stays.
+void Console::print_at(byte col, byte row, const char* str, byte width) {
     if (row >= ROWS || col >= COLS) return;
     char m = bitmap_begin();
-    text_raw(col, row, str, COLS);
+    text_raw(col, row, str, width);
     bitmap_end(m);
 }
 
@@ -280,8 +483,8 @@ void Console::print_field(byte col, byte row, const char* str, byte width) {
     if (width > COLS - col) width = COLS - col;
     char m = bitmap_begin();
     byte x = text_raw(col, row, str, width);
-    blank_raw(x, row, col + width - x);
     bitmap_end(m);
+    fill_at(x, row, col + width - x, ' ');
 }
 
 // The same character 'count' times.
@@ -289,8 +492,22 @@ void Console::fill_at(byte col, byte row, byte count, char ch) {
     if (row >= ROWS || col >= COLS) return;
     if (count > COLS - col) count = COLS - col;
     char m = bitmap_begin();
-    if (ch == ' ') blank_raw(col, row, count);
-    else while (count--) put_raw(col++, row, ch);
+    // an odd column at the start and half a cell at the end by themselves; between them are whole cells of 8 bytes
+    if (count && (col & 1)) { put_raw(col, row, ch); col++; count--; }
+    if (count & 1) { count--; put_raw(col + count, row, ch); }
+    if (count) {
+        char* p = cell_at(col, row);
+        if (ch == ' ') memset(p, 0, (word)count << 2);
+        else {
+            // make one, and copy it to the next one, and the next: much quicker than drawing them all
+            put_raw(col, row, ch);
+            put_raw(col + 1, row, ch);
+            while (count -= 2) {
+                for (byte r = 0; r < 8; r++) p[r + 8] = p[r];
+                p += 8;
+            }
+        }
+    }
     bitmap_end(m);
 }
 

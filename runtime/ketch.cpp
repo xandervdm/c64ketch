@@ -26,7 +26,7 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   16
+#define VERSION   17
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
@@ -207,7 +207,7 @@ static const char messages[] =              // in the order of ERR_...
     "too many calls\0"
     "wrong arguments\0"
     "bad p-code\0"
-    "\0"
+    "is the disk full?\0"          // (if the drive itself says nothing useful)
     "bad file name\0"
     "no table is open\0"
     "not on the screen\0"
@@ -659,10 +659,9 @@ __asm num_sub {
         sta $7E
     w1: rts
 }
-// Q = Q / M, R = the rest (R must be 0)
-__asm num_div {
-        ldx #32
-    w1: lda $7D                     // 0 in front takes no time (but for the last byte)
+// Before dividing Q bit by bit, X times: bytes of 0 in front take no time (but for the last byte)
+__asm num_skip {
+    w1: lda $7D
         bne w3
         lda $7C
         sta $7D
@@ -678,6 +677,12 @@ __asm num_div {
         tax
         cmp #9
         bcs w1
+    w3: rts
+}
+// Q = Q / M, R = the rest (R must be 0)
+__asm num_div {
+        ldx #32
+        jsr num_skip
     w3: asl $7A
         rol $7B
         rol $7C
@@ -695,21 +700,28 @@ __asm num_div {
 }
 // QR = QR / 10, A = the rest: a digit
 __asm num_ten {
-        ldx #64
         lda $7E
         ora $7F
         ora $80
         ora $81
         bne w2
-        ldx #3                      // only 32 bits: half the work
-    w1: lda $7A, x
-        sta $7E, x
+        ldx #32                     // only Q: that is much quicker
+        jsr num_skip
         lda #0
-        sta $7A, x
-        dex
-        bpl w1
-        ldx #32
-    w2: lda #0
+    w5: asl $7A
+        rol $7B
+        rol $7C
+        rol $7D
+        rol
+        cmp #10
+        bcc w6
+        sbc #10
+        inc $7A
+    w6: dex
+        bne w5
+        rts
+    w2: ldx #64
+        lda #0
     w3: jsr num_shl
         rol
         cmp #10
@@ -1671,30 +1683,151 @@ __noinline void still_there() { if (!stopped && part && !p_hi[part]) go_far(ip -
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
-// v * 10 + a digit
-__noinline static long ten(long v, byte c) { return (v << 3) + (v << 1) + c; }
-
 // The number at the beginning of a text of n characters goes to cell x. Returns where it ends, or 255: too big.
 // Decimals for which there is no room are left out
+// Q * 2 (only Q)
+__asm num_x2 {
+        asl $7A
+        rol $7B
+        rol $7C
+        rol $7D
+        rts
+}
+// Q = Q * 10 + the digit in $85. Carry set: too big, and Q is as it was
+__asm num_digit {
+        lda $7C                     // below 6400, as nearly all are at first: then two bytes are enough
+        ora $7D
+        bne slow
+        lda $7B
+        cmp #$19
+        bcs slow
+        sta $77
+        lda $7A                     // 5 times (the carry is always 0 here: it stays below 65536)
+        asl
+        rol $7B
+        asl
+        rol $7B
+        adc $7A
+        sta $7A
+        lda $7B
+        adc $77
+        asl $7A                     // 10 times
+        rol
+        sta $7B
+    add:
+        lda $7A
+        adc $85
+        sta $7A
+        bcc done
+        inc $7B
+        bne w1
+        inc $7C
+        bne w1
+        inc $7D
+    w1: clc
+    done:
+        rts
+    slow:
+        lda #$cc                    // can it be multiplied by ten?
+        jsr num_fits
+        bcs done
+        ldx #3
+    m1: lda $7A, x
+        sta $76, x
+        dex
+        bpl m1
+        jsr num_x2
+        jsr num_x2
+        ldx #$fc                    // 5 times ($7E + $FC is $7A)
+    m2: lda $7E, x
+        adc $7A, x
+        sta $7E, x
+        inx
+        bne m2
+        jsr num_x2
+        jmp add
+}
+// In assembler, because every number in a table comes through here. $82: decimals, $83: the point was there, $84: minus,
+// $85: the digit
 __noinline static byte scan_number(const char* s, byte n, byte x) {
-    byte i = 0, dec = 0;
-    while (i < n && s[i] == ' ') i++;
-    bool neg = false, point = false, full = false;
-    if (i < n && (s[i] == '-' || s[i] == '+')) { neg = s[i] == '-'; i++; }
-    long v = 0;
-    for (; i < n; i++) {
-        char c = s[i];
-        if (c == '.' && !point) { point = true; continue; }
-        if (c < '0' || c > '9') break;
-        if (dec == MAX_DEC || v >= BIG10) full = true;
-        if (full) { if (point) continue; return 255; }
-        v = ten(v, c - '0');
-        if (point) dec++;
-    }
-    vT[x] = 'N';
-    set(x, neg ? -v : v);
-    vD[x] = (dec << 4) | dec;
-    return i;
+    return __asm {
+        lda s
+        sta __addr
+        lda s + 1
+        sta __addr + 1
+        ldx #3
+        lda #0
+    z1: sta $7A, x
+        sta $82, x
+        dex
+        bpl z1
+        tay
+    a1: cpy n
+        beq fin
+        lda (__addr), y
+        iny
+        cmp #32
+        beq a1
+        cmp #43                     // +
+        beq loop
+        cmp #45                     // -
+        bne a2
+        inc $84
+        bne loop
+    a2: dey
+    loop:
+        cpy n
+        beq fin
+        lda (__addr), y
+        cmp #46                     // the point
+        bne d1
+        lda $83
+        bne fin
+        inc $83
+        bne next
+    d1: sec
+        sbc #48
+        cmp #10
+        bcs fin
+        sta $85
+        lda $82
+        cmp #6                      // MAX_DEC: more decimals don't fit
+        beq full
+        jsr num_digit
+        bcs full
+        lda $83
+        beq next
+        inc $82
+    next:
+        iny
+        bne loop
+    full:
+        lda $83                     // too many decimals: leave them out. Too big: an error
+        bne next
+        lda #255
+        bne end
+    fin:
+        sty $8F
+        ldx x
+        stx $8D
+        lda $84
+        sta $8E
+        lda #78                     // N
+        sta vT, x
+        lda $82
+        asl
+        asl
+        asl
+        asl
+        ora $82
+        sta vD, x
+        jsr num_put
+        lda $8F
+    end:
+        sta __accu
+        lda #0
+        sta __accu + 1
+    };
 }
 
 #include "tables.h"
@@ -1820,11 +1953,11 @@ void release_index() { index.release(); }
 // Their numbers are the places in FUNCTIONS of compiler/ketch.py, which also checks how many
 // arguments they get. The first is in cell x; the result goes there.
 
-enum { F_LEN, F_STR, F_SUBSTR, F_INT, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_SPACE, F_CHR, F_ASC,
-       F_SECONDS, F_PCOUNT, F_VAL, F_ABS, F_AT, F_REPLICATE,
-       F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_DTOC, F_CTOD, F_DTOS, F_EMPTY, F_ROW, F_COL, F_FOUND, F_TRANSFORM, F_RANGE, F_SELECT,
-       F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER,
-       F_AFILL, F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RAT, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE, F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE, F_GLIDE };
+enum { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F_REPLICATE, F_CTOD, F_STR, F_INT, F_ABS, F_DTOC, F_DTOS, F_LEN,
+       F_SPACE, F_CHR, F_SECONDS, F_PCOUNT, F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_EMPTY, F_ROW, F_COL, F_FOUND,
+       F_TRANSFORM, F_RANGE, F_SELECT, F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER, F_AFILL,
+       F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE,
+       F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE, F_GLIDE };
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -1957,9 +2090,6 @@ __noinline static void small_function(byte f, byte x) {
 }
 #pragma optimize(pop)
 
-// What the first argument must be: a text for the first 11, a number for the next 3, else a date
-static const byte OF_TYPE[] = { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F_REPLICATE, F_CTOD, F_STR, F_INT, F_ABS, F_DTOC, F_DTOS };
-
 // The cnt characters from place `at` of the text in cell x
 __noinline static void cut_text(byte x, byte at, byte cnt) {
     if (at) {                                   // (else nobody can see the rest, so it needs no copy)
@@ -1975,8 +2105,8 @@ __noinline static const char* error_text(byte e);
 
 static void function(byte f, byte n) {
     byte x = sp - n;
-    for (byte i = 0; i < sizeof(OF_TYPE); i++)
-        if (f == OF_TYPE[i] && vT[x] != (i < 11 ? 'C' : i < 14 ? 'N' : 'D')) { error(ERR_TYPE); return; }
+    // What the first argument must be: a text for the first 11 in the list, a number for the next 3, a date for 2 more
+    if (f <= F_DTOS && vT[x] != (f <= F_CTOD ? 'C' : f <= F_ABS ? 'N' : 'D')) { error(ERR_TYPE); return; }
     byte len = vD[x];
     int v;                                      // many functions give this number
     switch (f) {
@@ -2101,7 +2231,7 @@ static void function(byte f, byte n) {
         vD[x] = all;
         break;
     }
-    case F_EOF:
+    case F_EOF:                                         // (only without a table: see do_FUNC())
     case F_BOF:
     case F_RECNO:
     case F_LASTREC:
@@ -2109,7 +2239,6 @@ static void function(byte f, byte n) {
         if (!need_table()) break;
         v = tab.record_count();
         if (f == F_LASTREC) goto as_int;
-        if (f == F_EOF) { v = rec > (word)v; goto as_logical; }
         if (f == F_BOF) { v = at_bof; goto as_logical; }
         if (f == F_DELETED) { v = tab.is_deleted(); goto as_logical; }
         v = rec;
@@ -2188,9 +2317,6 @@ static void function(byte f, byte n) {
         result_text(x, s, strlen(s));
         break;
     }
-    case F_PEEK:
-        v = *(volatile byte*)int_of(x);
-        goto as_int;
     case F_POKE:
         *(volatile byte*)int_of(x) = v = int_of(x + 1);
         goto as_int;
@@ -2439,7 +2565,13 @@ __noinline static void do_RETURN() {
     go_there();
 }
 __noinline static void do_FUNC() {
-    ip += 2; function(ip[-2], ip[-1]);
+    ip += 2;
+    // These are in every loop, so they have a shortcut: function() takes 1000 cycles more
+    byte f = ip[-2], x = sp - 1;
+    if (f == F_EOF && fields_n) { set_logical(sp++, rec > (word)tab.record_count()); return; }
+    if (f == F_LEN && vT[x] == 'C') { set_int(x, vD[x]); return; }
+    if (f == F_PEEK) { set_int(x, *(volatile byte*)int_of(x)); return; }
+    function(f, ip[-1]);
 }
 __noinline static void do_PRINT() {
     sp--; show(sp);

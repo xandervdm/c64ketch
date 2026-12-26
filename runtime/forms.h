@@ -144,9 +144,7 @@ static void out_text(const char* s, byte n) {
     if (route != TO_SCREEN) { for (byte i = 0; i < n; i++) put_out(s[i]); return; }
     byte x = Console::wherex(), y = Console::wherey();
     if (x + n < 80) {
-        for (byte i = 0; i < n; i++) line[i] = s[i];
-        line[n] = 0;
-        Console::print_at(x, y, line);
+        Console::print_at(x, y, s, n);
         if (use_colours && n) Console::colour_rect(x, y, n, 1, colours);
         Console::gotoxy(x + n, y);
     } else {
@@ -163,8 +161,9 @@ static void show(byte x) {
     } else if (t == 'N') {
         byte dec = show_of(x);
         byte n = format(x, dec), w = width_of(dec);
-        while (w > n) { put_out(' '); w--; }
-        out_text(num, n);
+        if (w < n) w = n;
+        for (byte i = w; i; ) num[--i] = n ? num[--n] : ' ';        // to the right, with blanks in front
+        out_text(num, w);
     } else if (t == 'L') {
         out_text(v0[x] ? ".T." : ".F.", 3);
     } else if (t == 'D') {
@@ -615,7 +614,8 @@ static bool corners() {
 
 // The message of an error, in line[]
 __noinline static const char* error_text(byte e) {
-    if (e == ERR_DISK) return tab.last_status();
+    // (0 in front: the drive has done something else since then, such as 01, FILES SCRATCHED)
+    if (e == ERR_DISK && tab.last_status()[0] > '0') return tab.last_status();
     word p = (word)messages;
     while (e) if (!ram_byte(p++)) e--;
     do line[e] = ram_byte(p++); while (line[e++]);
