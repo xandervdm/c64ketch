@@ -566,7 +566,7 @@ def shop(name, keys, disk, more=()):
 
 
 for drive in (), ('-sd',):
-    s, f = shop('shop', '26/12/2026{RET}{CLR}Kiwi Boats{RET}1 Quay St{RET}Auckland{SRET}{SNAP}c Smith{SRET}'.replace('c Smith', 'cSmith') +
+    s, f = shop('shop', 'n26/12/2026{RET}{CLR}Kiwi Boats{RET}1 Quay St{RET}Auckland{SRET}{SNAP}c Smith{SRET}'.replace('c Smith', 'cSmith') +
                 'nAdams{RET}{RET}{RET}Napier{SRET}nNobody{RET}{STOP}nfsm{RET}{SNAP}{RET}{RET}{RET}{RET}Zwolle{SRET}{HOME}dy{STOP}'
                 'aROPE12{RET}Rope 12 mm{RET}m{RET}2.5{RET}1.2{RET}{RET}100{RET}20{RET}Lines{RET}'
                 'nANC1{RET}Anchor{RET}{RET}189{RET}{RET}{RET}3{RET}5{SRET}wy{SNAP}wnii4{RET}{SNAP}nROPE12{RET}{SNAP}{RET}{STOP}'
@@ -581,6 +581,16 @@ for drive in (), ('-sd',):
     check('find a word', 'ANC1' in bar(s[5]), s[5])
     new = table(f['ARTICLE.DBF'])
     check('articles', [(r['CODE'].strip(), r['UNIT'].strip(), r['PRICE'].strip(), r['STOCK'].strip()) for r in new] == [('ROPE12', 'm', '2.50', '100.00'), ('ANC1', 'each', '189.00', '7.00')], new)
+
+examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf')]
+s, f = shop('example', 'y26/12/2026{RET}{SRET}c{SNAP}{STOP}aw{SNAP}y{SNAP}{STOP}ee{SNAP}no{RET}ee{SNAP}yes{RET}{RET}cOwn{SRET}{SNAP}{STOP}ex{SNAP}yes{RET}{RET}c{SNAP}{STOP}', examples)
+check('the example', 'A. Schmidt' in s[0] and 'Dolphin Watch' in s[0], s[0])
+check('what to order in the example', all(c in s[2] for c in ('AID1', 'ANC10', 'PAINTB', 'ROPE16', 'SHACK10', 'VESTC')) and 'WORK' not in s[2], s[2])
+check('empty', '1 | Own' in s[5].replace('\u2588', ' ') and 'Schmidt' not in s[5], s[5])
+check('the example again', 'A. Schmidt' in s[7] and 'Own' not in s[7] and f['CUSTOMER.DBF'] == examples[0][1] and f['ARTICLE.DBF'] == examples[1][1], s[7])
+s, f = shop('empty', 'n26/12/2026{RET}{SRET}', examples)
+fields_of = lambda d: [(d[i:i + 11].split(b'\0')[0], d[i + 11], d[i + 16], d[i + 17]) for i in range(32, struct.unpack('<H', d[8:10])[0] - 1, 32)]
+check('the example has the same fields', all(fields_of(f[a]) == fields_of(b[1]) for a, b in zip(('CUSTOMER.DBF', 'ARTICLE.DBF'), examples)))
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i

@@ -8,7 +8,12 @@ SET PROCEDURE TO common
 PUBLIC _new
 _new = PCOUNT() = 0 .AND. .NOT. FILE("settings.dbf")
 IF _new
-   DO MakeAll
+   SET COLOR TO W+/B, N/W, B
+   CLEAR
+   @ 6, 10 SAY "Welcome! This program keeps the customers, articles and stock of a small"
+   @ 7, 10 SAY "business. You can look around with an example first, a shop for boats."
+   @ 8, 10 SAY "Later you empty it and begin with your own: see the menu."
+   DO NewData WITH Ask("Begin with the example (Y/N)?", "YN") = "Y"
 ENDIF
 DO Start WITH "Menu", IIF(PCOUNT() > 0, SUBSTR(from, 2), "")
 IF EMPTY(DATE())
@@ -22,15 +27,16 @@ IF PCOUNT() > 0
 ENDIF
 DO WHILE .T.
    DO Title WITH ""
-   @ 5, 29 TO 16, 52
+   @ 5, 29 TO 17, 52
    @ 6, 32 PROMPT "Customers         "
    @ 7, 32 PROMPT "Articles and stock"
    @ 8, 32 PROMPT "Quotes, invoices  "
    @ 9, 32 PROMPT "Payments, totals  "
    @ 11, 32 PROMPT "Settings          "
    @ 12, 32 PROMPT "Today is ...      "
-   @ 13, 32 PROMPT "DBU: the tables   "
-   @ 15, 32 PROMPT "Leave             "
+   @ 13, 32 PROMPT "Example, or empty "
+   @ 14, 32 PROMPT "DBU: the tables   "
+   @ 16, 32 PROMPT "Leave             "
    DO Tell WITH "Cursor keys and RETURN, or the first letter"
    MENU TO choice
    DO CASE
@@ -45,11 +51,13 @@ DO WHILE .T.
    CASE choice = 6
       DO AskDate
    CASE choice = 7
+      DO EmptyAll
+   CASE choice = 8
       IF FILE("dbu.kr")
          RUN dbu WITH "shop"
       ENDIF
       DO Warn WITH "DBU isn't on this disk."
-   CASE choice = 8
+   CASE choice = 9
       EXIT
    ENDCASE
    choice = MAX(choice, 1)

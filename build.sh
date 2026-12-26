@@ -41,8 +41,8 @@ python3 tools/disk.py build/dbu.d64 dbu=build/dbu.c64.prg $DBU customer.dbf=samp
     stock.dbf=samples/tutorial/stock.dbf $PARTS || exit 1
 # The shop: what was entered on its disk stays there
 SHOP=""
-for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp; do SHOP="$SHOP $p=build/$p"; done
-python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP $DBU $PARTS || exit 1
+for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp; do SHOP="$SHOP $p=build/$p"; done
+python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP $DBU excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf $PARTS || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch
