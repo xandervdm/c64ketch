@@ -2,7 +2,7 @@
 * Shows the records of the selected table as a list.
 * This is a part of C64 Ketch: the compiler adds it to a program that uses it. func is the number of the function, or no number.
 FUNCTION DBEdit(t, l, b, r, cols, func, pics, heads)
-LOCAL h, c := 1, key, mode := 0, x, rec, draw := .T., i, k, w
+LOCAL h, c := 1, key, mode := 0, x, rec, draw := .T., i, k, w, old
 PRIVATE _n, _y, _from, _to
 IF VALTYPE(r) <> "N"
    t = 0
@@ -27,16 +27,16 @@ ENDIF
 IF EOF()
    GO BOTTOM
 ENDIF
-* The columns: name, picture, heading, how wide, and where on the screen
-DECLARE _name[_n], _pic[_n], _head[_n], _w[_n], _x[_n]
+* How wide each column is; and of those on the screen (at most 20): name, picture, heading, and where they begin
+i = MIN(_n, 20)
+DECLARE _w[_n], _name[i], _pic[i], _head[i], _x[i]
 FOR i = 1 TO _n
-   _name[i] = IIF(VALTYPE(cols) = "A", TRIM(cols[i]), FIELD(i))
-   _head[i] = IIF(VALTYPE(heads) = "A", heads[i], SUBSTR(_name[i], RAT(">", _name[i]) + 1))
-   _pic[i] = IIF(VALTYPE(pics) = "A", pics[i], IIF(VALTYPE(pics) = "C", pics, ""))
-   DO _DbColumn WITH (i), r - l + 1
+   DO _DbColumn WITH (i), 1, r - l + 1, cols, pics, heads
 NEXT
+old = 0
 _y = 0
 _from = 1
+w = 2
 DO WHILE .T.
    IF draw
       * Which columns fit?
@@ -48,7 +48,7 @@ DO WHILE .T.
             IF i > _from .AND. x + _w[i] > r + 1
                EXIT
             ENDIF
-            _x[i] = x
+            _x[i - _from + 1] = x
             _to = i
             x = x + _w[i] + 3
          NEXT
@@ -58,12 +58,16 @@ DO WHILE .T.
       ENDDO
       @ t, l CLEAR TO b, r
       @ t + 1, l TO t + 1, r
-      FOR i = _from TO _to
-         @ t, _x[i] SAY _head[i]
-         IF i > _from
-            @ t, _x[i] - 2 TO b, _x[i] - 2
+      FOR k = 1 TO _to - _from + 1
+         IF old <> _from
+            DO _DbColumn WITH _from + k - 1, (k), r - l + 1, cols, pics, heads
+         ENDIF
+         @ t, _x[k] SAY _head[k]
+         IF k > 1
+            @ t, _x[k] - 2 TO b, _x[k] - 2
          ENDIF
       NEXT
+      old = _from
       * The current record stays on its line, if there are enough before it
       rec = RECNO()
       i = 0
@@ -83,13 +87,23 @@ DO WHILE .T.
       ENDDO
       IF rec <= LASTREC()
          GO rec
+         IF i <= b .AND. w = 2                  && empty lines after a jump: are there more records before the first line?
+            SKIP -_y - 1
+            IF .NOT. BOF()
+               _y = MIN(_y + b - i + 1, h - 1)
+               GO rec
+               w = 1
+               LOOP
+            ENDIF
+            GO rec
+         ENDIF
       ENDIF
       draw = .F.
    ENDIF
    IF EOF()
       mode = 3                                  && no records
    ENDIF
-   x = _x[c]
+   x = _x[c - _from + 1]
    @ t + 2 + _y, x TO t + 2 + _y, x + _w[c] - 1 INVERT
    rec = RECNO()
    w = 1
@@ -166,10 +180,13 @@ DO WHILE .T.
    CASE func > 0
       @ t + 2 + _y, x SAY ""
       w = _CALL(4, c, func)
-      IF w = 1 .AND. rec = RECNO() .AND. .NOT. EOF()
+      IF w = 1 .AND. rec <> RECNO()
+         w = 2
+      ENDIF
+      IF w = 1 .AND. .NOT. EOF()
          i = t + 2 + _y                         && (it can have changed, and a GET can be wider)
          @ i, l CLEAR TO i, r
-         FOR k = _from + 1 TO _to
+         FOR k = 2 TO _to - _from + 1
             @ i, _x[k] - 2 SAY CHR(179)
          NEXT
          DO _DbRow WITH i
@@ -189,7 +206,7 @@ RETURN .T.
 * The current record on line y
 PROCEDURE _DbRow(y)
 LOCAL i, n
-FOR i = _from TO _to
+FOR i = 1 TO _to - _from + 1
    n = _name[i]
    IF EMPTY(_pic[i])
       @ y, _x[i] SAY &n
@@ -208,9 +225,15 @@ v = &n
 SELECT (area)
 RETURN v
 
-* Column i: how wide it is. Its picture stays empty if a SAY without one shows the same: that is faster
-PROCEDURE _DbColumn(i, max)
-LOCAL area := SELECT(), n := UPPER(_name[i]), k := AT("->", n), j, v, own := EMPTY(_pic[i])
+* Column i, in place p. Its picture stays empty if a SAY without one shows the same: that is faster
+PROCEDURE _DbColumn(i, p, max, cols, pics, heads)
+LOCAL area := SELECT(), n := IIF(VALTYPE(cols) = "A", TRIM(cols[i]), FIELD(i)), k, j, v, own
+_name[p] = n
+_head[p] = LEFT(IIF(VALTYPE(heads) = "A", heads[i], SUBSTR(n, RAT(">", n) + 1)), max)
+_pic[p] = IIF(VALTYPE(pics) = "A", pics[i], IIF(VALTYPE(pics) = "C", pics, ""))
+own = EMPTY(_pic[p])
+n = UPPER(n)
+k = AT("->", n)
 IF k > 0
    v = LEFT(n, k - 1)
    SELECT &v
@@ -218,30 +241,29 @@ IF k > 0
 ENDIF
 v = &n
 IF own
-   _pic[i] = ""
+   _pic[p] = ""
    IF VALTYPE(v) = "N"
-      _pic[i] = "9999999999"
+      _pic[p] = "9999999999"
       FOR j = 1 TO FCOUNT()
          IF FIELD(j) == n
-            _pic[i] = REPLICATE("9", FIELDSIZE(j))
+            _pic[p] = REPLICATE("9", FIELDSIZE(j))
             IF FIELDDECI(j) > 0
-               _pic[i] = SUBSTR(_pic[i], FIELDDECI(j) + 2) + "." + LEFT(_pic[i], FIELDDECI(j))
+               _pic[p] = SUBSTR(_pic[p], FIELDDECI(j) + 2) + "." + LEFT(_pic[p], FIELDDECI(j))
             ENDIF
          ENDIF
       NEXT
-      _pic[i] = REPLICATE("9", LEN(_head[i]) - LEN(_pic[i])) + _pic[i]
+      _pic[p] = REPLICATE("9", LEN(_head[p]) - LEN(_pic[p])) + _pic[p]
    ENDIF
 ENDIF
-j = LEN(TRANSFORM(v, _pic[i]))
-_w[i] = MIN(MAX(j, LEN(_head[i])), max)
-_head[i] = LEFT(_head[i], max)
+j = LEN(TRANSFORM(v, _pic[p]))
+_w[i] = MIN(MAX(j, LEN(_head[p])), max)
 DO CASE
 CASE VALTYPE(v) = "N"
-   _head[i] = SPACE(_w[i] - LEN(_head[i])) + _head[i]
+   _head[p] = SPACE(_w[i] - LEN(_head[p])) + _head[p]
 CASE own .AND. VALTYPE(v) = "L"
-   _pic[i] = "L"
+   _pic[p] = "L"
 CASE own .AND. (k > 0 .OR. j > max)
-   _pic[i] = REPLICATE("X", _w[i])
+   _pic[p] = REPLICATE("X", _w[i])
 ENDCASE
 SELECT (area)
 RETURN

@@ -240,7 +240,7 @@ static bool state_room() {
     a_fields[area] = fields_n * (word)sizeof(Dbf::FieldDesc);
     a_record[area] = tab.hdr.record_bytes;
     word n = a_fields[area] + a_record[area] + STATE_SIZE;
-    if (!make_room(n, FOR_FILE)) return false;
+    if (!make_room(n, FOR_TEXT)) return false;
     to_bottom();
     state_size = n;
     text_end -= n;
@@ -791,7 +791,7 @@ static bool index_room(byte p) {
     if (!use_part(p)) return false;
     if (p == PART_INDEX) index_cap(); else old_cap();
     word n = idx_cap * sizeof(Dbf::IndexEntry) + 256;
-    if (n > idx_size && !make_room(n - idx_size, FOR_FILE)) return false;       // (the old one, if any, gives its memory)
+    if (n > idx_size && !make_room(n - idx_size, FOR_TEXT)) return false;       // (the old one, if any, gives its memory)
     return use_part(p);
 }
 
@@ -850,6 +850,7 @@ static void do_use(byte x) {
     if (stopped || !make_room(WORK_LEAST + (more ? 1024 : 256), FOR_FILE) || !use_part(PART_OPEN)) return;
     use_table(x);
     if (!stopped && (!more || state_room())) go_record(1);
+    still_there();
 }
 
 // INDEX ON (how: see index_on()), or an existing index (how = 255)

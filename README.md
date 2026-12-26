@@ -39,9 +39,9 @@ SUM balance TO total FOR country = "Canada"
 
 You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, in the PATH or in `$OSCAR64`. For the tests also a C++ compiler (`c++`).
 
-    ./build.sh            build the runtime, the samples and five disks in build/
+    ./build.sh            build the runtime, the samples and six disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), look (any table), guess (a small game), menu (starts those two), hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything
@@ -71,7 +71,7 @@ why the result is called `.c64.prg`.)
 | `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()` |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
-| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `tutorial`: the program of the tutorial |
+| `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
 | `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
 | `tools` | making tables, disk images, the speed measurement, what takes the memory |
 

@@ -31,53 +31,53 @@ using namespace Soft80;
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
-#pragma region(main, 0x0880, 0x94a0, , , {code, data})
+#pragma region(main, 0x0880, 0x94f0, , , {code, data})
 // THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
 // them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
-#define SLOT_START 0x94a0
-#define SLOT_END   0xa120
+#define SLOT_START 0x94f0
+#define SLOT_END   0xa170
 #pragma overlay(ketchopen, 1)
 #pragma section(p1stamp, 0)
 #pragma section(p1code, 0)
 #pragma section(p1data, 0)
-#pragma region(part1, 0x94a0, 0xa120, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
+#pragma region(part1, 0x94f0, 0xa170, , 1, {p1stamp, p1code, p1data, soft80_icode, dbf_scode, dbf_sdata})
 #pragma overlay(ketchsave, 2)
 #pragma section(p2stamp, 0)
 #pragma section(p2code, 0)
 #pragma section(p2data, 0)
-#pragma region(part2, 0x94a0, 0xa120, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
+#pragma region(part2, 0x94f0, 0xa170, , 2, {p2stamp, p2code, p2data, dbf_fcode, dbf_fdata})
 #pragma overlay(ketchbig, 3)
 #pragma section(p3stamp, 0)
 #pragma section(p3code, 0)
 #pragma section(p3data, 0)
-#pragma region(part3, 0x94a0, 0xa120, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
+#pragma region(part3, 0x94f0, 0xa170, , 3, {p3stamp, p3code, p3data, dbf_bcode, dbf_bdata})
 #pragma overlay(ketchindex, 5)
 #pragma section(p4stamp, 0)
 #pragma section(p4code, 0)
 #pragma section(p4data, 0)
-#pragma region(part4, 0x94a0, 0xa120, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
+#pragma region(part4, 0x94f0, 0xa170, , 5, {p4stamp, p4code, p4data, dbf_wcode, dbf_wdata})
 #pragma overlay(ketchmerge, 6)
 #pragma section(p5stamp, 0)
 #pragma section(p5code, 0)
 #pragma section(p5data, 0)
-#pragma region(part5, 0x94a0, 0xa120, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
+#pragma region(part5, 0x94f0, 0xa170, , 6, {p5stamp, p5code, p5data, dbf_mcode, dbf_mdata})
 #pragma overlay(ketchprint, 7)
 #pragma section(p6stamp, 0)
 #pragma section(p6code, 0)
 #pragma section(p6data, 0)
-#pragma region(part6, 0x94a0, 0xa120, , 7, {p6stamp, p6code, p6data, dbf_pcode})
+#pragma region(part6, 0x94f0, 0xa170, , 7, {p6stamp, p6code, p6data, dbf_pcode})
 #pragma overlay(ketchfiles, 8)
 #pragma section(p7stamp, 0)
 #pragma section(p7code, 0)
 #pragma section(p7data, 0)
-#pragma region(part7, 0x94a0, 0xa120, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
+#pragma region(part7, 0x94f0, 0xa170, , 8, {p7stamp, p7code, p7data, dbf_ccode, dbf_cdata})
 #pragma overlay(ketchcopy, 9)
 #pragma section(p8stamp, 0)
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
-#pragma region(part8, 0x94a0, 0xa120, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma region(part8, 0x94f0, 0xa170, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
@@ -467,7 +467,9 @@ __noinline static bool evict_one(bool idle) { bool done; IN_RAM(done = evict_one
 
 // Make this much room behind the texts. what_for: a text, a file that is loaded for the first time, or one that was
 // here before. Then rather put the table on the disk than throw code away that is needed again and again.
+// FOR_FILE can also take away the code that runs now! After that: go_there(), or still_there().
 bool give_back();
+void still_there();
 enum { FOR_TEXT, FOR_FILE, FOR_FILE_AGAIN };
 __noinline bool make_room(word need, byte what_for) {
     byte way = what_for == FOR_FILE_AGAIN ? 0 : 1;
@@ -1649,6 +1651,8 @@ __noinline void go_far(word offset) {
     base = b;
     ip = b + offset;
 }
+// Load the code again that runs now, if make_room() took it away
+__noinline void still_there() { if (!stopped && part && !p_hi[part]) go_far(ip - base); }
 
 #pragma optimize(push)
 #pragma optimize(size, outline)
@@ -2528,7 +2532,10 @@ __noinline static void do_KEYBOARD() {
     keyboard(--sp); // KEYBOARD
 }
 __noinline static void do_FILES() {
-    files(ip[0], ip[1]); sp -= *ip; ip += 2; // FILES: how many values, what (see files.h)
+    byte n = *ip;                                       // FILES: how many values, what (see files.h)
+    ip += 2;
+    files(n, ip[-1]);
+    sp -= n;
 }
 // RELATION: none, or one for the area on the stack
 __noinline static void do_RELATION() {
@@ -2540,8 +2547,9 @@ __noinline static void do_SETKEY() {
     set_key(--sp); ip += 2; // SETKEY
 }
 // Tables
+// (sp-- only afterwards, in all of these: collect() forgets a text above sp, and that can happen in make_room())
 __noinline static void do_USE() {
-    sp--; do_use(sp);
+    do_use(sp - 1); sp--;
 }
 // GO
 __noinline static void do_GO() {
@@ -2564,9 +2572,9 @@ __noinline static void do_SKIP() {
 // REPLACE
 __noinline static void do_REPLACE() {
     byte f = field_of(take_name());
-    sp--;
     if (f == 255) { error(fields_n ? ERR_NOFIELD : ERR_NO_TABLE); return; }
-    replace(f, sp);
+    replace(f, sp - 1);
+    sp--;
 }
 __noinline static void do_DELETE() {
     delete_record(true);
@@ -2581,8 +2589,8 @@ __noinline static void do_COMMIT() {
 // INDEX
 __noinline static void do_INDEX() {
     byte s = take_name();
+    do_index(s, *ip++, sp - 1);
     sp--;
-    do_index(s, *ip++, sp);
 }
 // MACRO
 __noinline static void do_MACRO() {
@@ -2590,7 +2598,7 @@ __noinline static void do_MACRO() {
     if (macro == 255) error(ERR_NOVAR);
 }
 __noinline static void do_SETINDEX() {
-    sp--; do_index(0, 255, sp);
+    do_index(0, 255, sp - 1); sp--;
 }
 __noinline static void do_SEEK() {
     seek(sp - 1); sp--;

@@ -936,10 +936,31 @@ ENDCASE
 
 - `RUN` doesn't come back by itself. The text behind `WITH` is for the other program, which begins with `PARAMETERS back`: at its end it does `RUN (back)`. The menu then starts from the beginning.
 - Tables are saved and closed, and variables are gone. What the other program must know goes along as text, or in a table.
+- More than one value? Put them in the one text, with a character between them that isn't in the values. This function takes them apart again; `RUN invoice WITH "menu;" + LTRIM(STR(number))`:
+
+```ketch
+PRIVATE all
+all = "menu;2005"                       && this is what PARAMETERS all gets
+back = Part(all, 1)
+number = VAL(Part(all, 2))
+? back, number, "[" + Part(all, 3) + "]"
+
+FUNCTION Part(text, n)
+LOCAL i
+text = text + ";"
+FOR i = 2 TO n
+   text = SUBSTR(text, AT(";", text) + 1)
+NEXT
+RETURN LEFT(text, AT(";", text) - 1)
+```
+```output
+menu       2005 []
+```
+
 - Only the program itself is loaded, a few KB, because the runtime is in memory already.
 - Put the programs behind `-d` too: `python3 compiler/ketch.py menu.prg -d customer.prg stock.prg customer.dbf`. If two of them have a procedure with the same name in a file, the compiler gives
   one of those files another name on the disk. That only works if you compile them together.
-- `samples/menu.prg` is an example, with `guess.prg` and `look.prg`: `./build.sh run menu`.
+- `samples/menu.prg` is an example, with `guess.prg`, `look.prg` and DBU: `./build.sh run menu`.
 
 **How big can it be?** What is on the disk hardly counts: a test with 2,500 lines in 92 files ran with two tables open. The limits are 100 files and 64 KB of p-code
 for all together, some 4,000 lines.
@@ -957,6 +978,30 @@ comfortable, with two 5,000. (A program with only a menu begins with about 7,000
 
 **A complete example** is `samples/customer.prg`, with fourteen more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
 and a day to pay, payments, a list of orders that are too late, invoices and lists on paper, totals, a chart of the months, and housekeeping.
+
+
+**DBU: a program for all your tables.** Clipper came with a program to look at tables and change them. Ketch has one of its own, written in Ketch: `samples/dbu`. `./build.sh run dbu` starts it.
+Your own tables go on its disk with `python3 compiler/ketch.py samples/dbu/dbu.prg -d mytable.dbf`. (That makes a new `build/dbu.d64`.)
+
+- **The menu** opens a table, makes a new one, changes the fields of one, and copies, renames or erases files.
+- **The list** shows the records. RETURN changes the field under the bar, and these letters do more:
+
+| Key | |
+|---|---|
+| E, A | the whole record on the screen; a new record |
+| D | mark the record as deleted, or take that back |
+| F, N | find a value in this column (a text can be anywhere in the field), and the next one |
+| G | go to a record by its number |
+| O | only the records that have something in this column; once more: all |
+| I | the order: make an index on this column, open one, or as in the file |
+| T | how many records, and of a number the total, average, lowest and highest |
+| M | more: copy these records to a new table, add those of another one, print, pack, empty the table, change its fields |
+
+- **The fields** of a table can get another name, kind, length or place without losing what is in them. The records go to a new table first, and the old one is only erased when that is complete: so the
+  disk needs room for both.
+- Changes are written to the disk when you leave the list, or earlier when there are many.
+- From your own program: `RUN dbu WITH "menu;customer"` opens that table at once, and at the end starts `menu`.
+- On a 1541 an index on 1,500 records takes some ten minutes. A faster drive needs much less.
 
 ---
 

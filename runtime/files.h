@@ -335,4 +335,5 @@ __noinline static void files(byte n, byte what) {
     if ((word)text_end - (word)text_top < FILES_ROOM && !make_room(FILES_ROOM, FOR_FILE)) return;
     if (what < COPY_BEGIN) { if (use_part(PART_FILES)) file_work(what, sp - n); }
     else if (use_part(PART_COPY)) copy_work(what, sp - n);
+    still_there();
 }

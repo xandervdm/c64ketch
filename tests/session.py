@@ -4,7 +4,7 @@
     python3 tests/session.py [-v]       -v also shows the screens
 
 The screens are read from the picture; the tables are read from the disk image afterwards."""
-import datetime, os, re, sys
+import datetime, os, re, struct, sys
 import run, screen
 from session_tools import files, table
 import ketch
@@ -392,11 +392,15 @@ def chain(name, programs, keys, disk, more=(), find=lambda name: None, spoil=lam
 
 
 samples = [(n, open(os.path.join(ROOT, 'samples', n + '.prg')).read()) for n in ('menu', 'guess', 'look')]
+dbu_path = os.path.join(ROOT, 'samples/dbu/dbu.prg')
+samples.append(('dbu', open(dbu_path).read()))
 for drive in (), ('-1541',), ('-sd',):
-    s, f, _ = chain('menu', samples, '{RET}50{RET}{STOP}n{SNAP}{DOWN}{RET}{SNAP}{RET}b{SNAP}{RET}l{STOP}{SNAP}{UP}{RET}{SNAP}  ', disk + [('orders.dbf', orders)], more=drive)
+    s, f, _ = chain('menu', samples, '{RET}50{RET}{STOP}n{SNAP}{DOWN}{RET}{SNAP}{RET}b{SNAP}{RET}l{STOP}{SNAP}c{SNAP}{STOP}l{UP}{RET}{SNAP}  ', disk + [('orders.dbf', orders)], more=drive,
+                    find=ketch.finder(dbu_path))
+    check('to a table in DBU', 'CUSTOMER' in s[4] and 'Smith\u2588' in s[4], s[4])
     check('from the menu to a game and back', all('WHAT SHALL' in s[i] and 'Guess\u2588the' in s[i] for i in (0, 3)), s[0] + s[3])
     check('to a program with files', 'CUSTOMER.DBF\u2588' in s[1] and 'Smith & Sons' in s[2], s[1] + s[2])
-    check('the end', 'Goodbye!' in s[4], s[4])
+    check('the end', 'Goodbye!' in s[5], s[5])
 
 first = '''PRIVATE x
 x = "abc"
@@ -445,6 +449,49 @@ for what, line, message in ('missing', 'RUN &third', 'line 4: A file of the prog
     check('RUN: ' + what, message in s[2] and 'not here' not in s[2], s[2])
 s, f, _ = chain('damaged', [('first', 'RUN second\n'), ('second', second)], '{SNAP} ', disk, find=twice, spoil=lambda n, d: d[:150] if n == 'second' else d)
 check('a damaged program', 'Wrong p-code' in s[0], s[0])
+
+# ---- DBU ----
+def dbu(keys, disk, more=()):
+    return play('dbu', open(dbu_path).read(), keys, disk, 'waits for a key', more, ketch.finder(dbu_path))
+
+
+for drive in (), ('-sd',):
+    # change, delete, find, next, index, SEEK, only some, a total, print
+    s, f = dbu('{SNAP}oc{RET}{RIGHT}{RET}Joe{SRET}{LEFT}df{SNAP}anak{RET}{SNAP}n{SNAP}{RET}im{RET}fdub{RET}{SNAP}{RIGHT}{RIGHT}{RIGHT}o{SNAP}cland{RET}'
+               '{RIGHT}{RIGHT}{RIGHT}t{SNAP} mp{RET}fout{RET}{SNAP}{STOP}{SNAP}', disk + [('orders.dbf', orders)], drive)
+    bar = lambda s: [l for l in s.split('\n')[3:22] if '\u2588' in l][0]
+    check('the menu of DBU', 'Open\u2588a' in s[0] and 'Open\u2588a' in s[8], s[0])
+    check('find and next', 'Find in LASTNAME' in s[1] and 'Tanaka' in bar(s[2]) and 'No more' in s[3], s[2] + s[3])
+    check('an index and SEEK', 'index LASTNAME' in s[4] and 'Dubois\u2588' in bar(s[4]), s[4])
+    check('only where', 'Contains' in s[5] and 'only CITY contains LAND' in s[6], s[6])
+    want = [float(r['BALANCE']) for r in old if 'LAND' in r['CITY'].upper()]
+    check('total', 'BALANCE: %d records, total %.2f' % (len(want), sum(want)) in s[6], s[6])
+    check('on paper', sum('land' in l for l in f['OUT.TXT'].decode('latin1').split('\r')) == len(want) and b'page 1' in f['OUT.TXT'], f['OUT.TXT'])
+    check('an index with the right name', 'LASTNAME.64X' in f, f.keys())
+    check('changed and deleted', table(f['CUSTOMER.DBF'])[0]['FIRSTNAME'].startswith('Joe') and table(f['CUSTOMER.DBF'])[0]['deleted'])
+    # other fields: LASTNAME gets another name and is longer, FIRSTNAME goes, ZIP comes
+    s, f = dbu('fc{RET}{RET}{CLR}NAME{RET}c20{RET}{DOWN}d{SNAP}i{SNAP}zip{RET}n5{RET}0{RET}s{SNAP}', disk, drive)
+    new = table(f['CUSTOMER.DBF'])
+    check('other fields', list(new[0]) == ['deleted', 'NAME', 'ZIP'] + list(old[0])[3:], (list(new[0]), s))
+    check('the records are still there', [(r['NAME'].strip(), r['CITY'], r['BALANCE'], r['ACTIVE']) for r in new] ==
+          [(r['LASTNAME'].strip(), r['CITY'], r['BALANCE'], r['ACTIVE']) for r in old], new[:2])
+    check('nothing left behind', not {'DBUTEMP.DBF', 'DBUNEW.DBF', 'DBUOLD.DBF'} & set(f), f.keys())
+    # a new table: mistakes first
+    s, f = dbu('n{RET}1CODE{RET}c6{RET}s{SNAP}{RET}{RET}CODE {RET}{STOP}aprice{RET}n8{RET}2{RET}aday{RET}ds{SNAP}tools{RET}'
+               'aAB1{RET}12.5{RET}1/2/2026{RET}aXX{SRET}{SNAP}{STOP}', disk, drive)
+    check('a name begins with a letter', 'begins with a letter' in s[0], s[0])
+    check('a new table', 'TOOLS.DBF' in f and table(f['TOOLS.DBF']) == [
+        {'deleted': False, 'CODE': 'AB1   ', 'PRICE': '   12.50', 'DAY': '20260201'}, {'deleted': False, 'CODE': 'XX    ', 'PRICE': '        ', 'DAY': '        '}], s)
+# Many fields: little memory is left, and the code that runs must go away for a moment (that crashed)
+for n, keys in (20, 'f{RET}{RET}{CLR}G01{RET}c12{RET}'), (32, 'f{RET}{DOWN}{DOWN}d'):
+    head = struct.pack('<BBBBIHH20x', 3, 126, 1, 1, 60, 33 + 32 * n, 1 + n * 10) + b''.join(struct.pack('<11sc4xBB14x', b'F%02d' % (i + 1), b'C', 10, 0) for i in range(n)) + b'\r'
+    wide = head + b''.join(b' ' + b''.join((b'r%d-%d' % (r, i)).ljust(10) for i in range(n)) for r in range(60)) + b'\x1a'
+    s, f = dbu('o{RET}{RIGHT}im{RET}e{SRET}t mp{RET}f{RET}m' + keys + 's{SNAP}', [('wide.dbf', wide)])
+    new = table(f['WIDE.DBF'])
+    want = [('G01' if n == 20 else 'F01'), 'F02'] + ['F%02d' % i for i in range(3 + (n == 32), n + 1)]
+    check('%d fields' % n, list(new[0])[1:] == want and [r[want[0]].strip() + r['F%02d' % n].strip() for r in new] == ['r%d-0r%d-%d' % (r, r, n - 1) for r in range(60)], (list(new[0]), s))
+s, f = dbu('ct{RET}bak{RET}rt{RET}neu{RET}eto{RET}y{SNAP}', disk + [('orders.dbf', orders)])
+check('copy, rename, erase', f.get('NEU.DBF') == sample and 'BAK.DBF' not in f and 'ORDERS.DBF' not in f, f.keys())
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i
