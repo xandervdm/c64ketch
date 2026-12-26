@@ -377,7 +377,7 @@ check('no records', line(s[7], 14).count('\u2588') > 9 and not line(s[7], 14).st
 check('saved', [r['BALANCE'].strip() for r in table(f['CUSTOMER.DBF']) if r['LASTNAME'] == byname[0]['LASTNAME']] == ['5.00'])
 
 # ---- One program starts another: RUN ----
-def chain(name, programs, keys, disk, more=(), find=lambda name: None, spoil=lambda n, d: d):
+def chain(name, programs, keys, disk, more=(), find=lambda name: None, spoil=lambda n, d: d, end='back to BASIC'):
     """The first one starts; the others are .KR files. Returns as play()"""
     taken, parts, first = set(), [], None
     for n, source in programs:
@@ -387,7 +387,7 @@ def chain(name, programs, keys, disk, more=(), find=lambda name: None, spoil=lam
         parts += c.parts + [(n.upper() + '.KR', spoil(n, b'KR' + p))]
         taken |= {x for x, _ in c.parts}
     text, how = run.run_pcode(name, first, keys=keys, disk=disk, more=more, parts=parts)
-    check(name + ' ends', how.startswith('back to BASIC'), how)
+    check(name + ' ends', how.startswith(end), how)
     return [screen.text(open(os.path.join(run.OUT, '%s.%d' % (name, i)), 'rb').read()) for i in range(1, keys.count('{SNAP}') + 1)], files(os.path.join(run.OUT, name + '.d64')), taken
 
 
@@ -555,6 +555,32 @@ WAIT ""
 ''', '{SNAP}  ', disk + [('fill%d' % i, b'x' * 30000) for i in range(4)], more=drive)
     new = table(f['CUSTOMER.DBF'])
     check('a full disk', 'full 72,DISK FULL' in s[0] and 'saved' in s[0] and [r['LASTNAME'].strip() for r in new[40:-1]] == ['N%d' % i for i in range(1, len(new) - 40)] and len(new) > 80, s[0])
+
+# ---- SHOP: the first start, customers, articles ----
+SHOP = os.path.join(ROOT, 'samples/shop')
+
+
+def shop(name, keys, disk, more=()):
+    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods')], keys, disk, more,
+                 ketch.finder(os.path.join(SHOP, 'none.prg')), end='waits for a key')[:2]
+
+
+for drive in (), ('-sd',):
+    s, f = shop('shop', '26/12/2026{RET}{CLR}Kiwi Boats{RET}1 Quay St{RET}Auckland{SRET}{SNAP}c Smith{SRET}'.replace('c Smith', 'cSmith') +
+                'nAdams{RET}{RET}{RET}Napier{SRET}nNobody{RET}{STOP}nfsm{RET}{SNAP}{RET}{RET}{RET}{RET}Zwolle{SRET}{HOME}dy{STOP}'
+                'aROPE12{RET}Rope 12 mm{RET}m{RET}2.5{RET}1.2{RET}{RET}100{RET}20{RET}Lines{RET}'
+                'nANC1{RET}Anchor{RET}{RET}189{RET}{RET}{RET}3{RET}5{SRET}wy{SNAP}wnii4{RET}{SNAP}nROPE12{RET}{SNAP}{RET}{STOP}'
+                'th{RET}{SNAP}{STOP}l'.replace('th{RET}', 'tanch{RET}'), [('none', b'x')], drive)
+    check('the menu of the shop', 'Kiwi Boats' in s[0] and '26/12/2026' in s[0], s[0])
+    check('find a customer', 'Smith' in bar(s[1]) or '1 | Smith' in bar(s[1]).replace('\u2588', ' '), s[1])
+    new = table(f['CUSTOMER.DBF'])
+    check('customers', [(r['NUMBER'].strip(), r['NAME'].strip(), r['TOWN'].strip()) for r in new] == [('1', 'Smith', 'Zwolle')], new)
+    check('what to order', 'ANC1' in s[2] and 'ROPE12' not in s[2], s[2])
+    check('goods come in', '7.00' in bar(s[3]), s[3])
+    check('a code only once', 'already' in s[4], s[4])
+    check('find a word', 'ANC1' in bar(s[5]), s[5])
+    new = table(f['ARTICLE.DBF'])
+    check('articles', [(r['CODE'].strip(), r['UNIT'].strip(), r['PRICE'].strip(), r['STOCK'].strip()) for r in new] == [('ROPE12', 'm', '2.50', '100.00'), ('ANC1', 'each', '189.00', '7.00')], new)
 
 # ---- GETs on elements of an array ----
 s, f = play('getarray', '''LOCAL a[3], i

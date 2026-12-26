@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""disk.py IMAGE.d64 NAME=FILE ... - make a 1541 disk image. A .bas file is turned into a BASIC program."""
-import re, sys
+"""disk.py [-keep] IMAGE.d64 NAME=FILE ... - make a 1541 disk image. A .bas file is turned into a BASIC program.
+-keep: the tables and indexes on the image that is there now stay on it, and other files that are not in the list and not of a program."""
+import os, re, sys
 
 TOKENS = '''end for next data input# input dim read let goto run if restore gosub return rem stop on wait load save
 verify def poke print# print cont list clr cmd sys open close get new tab( to fn spc( then not step + - * / ^ and or >
@@ -76,10 +77,39 @@ def image(files, title='KETCH'):
     return bytes(data)
 
 
+def contents(data):
+    """name -> contents of an image"""
+    size = lambda t: 21 if t < 18 else 19 if t < 25 else 18 if t < 31 else 17
+    at = lambda t, s: (sum(map(size, range(1, t))) + s) * 256
+    out, t, s, guard = {}, 18, 1, 0
+    entries = []
+    while t and guard < 20:
+        b = data[at(t, s):][:256]
+        entries += [b[i * 32:][:32] for i in range(8)]
+        t, s, guard = b[0], b[1], guard + 1
+    for e in entries:
+        if e[2] & 0x80:
+            t, s, o = e[3], e[4], b''
+            while t and len(o) < 200000:
+                b = data[at(t, s):][:256]
+                o += b[2:] if b[0] else b[2:b[1] + 1]
+                t, s = b[0], b[1]
+            out[e[5:21].rstrip(b'\xa0').decode('latin1')] = o
+    return out
+
+
 if __name__ == '__main__':
     files = []
+    keep = '-keep' in sys.argv
+    if keep:
+        sys.argv.remove('-keep')
     for a in sys.argv[2:]:
         name, f = a.split('=')
         files.append((name, basic(open(f).read()) if f.endswith('.bas') else open(f, 'rb').read()))
+    if keep and os.path.exists(sys.argv[1]):
+        there = {n.upper() for n, _ in files}
+        for n, d in contents(open(sys.argv[1], 'rb').read()).items():
+            if n not in there and not re.search(r'\.K[PLR]$|^KETCH\.', n):
+                files.append((n, d))
     open(sys.argv[1], 'wb').write(image(files))
     print(sys.argv[1] + ': ' + ', '.join(n for n, _ in files))

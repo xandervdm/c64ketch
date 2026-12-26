@@ -1,0 +1,18 @@
+* The first start: make the tables that are not there yet
+PROCEDURE MakeAll
+SET COLOR TO W+/B, N/W, B
+CLEAR
+@ 10, 24 SAY "One moment: making the tables"
+CREATE TABLE settings (name C(30), line1 C(30), line2 C(30), phone C(20), taxno C(20), bank C(30), taxname C(5), taxrate N(5, 2), inclusive L, days N(3), nextinv N(6), nextquote N(6), foot C(60))
+APPEND BLANK
+REPLACE name WITH "My shop", taxname WITH "GST", taxrate WITH 15, inclusive WITH .T., days WITH 20, nextinv WITH 1001, nextquote WITH 101, foot WITH "Thank you for your order."
+USE
+IF .NOT. FILE("customer.dbf")
+   CREATE TABLE customer (number N(6), name C(30), contact C(25), street C(30), town C(30), phone C(18), days N(3), note C(40), since D, last D, owes N(10, 2))
+   USE
+ENDIF
+IF .NOT. FILE("article.dbf")
+   CREATE TABLE article (code C(10), descr C(30), unit C(6), price N(9, 2), cost N(9, 2), stock N(8, 2), minimum N(8, 2), supplier C(25), taxed L)
+   USE
+ENDIF
+RETURN

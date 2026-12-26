@@ -1,7 +1,7 @@
 #!/bin/sh
-#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, big.d64
+#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, shop.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
-#   ./build.sh run hello    ... or dbu, hello, guess, look, menu, orders, bench, big
+#   ./build.sh run hello    ... or shop, dbu, hello, guess, look, menu, orders, bench, big
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 cd "$(dirname "$0")"
@@ -19,7 +19,7 @@ python3 tools/pack.py build ketch-rt || exit 1
 python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
-for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big samples/menu samples/dbu/dbu bench/bench; do
+for p in samples/customer samples/look samples/guess samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
@@ -39,12 +39,16 @@ python3 tools/disk.py build/menu.d64 menu=build/menu.c64.prg menu.kr=build/menu.
     look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $DBU customer.dbf=build/cust20.dbf orders.dbf=samples/orders.dbf $PARTS || exit 1
 python3 tools/disk.py build/dbu.d64 dbu=build/dbu.c64.prg $DBU customer.dbf=samples/customer.dbf orders.dbf=samples/orders.dbf \
     stock.dbf=samples/tutorial/stock.dbf $PARTS || exit 1
+# The shop: what was entered on its disk stays there
+SHOP=""
+for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp; do SHOP="$SHOP $p=build/$p"; done
+python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP $DBU $PARTS || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch
     [ "$P" = "big" ] && DISK=big
     [ "$P" = "orders" ] || [ "$P" = "look" ] && DISK=orders
-    [ "$P" = "menu" ] || [ "$P" = "dbu" ] && DISK=$P
+    [ "$P" = "menu" ] || [ "$P" = "dbu" ] || [ "$P" = "shop" ] && DISK=$P
     [ "$P" = "guess" ] || [ "$P" = "hello" ] && DISK=games
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done
