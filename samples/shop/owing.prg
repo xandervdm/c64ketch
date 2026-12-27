@@ -1,5 +1,6 @@
 * Who owes money, the oldest invoice first, and how many days too late
 PROCEDURE Owing
+* The invoices stand in the order in which they were made: so the oldest comes first by itself
 LOCAL all := 0.00, late := 0.00, left, d
 IF .NOT. Report("Who owes money", "    No  Date        Pay before  Customer                    To pay Days late")
    RETURN

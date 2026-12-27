@@ -1,4 +1,5 @@
 * Make the tables that are not there yet. (tools/mkshop.py makes the example with the same fields)
+* It shows: CREATE TABLE, with the fields and their kinds: C text, N number (length, decimals), D date, L yes or no
 PROCEDURE MakeAll
 IF .NOT. FILE("settings.dbf")
    CREATE TABLE settings (name C(30), line1 C(30), line2 C(30), phone C(20), taxno C(20), bank C(30), taxname C(5), taxrate N(5, 2), inclusive L, days N(3), nextinv N(6), nextquote N(6), foot C(60))

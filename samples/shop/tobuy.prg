@@ -1,5 +1,6 @@
 * What is below its minimum, for each supplier. The names are sorted in an array: an index would take minutes on a 1541
 PROCEDURE ToBuy
+* Each element is the supplier with the number of the record behind it. Sorted, all articles of a supplier are together
 LOCAL a[60], n := 0, i, s, q, sum := 0.00, all := 0.00
 IF .NOT. Report("What to order", "Code        Description                    Stock  Minimum    Order      Cost")
    RETURN
@@ -21,7 +22,8 @@ FOR i = 1 TO n
    IF _stop
       EXIT
    ENDIF
-   GO VAL(RIGHT(a[i], 5))
+   GO VAL(RIGHT(a[i], 5))                       && the last 5 characters are the record
+   * Another supplier: first the total of the one before
    IF .NOT. s == LEFT(a[i], 14)
       IF i > 1
          DO Out WITH SPACE(64) + Money(sum)

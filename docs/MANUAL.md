@@ -386,15 +386,15 @@ ENDIF
 | INST/DEL | take out the character to the left; with SHIFT: make room |
 | SHIFT + CLR/HOME | clear the field |
 
-**A menu.** The user chooses with the cursor keys and RETURN, or with the first letter:
+**A menu.** The user chooses with the cursor keys and RETURN, or with a letter: the one in brackets, or else the first of the text:
 
 ```ketch
 LOCAL choice := 1
 DO WHILE choice <> 0 .AND. choice <> 3
    CLEAR
-   @ 5, 30 PROMPT "New"
-   @ 6, 30 PROMPT "List"
-   @ 7, 30 PROMPT "Stop"
+   @ 5, 30 PROMPT "(N)ew "
+   @ 6, 30 PROMPT "(L)ist"
+   @ 7, 30 PROMPT "(S)top"
    MENU TO choice                       && 1, 2 or 3; 0 with RUN/STOP
    DO CASE
    CASE choice = 1
@@ -955,8 +955,8 @@ Invoice       2002
 
 ```ketch
 CLEAR
-@ 6, 30 PROMPT "Customers"
-@ 7, 30 PROMPT "Stock"
+@ 6, 30 PROMPT "(C)ustomers"
+@ 7, 30 PROMPT "(S)tock    "
 MENU TO choice
 DO CASE
 CASE choice = 1

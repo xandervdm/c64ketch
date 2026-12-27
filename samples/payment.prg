@@ -1,4 +1,5 @@
 * Orders that have been paid
+* It shows: a loop that asks for a number until it is 0, and LOOP to begin again after a mistake
 PROCEDURE Payment
 LOCAL no
 SELECT orders
@@ -13,7 +14,7 @@ DO WHILE .T.
    LOCATE FOR number = no
    IF .NOT. FOUND()
       Ask("There is no such order. Press RETURN.", CHR(13))
-      LOOP
+      LOOP                                      && back to DO WHILE: ask again
    ENDIF
    @ 6, 4 SAY "Customer   " + name
    @ 7, 4 SAY "Day        " + DTOC(day) + ", " + LTRIM(STR(today - day)) + " days ago"
@@ -28,7 +29,7 @@ DO WHILE .T.
          REPLACE balance WITH balance - orders->amount
       ENDIF
       SELECT orders
-      COMMIT
+      COMMIT                                    && the order and the customer together
    ENDIF
 ENDDO
 RETURN

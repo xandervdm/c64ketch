@@ -20,11 +20,11 @@ DO WHILE .T.
    k = INKEY(0)
    @ 5 + i, 0 TO 5 + i, 78 INVERT
    DO CASE
-   CASE k = 24
+   CASE k = 24                                  && cursor down
       i = i + 1
-   CASE k = 5
+   CASE k = 5                                   && cursor up
       i = i - 1
-   CASE k = 27
+   CASE k = 27                                  && RUN/STOP
       IF .NOT. change .OR. _n = 0 .OR. Ask("Leave without saving (Y/N)?", "YN") = "Y"
          k = " "
          EXIT
@@ -42,6 +42,7 @@ DO WHILE .T.
             i = _n
             again = .T.
          CASE k = "D" .AND. _n > 0
+            * Take the line out of all four arrays: the ones below it move up
             ADEL(_t, i)
             ADEL(_q, i)
             ADEL(_p, i)
@@ -65,7 +66,9 @@ IF change
 ENDIF
 RETURN k
 
+* All of it: the head, the lines, the total and the keys
 PROCEDURE DocScreen(change)
+* It shows: a list of our own, without DBEDIT(). INVERT turns the line under the bar, and once more turns it back
 LOCAL i
 DO Totals
 DO Title WITH KindName(_kind) + IIF(_no = 0, "", " " + LTRIM(STR(_no))) + " for " + _name
@@ -82,10 +85,12 @@ ELSE
 ENDIF
 RETURN
 
+* Line i. The pieces of _t[i]: code 1 to 10, description 11 to 40, unit 41 to 46
 PROCEDURE DocRow(i)
 @ 5 + i, 0 SAY LEFT(_t[i], 10) + " " + SUBSTR(_t[i], 11, 30) + STR(_q[i], 9, 2) + " " + SUBSTR(_t[i], 41, 6) + STR(_p[i], 10, 2) + STR(ROUND(_q[i] * _p[i], 2), 11, 2)
 RETURN
 
+* The total, and the tax in it or on top of it
 PROCEDURE DocSum
 SET COLOR TO GR+/B
 @ 21, 0 SAY SPACE(79)

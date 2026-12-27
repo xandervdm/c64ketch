@@ -8,6 +8,7 @@ ENDIF
 DO Tell WITH "Printing ..."
 GO TOP
 SET DEVICE TO PRINT
+* SET FILTER still works: so this prints what the list showed
 DO WHILE .NOT. EOF()
    IF l = 0
       page = page + 1

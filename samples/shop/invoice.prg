@@ -2,6 +2,7 @@
 *    _kind Q or I, _no its number (0: not yet), _day, _cust, _name, _due, _ref, and _n lines. For each line:
 *    _t[] the text (code 10, description 30, unit 6, taxed 1), _q[] how many, _p[] the price, _r[] the record of the article or 0
 * A line that is saved never moves in its table, so an invoice only notes where its first line is. No index is needed.
+* It shows: a document with lines that is first complete in memory, and only then saved
 PARAMETERS shop
 SET PROCEDURE TO common
 DO Start WITH "Quotes and invoices", IIF(PCOUNT() > 0, shop, "")
@@ -21,6 +22,7 @@ DO WHILE .T.
 ENDDO
 RUN shop WITH "3" + _shop
 
+* Q or I as a word
 FUNCTION KindName(k)
 RETURN IIF(k = "Q", "Quote", "Invoice")
 
@@ -45,6 +47,7 @@ ELSE
 ENDIF
 RETURN
 
+* An amount as it is shown everywhere
 FUNCTION Money(x)
 RETURN TRANSFORM(x, "9,999,999.99")
 
@@ -60,6 +63,7 @@ USE
 SELECT 1
 RETURN
 
+* What the invoice needs of the current customer
 PROCEDURE TakeCust
 _cust = number
 _name = TRIM(name)

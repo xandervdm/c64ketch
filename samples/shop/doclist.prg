@@ -1,5 +1,6 @@
 * The list of all quotes and invoices; the last one is at the bottom. What the user wants to do comes in _do, and with which in _rec
 PROCEDURE DocList
+* c: the fields, h: what stands above them, p: a picture for each
 LOCAL c[7], h[7], p[7]
 BEGIN SEQUENCE
    USE invoice
@@ -43,10 +44,12 @@ ENDIF
 USE
 RETURN
 
+* The keys, at the bottom
 PROCEDURE ListHelp
 DO Keys WITH "New (Q)uote   New (I)nvoice   RETURN: look, print   (F)ind   (S)how only ...", "(D)elete a quote   + and - for a page, HOME, CLR   RUN/STOP: leave"
 RETURN
 
+* DBEDIT() calls this for every key that does not move the bar. 0: leave the list, 1: go on, 2: show all of it again
 FUNCTION ListKey(what, col)
 LOCAL k := LASTKEY(), s, n
 IF what < 4
@@ -68,7 +71,7 @@ CASE k = "F"
    s = UPPER(Line("Number, or a part of the name:", 20))
    IF .NOT. EMPTY(s)
       DO Tell WITH "Looking ..."
-      n = VAL(s)
+      n = VAL(s)                                && a number, or 0 if it is a name
       GO TOP
       IF n > 0
          LOCATE REST FOR number = n
@@ -80,6 +83,7 @@ CASE k = "F"
          DO Warn WITH "Not found."
       ENDIF
    ENDIF
+* Only some of them. The filter must work after this function has ended: so with _show, not with the LOCAL s
 CASE k = "S"
    s = Ask("Show (Q)uotes, (I)nvoices, what is not (P)aid, what is too (L)ate, or (A)ll?", "QIPLA")
    DO CASE

@@ -1,5 +1,6 @@
 * The payments, the last one at the bottom
 PROCEDURE PayList
+* A list to look at only: DBEDIT() without a function of our own
 LOCAL c[6], h[6]
 DO Open WITH "payment"
 IF LASTREC() = 0

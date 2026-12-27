@@ -131,6 +131,8 @@ A drive answers for a printer that isn't there until a character is sent; then `
 one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
 A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp), and a line in docs/MANUAL.md and docs/REFERENCE.md:
+docs/DEVELOPING.md (VS Code, VICE, finding mistakes) and docs/COMPARE.md are tested by manual.py too. The samples are lessons: each file tells what it shows, and every procedure has a comment.
+The author has no real C64: docs/REALC64.md is for others who try it. Licence: MIT.
 docs/REFERENCE.md must be complete by itself: users have no manual of Clipper. `tests/manual.py` checks that every statement and function is there, and compiles and runs the examples in all documents.
 A new instruction: `OPS`, `do_NAME()`, OP_TABLE, `all_ops()` and `docs/PCODE.md`. `tools/speed.py` measures.
 

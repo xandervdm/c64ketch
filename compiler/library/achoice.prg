@@ -1,5 +1,6 @@
 * ACHOICE(top, left, bottom, right, items [, can [, "function" [, first [, line]]]])
 * A list to choose from: the number of the item, or 0. The items end at the first empty one.
+* A letter goes to the next item that begins with it, or with it in brackets: (C)opy.
 * This is a part of C64 Ketch: the compiler adds it to a program that uses it. func is the number of the function, or no number.
 FUNCTION AChoice(t, l, b, r, a, can, func, i, y)
 LOCAL h := b - t + 1, n := 0, top, new, key, mode := 0, x := 2
@@ -72,7 +73,7 @@ DO WHILE .T.
       DO WHILE x < n
          x = x + 1
          new = (i + x - 1) % n + 1
-         IF UPPER(LEFT(a[new], 1)) = UPPER(CHR(key)) .AND. _AcNext(can, new, new, 1) > 0
+         IF UPPER(SUBSTR(a[new], IIF(LEFT(a[new], 1) = "(", 2, 1), 1)) = UPPER(CHR(key)) .AND. _AcNext(can, new, new, 1) > 0
             EXIT
          ENDIF
          new = i

@@ -1,5 +1,6 @@
 * Read the lines of the quote or invoice; DocList has noted the rest
 PROCEDURE DocLoad
+* The lines of one invoice stand behind each other in the table, so GO finds them without an index
 LOCAL i
 USE line
 FOR i = 1 TO _n

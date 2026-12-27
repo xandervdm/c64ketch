@@ -1,4 +1,5 @@
 * The records of table _tab as a list. All keys that do not move come to DbKey
+* DBEDIT() draws the list and moves the bar; it calls our function DbKey for all other keys. That gives 0: stop, 1: go on, 2: draw again
 PROCEDURE DbBrowse
 SELECT 1
 CLEAR
@@ -28,9 +29,10 @@ ENDIF
 DO DbKeys
 RETURN
 
+* The keys, in the two lines at the bottom
 PROCEDURE DbKeys
-DO Tell WITH "RETURN change   Edit   Add   Delete or recall   Find   Next   Go to   Only"
-@ 24, 1 SAY "Index   Total   More   RUN/STOP leaves.   + and - for a page, HOME, CLR"
+DO Tell WITH "RETURN: change  (E)dit  (A)dd  (D)elete or recall  (F)ind  (N)ext  (O)nly"
+@ 24, 1 SAY "(G)o to  (I)ndex  (T)otal  (M)ore  RUN/STOP: leave  + - HOME CLR: move"
 RETURN
 
 * DBEDIT() calls this. What: 4 is a key, less: it is waiting
@@ -40,14 +42,16 @@ IF what < 4
    @ 0, 16 SAY "record " + LTRIM(STR(IIF(EOF(), 0, RECNO()))) + " of " + LTRIM(STR(LASTREC())) + IIF(DELETED(), "  DELETED     ", SPACE(16))
    RETURN 1
 ENDIF
-IF k = 27
+IF k = 27                                       && RUN/STOP: leave the list
    RETURN 0
 ENDIF
+* From here on k is a letter: R for RETURN, else what was typed
 k = IIF(k = 13, "R", IIF(k > 32 .AND. k < 128, UPPER(CHR(k)), " "))
 IF EOF() .AND. k $ "REDTNG"                     && nothing to work on
    RETURN 1
 ENDIF
 DO CASE
+* Change one field, in its place in the list. A long text scrolls in the room that there is (@S)
 CASE k = "R"
    IF TYPE(f) = "C"
       @ r, c GET &f PICTURE "@S" + LTRIM(STR(MIN(80 - c, LEN(&f))))
@@ -55,7 +59,7 @@ CASE k = "R"
       @ r, c GET &f
    ENDIF
    READ
-   RETURN IIF(EMPTY(_ix), 1, 2)
+   RETURN IIF(EMPTY(_ix), 1, 2)                 && with an index the record may have moved
 CASE k = "D"
    IF DELETED()
       RECALL
@@ -91,6 +95,7 @@ CASE k = "T"
    DO DbTotal WITH f
    DO DbKeys
    RETURN 1
+* DbMore can only run after DBEDIT() has ended: see above
 CASE k = "M"
    _more = .T.
    RETURN 0

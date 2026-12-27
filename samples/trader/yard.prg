@@ -1,5 +1,6 @@
 * The yard: repairs, guns, and a bigger ship
 PROCEDURE Yard
+* fix: what the repair costs, new: how big the next ship is, cost: its price
 LOCAL k, fix, new, cost, old, why := ""
 DO WHILE .T.
    fix = INT((100 - _hull) * _hold / 10)

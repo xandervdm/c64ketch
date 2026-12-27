@@ -1,5 +1,6 @@
 * For each month: how many invoices, without the tax, the tax, with it, and what was paid. So you know what to tell the tax office
 PROCEDURE Totals
+* It shows: totals for each month in arrays, so each table is read only once. c: how many, a: without tax, b: tax, p: paid
 LOCAL c[12], a[12], b[12], p[12], d, n := 12, m, i, first, t, names := "JanFebMarAprMayJunJulAugSepOctNovDec"
 LOCAL c0 := 0, a0 := 0.00, b0 := 0.00, p0 := 0.00
 USE settings
@@ -15,6 +16,7 @@ READ
 IF LASTKEY() = 27 .OR. .NOT. Report("Totals and " + t, "Month      Invoices" + RIGHT("     Without " + t, 13) + RIGHT(SPACE(14) + t, 14) + "         Total          Paid")
    RETURN
 ENDIF
+* A month as one number: years * 12 + months. So the difference between two is a number of months
 first = YEAR(d) * 12 + MONTH(d) - 1
 FOR i = 1 TO 12
    c[i] = 0

@@ -1,3 +1,4 @@
+* The voyage that keepit.prg has saved, back into the variables
 PROCEDURE Restore
 LOCAL g
 USE voyage

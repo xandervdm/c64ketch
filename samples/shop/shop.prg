@@ -2,9 +2,10 @@
 * The parts are programs of their own (people.prg, goods.prg ...), so each has the memory for itself.
 * At the first start it makes its tables. The other programs come back with RUN shop WITH "2Kiwi Boats": the choice in the
 * menu, and the name of the business. "M" instead of a number: a table is missing.
+* It shows: a big program in five parts. RUN starts another one, with an empty memory; the text behind WITH is all that goes along
 PARAMETERS from
 LOCAL choice := 1, today
-SET PROCEDURE TO common
+SET PROCEDURE TO common                         && what is in common.prg belongs to this program too
 PUBLIC _new
 _new = PCOUNT() = 0 .AND. .NOT. FILE("settings.dbf")
 IF _new
@@ -27,7 +28,7 @@ IF PCOUNT() > 0
       DO Tell WITH "Making the tables that are not there yet ..."
       DO MakeAll                                && only here: a .KP file belongs to one program
    ENDIF
-   choice = MAX(VAL(LEFT(from, 1)), 1)
+   choice = MAX(VAL(LEFT(from, 1)), 1)          && the bar in the menu where it was
 ENDIF
 DO WHILE .T.
    DO Title WITH ""

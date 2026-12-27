@@ -9,7 +9,7 @@ ERASE invoice.dbf
 ERASE line.dbf
 ERASE payment.dbf
 IF example
-   IF FILE("excust.dbf") .AND. FILE("exart.dbf")
+   IF FILE("excust.dbf") .AND. FILE("exart.dbf") && the tables of the example are on the disk with another name
       COPY FILE excust.dbf TO customer.dbf
       COPY FILE exart.dbf TO article.dbf
       COPY FILE exinv.dbf TO invoice.dbf

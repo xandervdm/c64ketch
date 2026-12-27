@@ -1,6 +1,7 @@
 * Goods that come in or go out without an invoice, or a new count
 PROCEDURE InOut
-LOCAL k := Ask("Goods In, goods Out, or a new Count of " + TRIM(code) + "?", "IOC"), n := 0.00
+* A stock is only a number in the article. An invoice changes it too: see docsave.prg
+LOCAL k := Ask("Goods (I)n, goods (O)ut, or a new (C)ount of " + TRIM(code) + "?", "IOC"), n := 0.00
 IF k = " "
    RETURN
 ENDIF

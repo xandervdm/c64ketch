@@ -14,6 +14,7 @@ ELSE
    _cash = INT(_cash / 10)
    @ 3, 10 SAY "You swim to the beach, with a tenth of your gold in your boots."
 ENDIF
+* What you have, without what you owe
 all = _cash + cargo + ship - _debt
 @ 5, 10 SAY "Gold    " + TRANSFORM(_cash, "99,999,999")
 @ 6, 10 SAY "Cargo   " + TRANSFORM(cargo, "99,999,999")

@@ -3,6 +3,7 @@ PROCEDURE DbTotal(f)
 LOCAL old := RECNO(), n := 0, s, lo, hi, v
 DO Tell WITH "Counting ..."
 GO TOP
+* &f is the value of the field whose name is in f. SUM could give the total, but not the lowest and the highest
 IF TYPE(f) = "N"
    s = 0
    lo = &f

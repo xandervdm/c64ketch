@@ -32,6 +32,7 @@ DO WHILE .T.
       USE
       RETURN
    ENDIF
+   * PayOne needs these after the table is closed
    _rec = RECNO()
    _no = number
    _cust = custno
@@ -43,6 +44,7 @@ DO WHILE .T.
    DO PayOne
 ENDDO
 
+* The keys of the list: RETURN chooses, F finds
 FUNCTION PayKey(what, col)
 LOCAL k := LASTKEY(), s, n, r
 IF what < 4

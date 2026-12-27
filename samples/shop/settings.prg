@@ -1,5 +1,6 @@
 * Everything that is different for each business
 PROCEDURE Settings
+* A table with one record: a simple way to remember what the user chooses
 USE settings
 DO Title WITH "Settings"
 @ 3, 4 SAY "Name of the business  " GET name VALID .NOT. EMPTY(name)

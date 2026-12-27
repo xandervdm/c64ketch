@@ -1,13 +1,14 @@
 * Look at any table, and change it. This program doesn't know the names of the fields: FCOUNT(), FIELD() and macros (&f)
 * find out.
 PARAMETERS back                         && the program that started this one, if there is one: see menu.prg
+* It shows: a list to choose from (ACHOICE), a table as a list (DBEDIT), and GETs for fields whose names are not known
 LOCAL names[41], n, choice := 1, key, rec
-n = ADIR("*.DBF", names)
+n = ADIR("*.DBF", names)                        && the names of all tables on the disk go into the array
 IF n = 0
    ? "There is no table on this disk."
    QUIT
 ENDIF
-ASORT(names, 1, MIN(n, 40))
+ASORT(names, 1, MIN(n, 40))                     && in alphabetical order
 DO WHILE .T.
    CLEAR
    @ 0, 0 TO 2, 79
@@ -18,16 +19,17 @@ DO WHILE .T.
    IF choice = 0
       EXIT
    ENDIF
-   USE (names[choice])
+   USE (names[choice])                          && the brackets: the name comes from a value
    DO WHILE .T.
+      * One record at a time, until (L)eave
       DO ShowRec
-      @ 23, 4 SAY "Next  Previous  Browse  Change  Delete or recall  Go to  Leave"
+      @ 23, 2 SAY "(N)ext  (P)revious  (B)rowse  (C)hange  (D)elete or recall  (G)o to  (L)eave"
       key = UPPER(CHR(INKEY(0)))
       DO CASE
       CASE key = "N"
          SKIP
          IF EOF()
-            GO BOTTOM
+            GO BOTTOM                           && not past the last one
          ENDIF
       CASE key = "P"
          SKIP -1
@@ -45,7 +47,7 @@ DO WHILE .T.
             DELETE
          ENDIF
       CASE key = "G"
-         rec = RECNO()
+         rec = RECNO()                          && what is filled in already
          @ 23, 0 CLEAR
          @ 23, 4 SAY "Record number:" GET rec PICTURE "99999" RANGE 1, LASTREC()
          READ
@@ -81,6 +83,7 @@ FOR i = 1 TO MIN(FCOUNT(), 18)
 NEXT
 RETURN
 
+* The same fields again, but now they can be changed. &f is the field whose name is in f; GET changes the field itself
 PROCEDURE ChangeRec
 LOCAL i, f
 @ 3, 18 CLEAR TO 22, 79
@@ -91,5 +94,5 @@ NEXT
 @ 23, 0 CLEAR
 @ 23, 4 SAY "RETURN: next field.  SHIFT + RETURN: ready.  RUN/STOP: stop"
 READ
-COMMIT
+COMMIT                                          && to the disk now
 RETURN

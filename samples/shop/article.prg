@@ -1,4 +1,5 @@
 * One article on the screen: a new one, or the current one
+* The GETs work on the fields of the record itself. So a new article is a new record, that goes again if the user does not want it
 PROCEDURE Article(new)
 LOCAL was := RECNO()
 DO Title WITH IIF(new, "New article", "Article " + TRIM(code))
@@ -19,6 +20,7 @@ ENDIF
 @ 15, 6 SAY "Supplier       " GET supplier
 DO Tell WITH "RETURN: next field.  SHIFT + RETURN: ready.  RUN/STOP: leave"
 READ
+* Without a code, or a new one that the user does not want: take it out
 IF EMPTY(code) .OR. (new .AND. LASTKEY() = 27 .AND. (.NOT. CodeOk(RECNO()) .OR. Ask("Keep this article (Y/N)?", "YN") <> "Y"))
    DELETE                                       && forget it
    PACK
@@ -35,6 +37,7 @@ LOCAL c := UPPER(code), there
 IF EMPTY(c)
    RETURN .T.
 ENDIF
+* The same table once more, in another work area and with another name, so that the record on the screen stays where it is
 SELECT 2
 USE article ALIAS other INDEX artcode
 SEEK TRIM(c)

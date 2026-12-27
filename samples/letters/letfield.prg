@@ -1,5 +1,6 @@
 * A word for this round, and the screen for it
 PROCEDURE LetField
+* It shows: drawing with coloured blocks. SET COLOR and @ ... CLEAR TO give a part of the screen a colour
 LOCAL i, x
 _word = _words[_round]
 SET COLOR TO W/N, N/W, N
@@ -43,7 +44,7 @@ DO Block WITH 1, ""
 DO Block WITH 2, ""
 SET COLOR TO W+/N
 @ 17, 48 SAY "Round"
-DO Rounds
+DO Rounds                                       && a block for each round: rounds.prg
 SET COLOR TO GR+/N
 @ 19, 48 SAY "Level " + STR(_level, 1) + "      Best of today " + LTRIM(STR(_high))
 SET COLOR TO W/N

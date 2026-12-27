@@ -1,15 +1,16 @@
 * What is needed less often
 PROCEDURE DbMore
+* ACHOICE() is a menu from an array: it gives the number of the element, or 0
 LOCAL m[8], n, name, k
-m[1] = "Copy these records"
-m[2] = "Add from a table"
-m[3] = "Print"
-m[4] = "Pack: deleted out"
-m[5] = "Empty the table"
-m[6] = "Fields"
+m[1] = "(C)opy these records"
+m[2] = "(A)dd from a table"
+m[3] = "(P)rint"
+m[4] = "(T)ake deleted out"
+m[5] = "(E)mpty the table"
+m[6] = "(F)ields"
 @ 6, 28 CLEAR TO 13, 50
 @ 6, 28 TO 13, 50
-DO Tell WITH "Cursor keys and RETURN, or a letter. RUN/STOP: nothing"
+DO Tell WITH "Cursor keys or the letter in brackets, and RETURN. RUN/STOP: nothing"
 n = ACHOICE(7, 30, 12, 49, m)
 DO CASE
 CASE n = 1
@@ -24,7 +25,7 @@ CASE n = 2
       Ask("That is this table. Press RETURN.", CHR(13))
    ELSEIF .NOT. EMPTY(name)
       DO Tell WITH "Adding ..."
-      APPEND FROM (name)
+      APPEND FROM (name)                        && fields with the same name are copied
    ENDIF
 CASE n = 3
    DO DbPrint
@@ -35,7 +36,7 @@ CASE n = 4
    ENDIF
 CASE n = 5
    IF Ask("Take ALL records out for good (Y/N)?", "YN") = "Y"
-      ZAP
+      ZAP                                       && all records
    ENDIF
 CASE n = 6
    USE

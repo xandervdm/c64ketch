@@ -9,9 +9,10 @@ SET ORDER TO 1
 IF n > 0
    IF Ask("Take them out for good (Y/N)?", "YN") = "Y"
       @ 7, 4 SAY "Packing ..."
-      PACK
+      PACK                                      && writes the whole table again, without the deleted records
    ENDIF
 ENDIF
+* The index follows all changes by itself. Making it again is only for when something went wrong
 IF Ask("Make the index again (Y/N)?", "YN") = "Y"
    @ 8, 4 SAY "Indexing ..."
    REINDEX

@@ -1,5 +1,6 @@
 * Are the fields in DBUTEMP all right? If not, it tells what is wrong, and that record is the current one
 FUNCTION FdGood
+* names has all names so far, with blanks between them: so $ finds one that is there twice
 LOCAL names := " ", bad := "", n, size := 1, i
 GO TOP
 DO WHILE .NOT. EOF()

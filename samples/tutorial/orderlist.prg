@@ -19,6 +19,7 @@ ENDIF
 SET FILTER TO
 RETURN
 
+* The list itself: once for the screen, and once for the printer
 PROCEDURE Lines
 LOCAL n := 0, cost := 0.00, many
 DO Title WITH "TO BE ORDERED"

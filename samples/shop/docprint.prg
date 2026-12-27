@@ -6,6 +6,7 @@ IF k = " "
 ENDIF
 DO Tell WITH "One moment ..."
 DO Totals
+* What must be on it: from the settings, and from the customer. Into variables, so that the tables can be closed again
 USE settings
 a[1] = name
 a[2] = line1
@@ -23,6 +24,7 @@ IF number = _cust
    b[3] = town
 ENDIF
 USE
+* To a file with its own name, for example i1001.txt. An old one is replaced
 IF k = "F"
    ERASE (LOWER(_kind) + LTRIM(STR(_no)) + ".txt")
    SET PRINTER TO (LOWER(_kind) + LTRIM(STR(_no)) + ".txt")
@@ -31,7 +33,7 @@ ELSEIF .NOT. ISPRINTER()
    RETURN
 ENDIF
 DO Tell WITH "Printing ..."
-SET DEVICE TO PRINT
+SET DEVICE TO PRINT                             && from here on @ ... SAY is a place on paper
 FOR i = 1 TO 4
    @ 1 + i, 4 SAY a[i]
 NEXT
@@ -49,7 +51,7 @@ FOR i = 1 TO 3
 NEXT
 @ 16, 4 SAY "Code       Description                   Quantity           Price     Amount"
 @ 17, 4 SAY REPLICATE("-", 76)
-l = 18
+l = 18                                          && the line on the page
 FOR i = 1 TO _n
    @ l, 4 SAY LEFT(_t[i], 10) + " " + SUBSTR(_t[i], 11, 30) + STR(_q[i], 8, 2) + " " + SUBSTR(_t[i], 41, 6) + STR(_p[i], 9, 2) + STR(ROUND(_q[i] * _p[i], 2), 11, 2)
    l = l + 1

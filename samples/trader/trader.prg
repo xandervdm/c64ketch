@@ -1,6 +1,7 @@
 * SEVEN HARBOURS: buy, sail and sell for 180 days. A game in C64 Ketch, with a sprite for the ship, colours and sound.
 * This file is always in memory: the ship, the sounds, the bar at the top. The other files are loaded when they are needed.
 * While the drive works Ketch switches the sprites off. So a routine that shows the ship calls nothing but what is in this file.
+* It shows: a game that waits for the player, in small files. Names and numbers stand in long texts, and SUBSTR() takes them out: that is shorter than a line for each
 PARAMETERS back
 LOCAL i, k
 PUBLIC _day, _last, _port, _cash, _debt, _hold, _hull, _guns, _newsp, _newsg, _over, _dir
@@ -16,6 +17,7 @@ FOR i = 1 TO 6
    _good[i] = TRIM(SUBSTR("Grain Salt  TimberCloth Tea   Spice ", i * 6 - 5, 6))
    _base[i] = VAL(SUBSTR("010015024038060100", i * 3 - 2, 3))
 NEXT
+* The game: the title, then one harbour after another until _over tells that it has ended
 SET CURSOR OFF
 DO WHILE .T.
    k = Title()
@@ -79,6 +81,7 @@ FOR g = 1 TO 6
 NEXT
 RETURN n
 
+* An amount of gold, without blanks in front
 FUNCTION Gold(n)
 RETURN LTRIM(TRANSFORM(n, "99,999,999"))
 

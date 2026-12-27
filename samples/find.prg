@@ -1,12 +1,14 @@
 * Find a customer, and look at it, change it, delete it, or see its orders
+* It shows: a record on the screen with keys to do something with it. The other procedures are files too: each is loaded when it is used
 PROCEDURE Find
 LOCAL key := " "
 DO Title WITH "FIND A CUSTOMER"
+* Pick() is in customer.prg: it asks for a name and goes to that record
 IF .NOT. Pick()
    RETURN
 ENDIF
 DO WHILE .T.
-   @ 3, 0 CLEAR
+   @ 3, 0 CLEAR                                 && the screen below the heading is made again each time
    @ 5, 4 SAY "Name     " + lastname
    @ 6, 4 SAY "First    " + firstname
    @ 7, 4 SAY "Company  " + company
@@ -23,6 +25,7 @@ DO WHILE .T.
    CASE key = "D"
       IF DELETED()
          RECALL
+      * A function of our own in a condition: what is still to pay?
       ELSEIF StillOpen() > 0
          Ask("This customer has open orders. Press RETURN.", CHR(13))
       ELSE
@@ -36,10 +39,11 @@ DO WHILE .T.
          GO BOTTOM
       ENDIF
    CASE key = "P"
+      * Going back
       SKIP -1
    OTHERWISE
       EXIT
    ENDCASE
 ENDDO
-COMMIT
+COMMIT                                          && one time, for everything that was changed
 RETURN

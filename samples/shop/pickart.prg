@@ -1,5 +1,6 @@
 * The code isn't complete: choose from the list, beginning there. RUN/STOP: LASTKEY() is 27
 PROCEDURE PickArt(c)
+* SOFTSEEK: if nothing begins with this code, the list begins at the next one
 LOCAL a[4]
 SET SOFTSEEK ON
 SEEK IIF(c = "?", "", TRIM(c))

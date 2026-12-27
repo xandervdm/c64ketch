@@ -25,7 +25,7 @@ In the eighties, many small businesses ran on dBASE and Clipper. The reason was 
 
 The screen has 80 columns, and the tables are real `.DBF` files: Excel, LibreOffice and every database program can read them.
 
-You write on a PC or Mac, in any text editor. A compiler makes a C64 program of it, which runs on an ordinary C64 with a disk drive.
+You write on a PC or Mac, in any text editor. ([DEVELOPING.md](DEVELOPING.md) tells how to do it with VS Code; [COMPARE.md](COMPARE.md) shows Ketch beside other languages.) A compiler makes a C64 program of it, which runs on an ordinary C64 with a disk drive.
 
 ---
 
@@ -196,8 +196,8 @@ USE stock
 DO WHILE choice <> 0 .AND. choice <> 2
    CLEAR
    @ 2, 30 SAY "OUR SHOP"
-   @ 6, 30 PROMPT "Show the stock"
-   @ 7, 30 PROMPT "Leave"
+   @ 6, 30 PROMPT "(S)how the stock   "
+   @ 7, 30 PROMPT "(L)eave            "
    MENU TO choice
    IF choice = 1
       CLEAR
@@ -214,8 +214,8 @@ CLEAR
 ```
 
 - `@ 6, 30` is a place on the screen: line 6, column 30. The screen has 25 lines (0 to 24) and 80 columns (0 to 79).
-- `PROMPT` puts a choice there, and `MENU TO` lets the user choose with the cursor keys and RETURN, or with the first letter. The answer is 1 for the first
-  choice, 2 for the second. RUN/STOP gives 0.
+- `PROMPT` puts a choice there, and `MENU TO` lets the user choose with the cursor keys and RETURN, or with one letter: the one in brackets, or else the first. The answer is 1 for the first
+  choice, 2 for the second. RUN/STOP gives 0. The blanks behind the shorter text make the bar as wide everywhere.
 
 ---
 
@@ -239,11 +239,11 @@ ELSE
 ENDIF
 DO WHILE choice <> 0 .AND. choice <> 5
    DO Title WITH "OUR SHOP"
-   @ 6, 30 PROMPT "Show the stock"
-   @ 7, 30 PROMPT "New article"
-   @ 8, 30 PROMPT "Change an article"
-   @ 9, 30 PROMPT "Order list"
-   @ 11, 30 PROMPT "Leave"
+   @ 6, 30 PROMPT "(S)how the stock   "
+   @ 7, 30 PROMPT "(N)ew article      "
+   @ 8, 30 PROMPT "(C)hange an article"
+   @ 9, 30 PROMPT "(O)rder list       "
+   @ 11, 30 PROMPT "(L)eave            "
    @ 14, 30 SAY LTRIM(STR(LASTREC())) + " articles"
    MENU TO choice
    DO CASE
@@ -298,6 +298,7 @@ ENDDO
 WAIT "Press a key"
 RETURN
 
+* The top of each page
 PROCEDURE Heading
    DO Title WITH "THE STOCK"
    @ 5, 0 SAY "Code   Article                       Stock    Minimum         Price"
@@ -322,12 +323,12 @@ It looks like this:
   └──────────────────────────────────────────────────────────────────────────┘
 
 
-                              Show the stock
-                              New article
-                              Change an article
-                              Order list
+                              (S)how the stock
+                              (N)ew article
+                              (C)hange an article
+                              (O)rder list
 
-                              Leave
+                              (L)eave
 
 
                               12 articles
@@ -496,6 +497,7 @@ ENDIF
 SET FILTER TO
 RETURN
 
+* The list itself: once for the screen, and once for the printer
 PROCEDURE Lines
 LOCAL n := 0, cost := 0.00, many
 DO Title WITH "TO BE ORDERED"

@@ -5,14 +5,133 @@
             "label": "run in VICE",
             "type": "shell",
             "command": "./build.sh run",
-            "group": { "kind": "build", "isDefault": true },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
             "problemMatcher": []
         },
         {
             "label": "test",
             "type": "shell",
             "command": "./build.sh test",
-            "group": { "kind": "test", "isDefault": true },
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Ketch: compile",
+            "type": "process",
+            "command": "python3",
+            "args": [
+                "compiler/ketch.py",
+                "${file}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "problemMatcher": {
+                "owner": "ketch",
+                "fileLocation": [
+                    "autoDetect",
+                    "${workspaceFolder}"
+                ],
+                "pattern": [
+                    {
+                        "regexp": "^(.*\\.prg): line (\\d+): (.*)$",
+                        "file": 1,
+                        "line": 2,
+                        "message": 3
+                    }
+                ]
+            }
+        },
+        {
+            "label": "Ketch: run in VICE",
+            "type": "process",
+            "command": "python3",
+            "args": [
+                "tools/runhere.py",
+                "${file}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "problemMatcher": {
+                "owner": "ketch",
+                "fileLocation": [
+                    "autoDetect",
+                    "${workspaceFolder}"
+                ],
+                "pattern": [
+                    {
+                        "regexp": "^(.*\\.prg): line (\\d+): (.*)$",
+                        "file": 1,
+                        "line": 2,
+                        "message": 3
+                    }
+                ]
+            }
+        },
+        {
+            "label": "Ketch: warnings",
+            "type": "process",
+            "command": "python3",
+            "args": [
+                "compiler/ketch.py",
+                "${file}",
+                "-w"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
+            "problemMatcher": {
+                "owner": "ketch",
+                "fileLocation": [
+                    "autoDetect",
+                    "${workspaceFolder}"
+                ],
+                "pattern": [
+                    {
+                        "regexp": "^(.*\\.prg): line (\\d+): (.*)$",
+                        "file": 1,
+                        "line": 2,
+                        "message": 3
+                    }
+                ],
+                "severity": "warning"
+            }
+        },
+        {
+            "label": "Ketch: get the tables back",
+            "type": "process",
+            "command": "python3",
+            "args": [
+                "tools/runhere.py",
+                "-back",
+                "${file}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "clear": true,
+                "showReuseMessage": false
+            },
             "problemMatcher": []
         }
     ]

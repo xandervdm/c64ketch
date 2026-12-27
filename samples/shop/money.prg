@@ -1,4 +1,5 @@
 * Payments, and lists with totals: who owes money, what to order, the tax
+* It shows: one way to make lists for the screen, the printer and a file. Each list calls Report, Out for every line, and Done
 PARAMETERS shop
 LOCAL choice := 1
 SET PROCEDURE TO common
@@ -42,6 +43,7 @@ RECOVER
 END
 RETURN
 
+* An amount as it is shown everywhere
 FUNCTION Money(x)
 RETURN TRANSFORM(x, "9,999,999.99")
 
@@ -70,6 +72,7 @@ ENDIF
 DO NewPage
 RETURN .T.
 
+* The top of a page, on paper or on the screen
 PROCEDURE NewPage
 _page = _page + 1
 IF _paper
@@ -106,6 +109,7 @@ IF .NOT. _stop
 ENDIF
 RETURN
 
+* The end of a list: the last page out, or wait for a key
 PROCEDURE Done
 IF _paper
    SET DEVICE TO SCREEN

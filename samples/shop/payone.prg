@@ -31,6 +31,7 @@ IF w = " "
 ENDIF
 w = IIF(w = "B", "Bank", IIF(w = "C", "Cash", "Other"))
 DO Tell WITH "Saving ..."
+* The first half: the payment itself, and the invoice. One COMMIT writes both
 SELECT 2
 DO Open WITH "payment"
 APPEND BLANK
@@ -41,6 +42,7 @@ GO _rec
 REPLACE paid WITH paid + a
 DO Save WITH ""
 CLOSE DATABASES
+* The second half: the customer owes less
 USE customer
 DO FindNo WITH _cust
 IF number = _cust

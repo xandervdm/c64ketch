@@ -1,7 +1,9 @@
 * Add lines, or change line i. i = 0: articles, until the code is empty; i = -1: one line of text without an article
+* A line lives in four arrays: _t[i] the text, _q[i] how many, _p[i] the price, _r[i] the record of the article. Nothing goes to the disk here
 PROCEDURE DocAdd(i)
 LOCAL new := i < 1, art := i = 0, y, c, d, q, p, t
 DO WHILE .T.
+   * Begin with an empty line, or with what is in the line now
    IF new
       IF _n = 15
          DO Warn WITH "One quote or invoice has at most 15 lines. Make a second one."
@@ -21,7 +23,7 @@ DO WHILE .T.
       q = _q[i]
       p = _p[i]
    ENDIF
-   y = 5 + i
+   y = 5 + i                                    && the place of line i on the screen
    IF art
       DO Keys WITH "RETURN with an empty code: ready    ? as the code: the list of articles", ""
       @ y, 0 GET c PICTURE "@!"
@@ -30,6 +32,7 @@ DO WHILE .T.
          EXIT
       ENDIF
       SEEK TRIM(c)
+      * Not a complete code: choose from the list, that begins there
       IF .NOT. FOUND() .OR. .NOT. UPPER(code) == c
          DO PickArt WITH c
          DO DocScreen WITH .T.
@@ -37,6 +40,7 @@ DO WHILE .T.
             LOOP
          ENDIF
       ENDIF
+      * What the article is now. It is copied: if its price changes later, this invoice stays as it was
       c = code
       d = descr
       t = unit + IIF(taxed, "T", "F")
@@ -59,6 +63,7 @@ DO WHILE .T.
    IF LASTKEY() = 27
       EXIT
    ENDIF
+   * Only now the line counts: RUN/STOP before this changes nothing
    _t[i] = c + d + t
    _q[i] = q
    _p[i] = p
@@ -68,6 +73,7 @@ DO WHILE .T.
    IF .NOT. art
       EXIT
    ENDIF
+   * The line and the new total on the screen, and on to the next article
    DO Totals
    DO DocRow WITH i
    DO DocSum

@@ -13,6 +13,7 @@ DO WHILE .T.
    IF k = " "
       RETURN
    ENDIF
+   * The most that is possible: what you have or owe, or up to 5,000 together
    n = MAX(IIF(k = "P", MIN(_cash, _debt), 5000 - _debt), 0)
    IF n > 0
       n = Number(IIF(k = "P", "How much? You can pay ", "How much? You can have ") + LTRIM(STR(n)), n, n)

@@ -10,6 +10,7 @@ DO WHILE .T.
       SET COLOR TO GR+/N
       @ 15, 25 SAY "(P)layers: " + STR(_players, 1) + "      (L)evel: " + STR(_level, 1)
       k = Practise()
+      * 3 - 1 is 2 and 3 - 2 is 1: so it changes between the two
       IF k = "P"
          _players = 3 - _players
       ELSEIF k = "L"
@@ -105,6 +106,7 @@ DO WHILE .T.
          ENDIF
          @ 14, x[p] CLEAR TO 21, x[p] + 1
       ENDIF
+      * The gun goes to the place under the letter, and shoots when it is there
       IF g[p] < c[p]
          g[p] = g[p] + 2
       ELSEIF g[p] > c[p]
@@ -115,7 +117,7 @@ DO WHILE .T.
       SPRITE(p, g[p] + IIF(p = 1, 0, 240), 176)
       IF b[p] > 0
          b[p] = b[p] - 6
-         IF y[p] > 0 .AND. b[p] <= y[p] + 8
+         IF y[p] > 0 .AND. b[p] <= y[p] + 8     && the bullet has reached the letter
             SET COLOR TO W/N
             @ 14, x[p] CLEAR TO 21, x[p] + 1
             y[p] = 0
@@ -136,7 +138,7 @@ DO WHILE .T.
       ENDIF
    ENDIF
 ENDDO
-SPRITE(0)
+SPRITE(0)                                       && no sprites any more
 SET COLOR TO W/N
 FOR p = 1 TO 2
    IF y[p] > 0

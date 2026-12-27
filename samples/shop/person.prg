@@ -27,6 +27,7 @@ IF owes <> 0
    SET COLOR TO W+/B
 ENDIF
 DO Tell WITH "RETURN: next field.  SHIFT + RETURN: ready.  RUN/STOP: leave"
+* The GETs are fields of the record itself: what is typed is in the table at once, and on the disk after Save
 READ
 IF EMPTY(name) .OR. (new .AND. LASTKEY() = 27 .AND. Ask("Keep this customer (Y/N)?", "YN") <> "Y")
    IF new

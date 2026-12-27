@@ -1,4 +1,5 @@
 * Print the invoice of order no; 0: ask which one
+* It shows: printing at places on the page. The same @ ... SAY as on the screen, but a page has 66 lines
 PROCEDURE Invoice(no)
 IF no = 0
    DO Title WITH "INVOICE"
@@ -6,6 +7,7 @@ IF no = 0
    READ
 ENDIF
 SELECT orders
+* LOCATE reads the orders one after another until the condition is true
 LOCATE FOR number = no
 IF .NOT. FOUND()
    IF no <> 0
@@ -14,7 +16,7 @@ IF .NOT. FOUND()
    RETURN
 ENDIF
 SELECT customer
-SEEK UPPER(orders->name)
+SEEK UPPER(orders->name)                        && the customer of this order: SEEK is quick, because there is an index on the name
 IF .NOT. PrintTo("invoice.prn")
    RETURN
 ENDIF
@@ -36,6 +38,6 @@ SET DEVICE TO PRINT
 @ 20, 56 SAY Money(orders->amount)
 @ 24, 8 SAY IIF(orders->paid, "Paid. Thank you!", "Please pay before " + DTOC(orders->day + terms) + ".")
 SET DEVICE TO SCREEN
-EJECT
+EJECT                                           && the page is ready
 SET PRINTER TO                          && closes the file, if it was one
 RETURN

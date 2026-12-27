@@ -1137,8 +1137,9 @@ SEEK UPPER("smi")
     SELECT n
     SELECT alias
     SELECT &name
+    SELECT (value)
 
-Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. Each area has its own table,
+Chooses the work area that everything after it works with: 1 to 6, or the name of the table that is open there. `SELECT 0`: one that is free. The number or name can also be calculated: `SELECT (old)`. Each area has its own table,
 index, filter and current record.
 
 ```ketch
@@ -1546,7 +1547,7 @@ ENDIF
 | cursor up, down | the one before, the next one |
 | `+`, `-` | a page further, or back |
 | CLR/HOME, SHIFT + CLR/HOME | the first, the last |
-| a letter | the next one that begins with it |
+| a letter | the next one that begins with it, or with it in brackets: `"(C)opy"` |
 | RETURN | this one |
 
 - **can**: `.F.` or `.T.` for the whole list, or an array with `.T.` for each element that can be chosen.

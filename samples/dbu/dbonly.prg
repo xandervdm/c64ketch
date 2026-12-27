@@ -1,12 +1,13 @@
 * Show only some of the records: a condition for field f
+* The filter works on after this procedure has ended, so it can only use variables that stay: _ff and _fv, not a LOCAL
 PROCEDURE DbOnly(f)
 LOCAL k
-IF .NOT. EMPTY(_only)
+IF .NOT. EMPTY(_only)                           && the second time: all records again
    SET FILTER TO
    _only = ""
    RETURN
 ENDIF
-k = Ask("Only where " + f + IIF(TYPE(f) = "C", " Contains,", "") + " = is, < is less than, > is more than, or Deleted records?", IIF(TYPE(f) = "C", "C=<>D", "=<>D"))
+k = Ask("Only: " + f + IIF(TYPE(f) = "C", " (C)ontains", "") + "  = is  < is less  > is more  or (D)eleted ones?", IIF(TYPE(f) = "C", "C=<>D", "=<>D"))
 IF k = " "
    RETURN
 ENDIF
@@ -35,7 +36,7 @@ CASE k = "D"
 ENDCASE
 DO Tell WITH "Looking ..."
 GO TOP
-IF EOF()
+IF EOF()                                        && the filter lets nothing through
    Ask("There are no such records. Press RETURN.", CHR(13))
    SET FILTER TO
    GO TOP

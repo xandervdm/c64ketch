@@ -1,4 +1,5 @@
 * Make a table (name is empty), or change the fields of one. The fields are records of a small table, DBUTEMP
+* It shows: a table as a list to work on. COPY STRUCTURE EXTENDED writes the fields of a table as records, and CREATE ... FROM makes a table of such records
 PROCEDURE DbFields(name)
 LOCAL c[4], h[4], ok := .F.
 DO FdErase WITH "dbutemp.dbf"
@@ -29,15 +30,14 @@ h[4] = "Decimals"
 DO WHILE .NOT. ok
    CLEAR
    @ 0, 1 SAY IIF(EMPTY(name), "A NEW TABLE", "THE FIELDS OF " + name)
-   @ 3, 45 SAY "C  text, 1 to 254 long"
-   @ 4, 45 SAY "N  number, at most 10 long"
+   @ 3, 45 SAY "C  text, up to 254 long"
+   @ 4, 45 SAY "N  number, up to 10 long"
    @ 5, 45 SAY "D  date"
    @ 6, 45 SAY "L  yes or no"
-   @ 8, 45 SAY "The decimals, and 1 for the point,"
-   @ 9, 45 SAY "are part of the length of a number"
+   @ 8, 45 SAY "The length has the point in it"
    DO FdHelp
    DBEDIT(2, 0, 21, 40, c, "FdKey", "", h)
-   IF LASTKEY() = 27
+   IF LASTKEY() = 27                            && (FdKey gives 0 for RUN/STOP and for Save)
       IF Ask("Leave without saving (Y/N)?", "YN") = "Y"
          EXIT
       ENDIF
@@ -45,6 +45,7 @@ DO WHILE .NOT. ok
       ok = FdGood()
    ENDIF
 ENDDO
+* All right: make the new table, or give the old one its new fields
 IF ok
    IF EMPTY(name)
       name = NewName("Name of the new table:", "", ".DBF")
@@ -60,15 +61,17 @@ USE
 ERASE dbutemp.dbf
 RETURN
 
+* ERASE a file, if it is there
 PROCEDURE FdErase(file)
 IF FILE(file)
    ERASE (file)
 ENDIF
 RETURN
 
+* The keys, at the bottom
 PROCEDURE FdHelp
-DO Tell WITH "RETURN change   Add a field   Insert one   Delete this one"
-@ 24, 1 SAY "Save   RUN/STOP leaves without saving"
+DO Tell WITH "RETURN: change   (A)dd a field   (I)nsert one   (D)elete this one"
+@ 24, 1 SAY "(S)ave   RUN/STOP: leave without saving"
 RETURN
 
 * A key in the list of fields
@@ -84,7 +87,7 @@ CASE LASTKEY() = 13
    IF col = 1
       @ r, c GET field_name PICTURE "@!"
    ELSEIF col = 2
-      k = Ask("The type: C, N, D or L?", "CNDL")
+      k = Ask("The type: (C), (N), (D) or (L)?", "CNDL")
       DO FdHelp
       IF k = " "
          RETURN 1
@@ -96,6 +99,7 @@ CASE LASTKEY() = 13
       @ r, c GET field_dec PICTURE "9"
    ENDIF
    READ
+   * Some kinds have only one length
    IF field_type = "D"
       REPLACE field_len WITH 8, field_dec WITH 0
    ELSEIF field_type = "L"
@@ -106,6 +110,7 @@ CASE LASTKEY() = 13
    IF (LASTKEY() = 13 .OR. col = 2) .AND. col < IIF(field_type = "N", 4, IIF(field_type = "C", 3, 2))
       KEYBOARD CHR(4) + CHR(13)                 && on to the next column
    ENDIF
+* A new field at the end, or here
 CASE k $ "AI"
    IF LASTREC() = 32
       Ask("A table has at most 32 fields. Press RETURN.", CHR(13))
@@ -135,6 +140,7 @@ CASE k = "S"
 ENDCASE
 RETURN 1
 
+* What is in record from goes to record to
 PROCEDURE FdMove(from, to)
 LOCAL a, b, c, d, e
 GO from

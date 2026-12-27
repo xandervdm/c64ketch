@@ -1,4 +1,5 @@
 * How to play
+* Only text; it is a file of its own so that it takes no memory during the game
 PROCEDURE LetHelp
 SET COLOR TO W+/N
 CLEAR

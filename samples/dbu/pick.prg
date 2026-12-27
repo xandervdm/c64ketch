@@ -1,5 +1,6 @@
 * Choose a file: gives its name, or an empty text
 FUNCTION Pick(pattern, title)
+* ADIR() gives the names of the files that fit the pattern
 LOCAL names[41], n := ADIR(pattern, names)
 CLEAR
 @ 0, 0 TO 2, 79

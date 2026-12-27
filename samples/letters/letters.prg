@@ -79,6 +79,7 @@ DO WHILE _win = 0
       dx = 0
       fire = .F.
       x = gx[p]
+      * For each player: where does he want to go (dx), and does he shoot (fire)? The rest is the same for a person and the computer
       IF p = 2 .AND. _players = 1               && the computer: look at one column in each turn
          IF rest > 0
             rest = rest - 1
@@ -114,6 +115,7 @@ DO WHILE _win = 0
             fire = JOY(0, "F")
          ENDIF
       ENDIF
+      * Move the gun
       IF dx <> 0
          x = x + dx
          IF x >= 0 .AND. x <= 144
@@ -121,6 +123,7 @@ DO WHILE _win = 0
             SPRITE(p, x + 8, 174)
          ENDIF
       ENDIF
+      * A bullet in the air goes up; without one a new one can start
       IF by[p] > 0
          by[p] = by[p] - 12
          c = bc[p]
@@ -227,5 +230,6 @@ ENDIF
 @ p * 5 + 2, 70 SAY STR(_pts[p], 6)
 RETURN
 
+* The name of a player
 FUNCTION Who(p)
 RETURN IIF(p = 1, "Player 1", IIF(_players = 1, "The computer", "Player 2"))

@@ -13,6 +13,7 @@ LOCAL old := lastname, new
 READ
 new = lastname
 IF .NOT. new == old
+   * A new name must also go into the orders of this customer, or they would lose each other
    SELECT orders                        && the orders have the name too
    REPLACE name WITH new FOR name == old
    SELECT customer

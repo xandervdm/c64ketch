@@ -1,4 +1,5 @@
 * The articles of the shop, and how many there are
+* It shows: DBEDIT() with columns of our own, and a function for the keys
 PARAMETERS shop
 SET PROCEDURE TO common
 DO Start WITH "Articles and stock", IIF(PCOUNT() > 0, shop, "")
@@ -20,6 +21,7 @@ IF LASTREC() = 0
    DO Article WITH .T.
 ENDIF
 _again = .T.
+* GoodsKey ends the list (0) to show one article; _again tells to come back to it
 DO WHILE _again
    DO Title WITH ""
    DO GoodsHelp
@@ -29,6 +31,7 @@ ENDDO
 USE
 RUN shop WITH "2" + _shop
 
+* The keys, at the bottom
 PROCEDURE GoodsHelp
 DO Keys WITH "RETURN: look or change   (N)ew   (F)ind a code   find a (T)ext   (I)n or out", "(W)hat to order   (P)rint   (D)elete   + - HOME CLR: move   RUN/STOP: leave"
 RETURN
@@ -54,7 +57,7 @@ CASE k = "N" .OR. k = "R"
 CASE k = "F"
    s = UPPER(Line("The code, or how it begins:", 10))
    IF .NOT. EMPTY(s)
-      SET SOFTSEEK ON
+      SET SOFTSEEK ON                           && if there is no such code: the next one
       SEEK s
       SET SOFTSEEK OFF
       IF EOF()
@@ -64,6 +67,7 @@ CASE k = "F"
 CASE k = "T"
    s = UPPER(Line("A word in the description:", 20))
    IF .NOT. EMPTY(s)
+      * From the next one to the end, and then once from the beginning
       n = RECNO()
       DO Tell WITH "Looking ..."
       SKIP

@@ -30,6 +30,7 @@ DO WHILE .T.
       EXIT
    ENDIF
 ENDDO
+* vx and vy: how many points it is to the other harbour. The ship goes there in n steps, 12 for each day
 d = Days(_port, dest)
 vx = (_x[dest] - _x[_port]) * 4
 vy = (_y[dest] - _y[_port]) * 8

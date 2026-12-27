@@ -1,5 +1,6 @@
 * In a harbour: the market, and what you can do
 PROCEDURE Harbour
+* g: which goods, n: how many; why: what the player is told if something is not possible
 LOCAL g, k, n, w, why := ""
 DO ShipData WITH 1
 SET COLOR TO W+/B, N/W, B
@@ -57,7 +58,7 @@ DO WHILE _over = 0
       SPRITE(0)
       IF g > 0
          IF k = "B"
-            w = MIN(_hold - Load(), INT(_cash / _price[g]))
+            w = MIN(_hold - Load(), INT(_cash / _price[g])) && what fits, and what can be paid
             IF Load() >= _hold
                why = "Your hold is full. Sell something first, or buy a bigger ship in the yard."
             ELSEIF w = 0
@@ -65,6 +66,7 @@ DO WHILE _over = 0
             ENDIF
             n = IIF(w > 0, Number("How many " + LOWER(_good[g]) + "? You can have " + LTRIM(STR(w)), w, w), 0)
             IF n > 0
+               * What they cost on average, to see later if a price is good
                _paid[g] = ROUND((_paid[g] * _has[g] + _price[g] * n) / (_has[g] + n), 0)
             ENDIF
          ELSE

@@ -1,4 +1,5 @@
 * A new order for a customer
+* It shows: a form, calculating with exact decimals, and changing two tables at the same time
 PROCEDURE NewOrder
 LOCAL no, date := today, net := 0.00, vat := 21.0, total
 DO Title WITH "ENTER AN ORDER"
@@ -17,11 +18,13 @@ READ
 IF LASTKEY() = 27
    RETURN
 ENDIF
+* Money: round once, at the end. Numbers are exact decimals, so 0.1 + 0.2 is 0.3
 total = ROUND(net * (1 + vat / 100), 2)
 @ 13, 4 SAY "VAT        " + Money(total - net)
 @ 14, 4 SAY "Total      " + Money(total)
 @ 15, 4 SAY "To be paid before " + DTOC(date + terms)
 IF Ask("Save this order (Y/N)?", "YN") = "Y"
+   * The order goes into its own table, and the amount is added to what the customer owes, with customer->
    APPEND BLANK
    REPLACE number WITH no, name WITH customer->lastname, day WITH date, amount WITH total, paid WITH .F., ;
            customer->balance WITH customer->balance + total

@@ -1,6 +1,6 @@
 * The order of the list: by field f, with an index that is there, or as in the file
 PROCEDURE DbIndex(f)
-LOCAL k := Ask("In the order of " + f + ": Make an index, Open one, or as in the File?", "MOF"), name
+LOCAL k := Ask("In the order of " + f + ": (M)ake an index, (O)pen one, or as in the (F)ile?", "MOF"), name
 DO CASE
 CASE k = "M"
    IF TYPE(f) = "L"
@@ -13,7 +13,7 @@ CASE k = "M"
    ENDIF
    DO Tell WITH "Making the index ..."
    _ff = IIF(EMPTY(_only), f, _ff)
-   IF TYPE(f) = "C"
+   IF TYPE(f) = "C"                             && a text needs UPPER()
       INDEX ON UPPER(&f) TO (name)
    ELSE
       INDEX ON &f TO (name)

@@ -1,5 +1,6 @@
 * Find a value in field f; next: the next one with the value of the last time. A text can be anywhere in the field
 PROCEDURE DbFind(f, new)
+* _sf and _sv keep the field and the value for (N)ext
 LOCAL old := RECNO()
 IF new
    _sv = DbValue(f, "Find in " + f + ":")
@@ -17,12 +18,13 @@ IF new
    GO TOP
 ELSE
    IF EMPTY(_sf)
-      Ask("Use Find first. Press RETURN.", CHR(13))
+      Ask("Use (F)ind first. Press RETURN.", CHR(13))
       RETURN
    ENDIF
    DO Tell WITH "Looking ..."
    SKIP
 ENDIF
+* A text: is it somewhere in the field? Something else must be the same. REST: from here to the end
 IF TYPE(_sf) = "C"
    LOCATE REST FOR _sv $ UPPER(&_sf)
 ELSE

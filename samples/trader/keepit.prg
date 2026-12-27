@@ -1,5 +1,6 @@
 * Keep the voyage in a table of one record. The cargo and what was paid are texts: six numbers of 6 places
 PROCEDURE KeepIt
+* The arrays go into one text each: a field can not be an array
 LOCAL g, a := "", b := "", c := ""
 DO Say WITH "Saving ..."
 FOR g = 1 TO 6

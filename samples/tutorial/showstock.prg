@@ -19,6 +19,7 @@ ENDDO
 WAIT "Press a key"
 RETURN
 
+* The top of each page
 PROCEDURE Heading
    DO Title WITH "THE STOCK"
    @ 5, 0 SAY "Code   Article                       Stock    Minimum         Price"

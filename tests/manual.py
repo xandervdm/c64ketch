@@ -103,6 +103,9 @@ def check(name, screens=()):
 manual = check('MANUAL.md')
 reference = check('REFERENCE.md')
 check('TUTORIAL.md', play())
+for d in 'DEVELOPING.md', 'COMPARE.md':
+    if os.path.exists(os.path.join(DOCS, d)):
+        check(d)
 
 functions = manual[re.search(r'^## \d+ All functions', manual, re.M).start():]
 statements = manual[re.search(r'^## \d+ All statements', manual, re.M).start():-len(functions)]
@@ -125,7 +128,7 @@ for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE', 'ENDSEQUENCE
         wrong('not in the manual: %s' % k)
     if not re.search(r'\b%s\b' % k, heads):
         wrong('not in the reference: %s' % k)
-for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md':        # links inside a document
+for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md':        # links inside a document
     t = open(os.path.join(DOCS, d), encoding='utf-8').read()
     plain = re.sub(r'```.*?```', '', t, flags=re.S)
     slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.strip().lower()).replace(' ', '-')      # as GitHub does it

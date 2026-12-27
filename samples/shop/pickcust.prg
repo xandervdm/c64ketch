@@ -9,6 +9,7 @@ ENDIF
 SELECT 2
 USE customer
 DO Order WITH "custname", "name"
+* A number, or the first letters of a name
 IF VAL(s) > 0
    SET ORDER TO 0
    DO FindNo WITH VAL(s)

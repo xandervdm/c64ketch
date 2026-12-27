@@ -14,6 +14,7 @@ ENDIF
 GO TOP
 DO WHILE .NOT. EOF()                            && sorted by hand: the best 10 stay
    n = MIN(n + 1, 11)
+   * ASORT() puts the lowest first. So the points are taken off 99,999,999: then the most points come first
    a[n] = STR(99999999 - points, 9) + captain + harbour
    ASORT(a, 1, n)
    SKIP

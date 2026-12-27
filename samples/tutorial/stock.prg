@@ -8,11 +8,11 @@ ELSE
 ENDIF
 DO WHILE choice <> 0 .AND. choice <> 5
    DO Title WITH "OUR SHOP"
-   @ 6, 30 PROMPT "Show the stock"
-   @ 7, 30 PROMPT "New article"
-   @ 8, 30 PROMPT "Change an article"
-   @ 9, 30 PROMPT "Order list"
-   @ 11, 30 PROMPT "Leave"
+   @ 6, 30 PROMPT "(S)how the stock   "
+   @ 7, 30 PROMPT "(N)ew article      "
+   @ 8, 30 PROMPT "(C)hange an article"
+   @ 9, 30 PROMPT "(O)rder list       "
+   @ 11, 30 PROMPT "(L)eave            "
    @ 14, 30 SAY LTRIM(STR(LASTREC())) + " articles"
    MENU TO choice
    DO CASE

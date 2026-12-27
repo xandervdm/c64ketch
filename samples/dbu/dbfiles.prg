@@ -1,6 +1,6 @@
 * Copy (4), rename (5) or erase (6) a file
 PROCEDURE DbFiles(what)
-LOCAL old, new, ending := Ask("A Table, an Index, a Print file, or Other?", "TIPO")
+LOCAL old, new, ending := Ask("A (T)able, an (I)ndex, a (P)rint file, or (O)ther?", "TIPO")
 IF ending = " "
    RETURN
 ENDIF
@@ -14,6 +14,7 @@ IF what = 6
    ENDIF
    RETURN
 ENDIF
+* The new name keeps the ending of the old one, so that a table stays a table
 ending = IIF("." $ old, SUBSTR(old, RAT(".", old)), "")
 new = NewName("New name, without " + ending + ":", "", ending)
 IF .NOT. EMPTY(new)

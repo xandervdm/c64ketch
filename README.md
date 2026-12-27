@@ -31,6 +31,8 @@ SUM balance TO total FOR country = "Canada"
 | [docs/MANUAL.md](docs/MANUAL.md) | the whole language explained, with examples |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | the whole language: how it works, every statement and function with examples, graphics and sound for games, all messages, what takes how long |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
+| [docs/DEVELOPING.md](docs/DEVELOPING.md) | VS Code and VICE: setting up, compiling with one key, finding mistakes |
+| [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC, TRSE and Ketch |
 | [docs/PCODE.md](docs/PCODE.md) | how it works inside |
 
 **It is young.** It has been tested in VICE and with thousands of generated programs, but not on real hardware yet.
@@ -74,5 +76,10 @@ why the result is called `.c64.prg`.)
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
 | `samples`, `bench` | programs to try. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `trader` is a bigger one, Seven Harbours: buy, sail and sell, with a ship as a sprite, colours and sound. `letters` is a fast one, Falling Letters, for one or two players: shoot the letters of a word. Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program is new. `shop`: customers, articles and stock, quotes and invoices, payments, lists and totals for a small business. `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
 | `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
-| `tools` | making tables, disk images, the speed measurement, what takes the memory |
+| `tools` | `runhere.py`: run a program with the tables in its folder (for VS Code); making tables, disk images, the speed measurement, what takes the memory |
+| `docs/REALC64.md` | a checklist for who tries Ketch on a real C64 |
 
+## Licence
+
+C64 Ketch is free software under the MIT licence: see [LICENSE](LICENSE). What you write with it is yours: you can give away or sell your programs, with or without their source.
+Work by others in it, the font and the libraries of Oscar64, is in [THIRD-PARTY.md](THIRD-PARTY.md).

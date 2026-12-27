@@ -1,8 +1,9 @@
 * Who has won?
 PROCEDURE LetEnd
+* It shows: a banner that blinks until RETURN, by drawing it again in another colour every 0.4 seconds
 LOCAL i := 0, k := 0, s, u, p, x, best
 best = MAX(_pts[1], IIF(_players = 2, _pts[2], 0))
-s = IIF(_pts[1] = _pts[2], "Nobody wins: it is a draw!", Who(IIF(_pts[1] > _pts[2], 1, 2)) + " wins!")
+s = IIF(_pts[1] = _pts[2], "Nobody wins: it is a draw!", Who(IIF(_pts[1] > _pts[2], 1, 2)) + " wins!") && a draw, or the one with more points
 SET COLOR TO W/N, N/W, N
 CLEAR
 FOR p = 1 TO 40
@@ -28,7 +29,7 @@ SET COLOR TO W+/N
 @ 22, 24 SAY "Press RETURN"
 x = 40 - INT(LEN(s) / 2)
 DO WHILE k <> 13
-   i = IIF(i = 3, 1, i + 1)
+   i = IIF(i = 3, 1, i + 1)                     && 1, 2, 3, 1, 2, 3 ...
    DO CASE
    CASE i = 1
       SET COLOR TO N/GR+

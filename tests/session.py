@@ -398,7 +398,7 @@ for drive in (), ('-1541',), ('-sd',):
     s, f, _ = chain('menu', samples, '{RET}50{RET}{STOP}n{SNAP}{DOWN}{RET}{SNAP}{RET}b{SNAP}{RET}l{STOP}{SNAP}c{SNAP}{STOP}l{UP}{RET}{SNAP}  ', disk + [('orders.dbf', orders)], more=drive,
                     find=ketch.finder(dbu_path))
     check('to a table in DBU', 'CUSTOMER' in s[4] and 'Smith\u2588' in s[4], s[4])
-    check('from the menu to a game and back', all('WHAT SHALL' in s[i] and 'Guess\u2588the' in s[i] for i in (0, 3)), s[0] + s[3])
+    check('from the menu to a game and back', all('WHAT SHALL' in s[i] and '(G)uess\u2588the' in s[i] for i in (0, 3)), s[0] + s[3])
     check('to a program with files', 'CUSTOMER.DBF\u2588' in s[1] and 'Smith & Sons' in s[2], s[1] + s[2])
     check('the end', 'Goodbye!' in s[5], s[5])
 
@@ -460,10 +460,10 @@ for drive in (), ('-sd',):
     s, f = dbu('{SNAP}oc{RET}{RIGHT}{RET}Joe{SRET}{LEFT}df{SNAP}anak{RET}{SNAP}n{SNAP}{RET}im{RET}fdub{RET}{SNAP}{RIGHT}{RIGHT}{RIGHT}o{SNAP}cland{RET}'
                '{RIGHT}{RIGHT}{RIGHT}t{SNAP} mp{RET}fout{RET}{SNAP}{STOP}{SNAP}', disk + [('orders.dbf', orders)], drive)
     bar = lambda s: [l for l in s.split('\n')[3:22] if '\u2588' in l][0]
-    check('the menu of DBU', 'Open\u2588a' in s[0] and 'Open\u2588a' in s[8], s[0])
+    check('the menu of DBU', '(O)pen\u2588a' in s[0] and '(O)pen\u2588a' in s[8], s[0])
     check('find and next', 'Find in LASTNAME' in s[1] and 'Tanaka' in bar(s[2]) and 'No more' in s[3], s[2] + s[3])
     check('an index and SEEK', 'index LASTNAME' in s[4] and 'Dubois\u2588' in bar(s[4]), s[4])
-    check('only where', 'Contains' in s[5] and 'only CITY contains LAND' in s[6], s[6])
+    check('only where', '(C)ontains' in s[5] and 'only CITY contains LAND' in s[6], s[6])
     want = [float(r['BALANCE']) for r in old if 'LAND' in r['CITY'].upper()]
     check('total', 'BALANCE: %d records, total %.2f' % (len(want), sum(want)) in s[6], s[6])
     check('on paper', sum('land' in l for l in f['OUT.TXT'].decode('latin1').split('\r')) == len(want) and b'page 1' in f['OUT.TXT'], f['OUT.TXT'])

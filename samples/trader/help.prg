@@ -1,3 +1,4 @@
+* How to play. A file of its own: it takes no memory while the game goes on
 PROCEDURE Help
 SET COLOR TO W+/B, N/W, B
 CLEAR

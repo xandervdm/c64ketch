@@ -1,6 +1,7 @@
 * Something happens at sea
 PROCEDURE Trouble
 PARAMETERS _sx, _sy                              && where the ship is: Tell() sees them too
+* t from 1 to 10 decides what happens: 1 to 3 a storm, 4 to 6 pirates, 7 no wind, 8 and 9 an empty ship, 10 people in a boat
 LOCAL t := RANDOM(10), g, n, k, luck := RANDOM(100)
 DO CASE
 CASE t <= 3
