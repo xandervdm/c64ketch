@@ -1,7 +1,7 @@
 #!/bin/sh
-#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, shop.d64, trader.d64, letters.d64, big.d64
+#   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, shop.d64, trader.d64, letters.d64, cargo.d64, cove.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
-#   ./build.sh run hello    ... or shop, trader and letters (games), dbu, hello, guess, catch, look, menu, orders, bench, big, cove (a speed test)
+#   ./build.sh run hello    ... or shop, trader, letters and cargo (games), dbu, hello, guess, catch, look, menu, orders, bench, big, cove (a speed test)
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 #   ./build.sh release      pack build/c64ketch-VERSION.zip, for people without Oscar64
@@ -59,14 +59,15 @@ python3 tools/disk.py -keep build/letters.d64 letters=build/letters.c64.prg $LET
 SHOP=""
 for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp money.kr money.kl money-db.kp payin.kp payone.kp paylist.kp owing.kp tobuy.kp totals.kp; do SHOP="$SHOP $p=build/$p"; done
 python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf exinv.dbf=samples/shop/exinv.dbf exline.dbf=samples/shop/exline.dbf expay.dbf=samples/shop/expay.dbf $PARTS || exit 1
-# The speed test for a maze chase game: build/cove.d64
+# Cargo Cove, and the speed test that came before it (build/cove.d64). -d puts all their files on the disk
+python3 compiler/ketch.py samples/cargo/cargo.prg -d || exit 1
 python3 compiler/ketch.py bench/cove.prg -d || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
     DISK=ketch
     [ "$P" = "big" ] && DISK=big
     [ "$P" = "orders" ] || [ "$P" = "look" ] && DISK=orders
-    [ "$P" = "menu" ] || [ "$P" = "dbu" ] || [ "$P" = "shop" ] || [ "$P" = "trader" ] || [ "$P" = "letters" ] || [ "$P" = "cove" ] && DISK=$P
+    [ "$P" = "menu" ] || [ "$P" = "dbu" ] || [ "$P" = "shop" ] || [ "$P" = "trader" ] || [ "$P" = "letters" ] || [ "$P" = "cove" ] || [ "$P" = "cargo" ] && DISK=$P
     [ "$P" = "guess" ] || [ "$P" = "hello" ] || [ "$P" = "catch" ] && DISK=games
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done

@@ -2857,7 +2857,7 @@ CLEAR TYPEAHEAD
 @ 12, 30 SAY "You have " + LTRIM(STR(points)) + " points"
 ```
 
-Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/trader` (a map, a ship of two sprites, sounds) and `samples/guess.prg`.
+Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/cargo` (a maze with five sprites that move all the time, and how to keep that quick), `samples/trader` (a map, a ship of two sprites, sounds) and `samples/guess.prg`.
 
 **The colours of the C64**, for `SPRITE()`: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey.
 

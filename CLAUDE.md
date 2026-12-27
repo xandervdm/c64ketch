@@ -120,6 +120,10 @@ the end of the list. The part is full (8 bytes free); KETCH.PRINT has room. Comp
 KERNAL's bus routines: serial_read(), serial_write(), open_file() and read_file() switch them off. The simulator has -stick N ($DC00), -stick1 N ($DC01), -held N and -held2 N (keys that are down: $CB and the keyboard matrix); it draws no sprites,
 but the registers are in the memory dump. Falling Letters does 16 to 21 turns a second.
 
+CARGO COVE (samples/cargo; bench/cove.prg is the speed test before it). A steady 25 turns a second: a turn waits for line 256 of the screen (NTSC: 232), and has 40 ms. 24.5 in VICE for the speed test. Four pirates is
+the most: a fifth makes 17% of the turns late. The maze is only in m[] (MazeText() in covemaze.prg), so a random one only has to fill that, with two ways out of every crossing. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
+VIC's register 53278, which tests/c64 doesn't have. A SAY of 80 characters on line 24 scrolls the screen: use CLEAR TO.
+
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and
 `print()` are for the screen only: error() uses them, and must not lead to printing, or everything calls itself in Oscar64's eyes (that cost 900 bytes).
 A drive answers for a printer that isn't there until a character is sent; then `$90` must be cleared, or the drive seems gone too. The simulator's printer: `OUT.prn`, `-noprinter`.

@@ -726,6 +726,19 @@ for g in GAME, FALL:
     c.compile()
     check('all files of the game on its disk', c.game and all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
 
+# ---- Cargo Cove. (The simulator has no screen lines and sprites never touch: so nobody is caught here) ----
+COVE = os.path.join(ROOT, 'samples/cargo/cargo.prg')
+s, f = play('cargo', open(COVE).read(), '{SNAP} {SNAP}{RET}{SNAP}q ', None, more=('-held', '63'), find=ketch.finder(COVE))
+check('the title of the cargo', 'a cannonball: 50 points' in s[0] and 'Best of today' not in s[0], s[0])
+check('RUN/STOP ends the voyage', 'GAME OVER' in s[1] and '0 points, level 1' in s[1] and s[1].count('▄██▄') == 4 and 'Boats 3' in s[1], s[1])
+check('and back to the title', 'Collect all the cargo' in s[2], s[2])
+play('cargo2', open(COVE).read(), ' ', None, 'too long', ('-held', '9', '-max', '40'), ketch.finder(COVE))      # W: up, three crossings
+m = open(os.path.join(run.OUT, 'cargo2.mem'), 'rb').read()
+at = [(m[65536 + i * 2] + (m[65552] >> i & 1) * 256 - 24, m[65537 + i * 2] - 50) for i in range(5)]
+sea = lambda x, y: all(m[0xcc00 + b // 8 * 40 + a // 8] & 15 == 6 for a in (x, x + 15) for b in (y, y + 15))
+check('the boat has sailed up and has three crates', at[0] == (152, 16) and screen.text(m).split()[:2] == ['Score', '30'], (at, screen.text(m)[:80]))
+check('everybody is on the water', all(sea(x, y) for x, y in at), at)
+
 # ---- GLIDE() ----
 s, f = play('glide', '''LOCAL l[3], c[3], y[3], e
 l[1] = "A"

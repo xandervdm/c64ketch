@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- Cargo Cove (`samples/cargo`): a maze chase game, with a boat and four pirates
+
 ## 0.9 - December 2026
 
 The first public version. Everything that was planned for version 1 is in it; it is called 0.9 because it has not run on a real C64 yet.

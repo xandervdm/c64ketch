@@ -4,7 +4,7 @@ Until now Ketch has only run in VICE and in a simulator. If you have a real C64 
 
 **First write down:** the C64 (PAL or NTSC, which model), the drive (1541, 1571, 1581, SD2IEC, Pi1541, Ultimate ...), a cartridge or another KERNAL, and the printer if there is one.
 
-You need `ketch.d64`, `games.d64`, `letters.d64`, `trader.d64` and `dbu.d64` from `build`. Use copies: the programs write on them.
+You need `ketch.d64`, `games.d64`, `letters.d64`, `trader.d64`, `cargo.d64` and `dbu.d64` from `build`. Use copies: the programs write on them.
 
 | | Do this | It should |
 |---|---|---|
@@ -21,7 +21,8 @@ You need `ketch.d64`, `games.d64`, `letters.d64`, `trader.d64` and `dbu.d64` fro
 | 11 | `games.d64`: `LOAD "CATCH",8`, joystick in port 2 | move the plate, make sounds, end after three misses |
 | 12 | `letters.d64`: `LOAD "LETTERS",8`, two joysticks | move smoothly, without flicker or rubbish |
 | 13 | `trader.d64`: `LOAD "TRADER",8` | show a ship that sails; with sound |
-| 14 | In 11 to 13: wait for something to load while there are sprites | hide them, load, and go on |
-| 15 | On an NTSC C64: the games | work as well. The sounds are a little higher |
+| 14 | `cargo.d64`: `LOAD "CARGO",8`, joystick in port 2 | move evenly; the boat goes down when a pirate touches it |
+| 15 | In 11 to 13: wait for something to load while there are sprites | hide them, load, and go on |
+| 16 | On an NTSC C64: the games | work as well. The sounds are a little higher |
 
 **If something goes wrong,** what helps most: what you did, what the screen shows (a photo is fine), and if it happens again. Write it in an issue on GitHub.

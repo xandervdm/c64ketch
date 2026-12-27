@@ -10,6 +10,7 @@ Ketch is a language for the Commodore 64, in the style of dBASE and Clipper: tab
       shop.d64      a complete program for a small business
       trader.d64    Seven Harbours: buy, sail and sell
       letters.d64   Falling Letters, for one or two players
+      cargo.d64     Cargo Cove: collect the cargo, and mind the pirates
       games.d64     two small games, and the first program of the manual
       dbu.d64       look at tables, and change them
    A real 1541 needs a minute and a half to load a program. In VICE, warp mode makes that quicker.
