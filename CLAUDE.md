@@ -159,6 +159,9 @@ A new instruction: `OPS`, `do_NAME()`, OP_TABLE, `all_ops()` and `docs/PCODE.md`
 
 ## Oscar64 pitfalls found here (commit 4a19987; more in c64base/CLAUDE.md)
 
+All tests also pass with f7bd3d5 (26 Dec 2026), which fixes what was reported in #534, #536, #537 and #538. #535 is only partly fixed: `if (fn)` works, `if (fn != nullptr)` and the test through a union still don't at -O2.
+The workarounds for the bugs below stay: not all of those were reported or tried again.
+
 - `f(i) | f(i + 1) << 8` in one expression can lose the first result (nib_word()). `x ? *p++ : 255` can lose its condition (add_get()).
 
 - `byte lo = rx, hi = ry; if (...) { lo = ry; hi = rx; }`: the second assignment was forgotten. Pass
