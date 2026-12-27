@@ -1,8 +1,8 @@
 * FALLING LETTERS: shoot the letters of the word before the other player does. For one player against the computer, or two.
 * The idea is that of "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program, the words and the pictures are new.
 * The words are in the table words.dbf: put your own in with DBU.
-* Play() has the whole game in it and calls only what is in this file, because the sprites must be off while the drive works.
-* It must be fast: no divisions (11 ms each), and GLIDE() moves all letters at once. It does some 20 turns in a second.
+* Play() has the whole game in it and calls only what is in this file, because the sprites are off while the drive works.
+* It must be fast: no divisions, and GLIDE() moves all letters at once. It does some 20 turns in a second.
 PARAMETERS back
 LOCAL again := .T.
 PUBLIC _level, _players, _word, _round, _rounds, _win, _quit, _high, _won
@@ -41,7 +41,7 @@ RETURN
 
 * One round. There are 10 columns for the letters; l[] is the letter in a column and y[] its line in points, 0: none
 PROCEDURE Play
-LOCAL l[10], y[10], gx[2], by[2], bc[2], need[2], have[2], col[10]
+LOCAL l[10], y[10], gx[2], bx[2], by[2], bc[2], need[2], have[2], col[10]
 LOCAL n := 0, m := 1, i, p, o, c, x, j, k, dx, fire, goal := 0, look := 1, slow := .F., rest := 0, wide, start
 wide = LEN(_word)
 FOR i = 1 TO 10
@@ -56,15 +56,8 @@ FOR p = 1 TO 2
    need[p] = _word
    have[p] = ""
 NEXT
-GLIDE(l, col, y, 1, 192)                        && nothing moves yet: this loads the part of Ketch with GLIDE()
-POKE(53250, gx[2] + 32)
-POKE(53248, gx[1] + 32)
-POKE(53249, 224)
-POKE(53251, 224)
-POKE(53253, 0)
-POKE(53255, 0)
-POKE(53264, 0)
-POKE(53269, 15)
+SPRITE(1, gx[1] + 8, 174, 10, 1, 1)             && the guns; 3 and 4 are their bullets
+SPRITE(2, gx[2] + 8, 174, 3, 1, 1)
 start = SECONDS()
 _win = 0
 DO WHILE _win = 0
@@ -78,8 +71,7 @@ DO WHILE _win = 0
          DO Column WITH (col[n]), _level = 1 .AND. l[n] $ need[1]
       ENDIF
    ENDIF
-   k = PEEK(203)                                && the key that is down
-   IF k = 63
+   IF PEEK(203) = 63                            && RUN/STOP is down
       _quit = .T.
       EXIT
    ENDIF
@@ -115,40 +107,18 @@ DO WHILE _win = 0
             ENDIF
          ENDIF
       ELSE
-         j = PEEK(IIF(p = 1, 56320, 56321))     && the joystick: a bit is 0 when it is pressed
-         IF j >= 128
-            j = j - 128
-         ENDIF
-         IF j >= 96 .AND. j < 127
-            IF j < 112
-               fire = .T.
-               j = j + 16
-            ENDIF
-            IF j < 120
-               dx = 6
-               j = j + 8
-            ENDIF
-            IF j < 124
-               dx = -6
-            ENDIF
-         ENDIF
-         IF p = 1 .AND. k <> 64                 && or the keys: A, D and the space bar, or the cursor keys
-            IF k = 60
-               fire = .T.
-            ELSEIF k = 10
-               dx = -6
-            ELSEIF k = 18
-               dx = 6
-            ELSEIF k = 2
-               dx = IIF(PEEK(653) = 1, -6, 6)
-            ENDIF
+         dx = JOY(3 - p, "X") * 6               && player 1 has port 2
+         fire = JOY(3 - p, "F")
+         IF p = 1 .AND. dx = 0 .AND. .NOT. fire && or the keys: A, D and the space bar, or the cursor keys
+            dx = JOY(0, "X") * 6
+            fire = JOY(0, "F")
          ENDIF
       ENDIF
       IF dx <> 0
          x = x + dx
          IF x >= 0 .AND. x <= 144
             gx[p] = x
-            POKE(53246 + p * 2, x + 32)
+            SPRITE(p, x + 8, 174)
          ENDIF
       ENDIF
       IF by[p] > 0
@@ -165,7 +135,7 @@ DO WHILE _win = 0
                need[p] = LEFT(need[p], i - 1) + SUBSTR(need[p], i + 1)
                have[p] = have[p] + j
                _pts[p] = _pts[p] + ASC(j) - 64
-               DO Blip WITH 12
+               SOUND(180, 13)
                DO Block WITH p, (have[p])
                IF p = 1 .AND. _level = 1 .AND. .NOT. j $ need[1]
                   FOR i = 1 TO 10               && the others with this letter aren't yellow any more
@@ -182,14 +152,18 @@ DO WHILE _win = 0
                have[o] = LEFT(have[o], i - 1) + SUBSTR(have[o], i + 1)
                need[o] = need[o] + j
                _pts[p] = _pts[p] + ASC(j) - 64
-               DO Blip WITH 60
+               SOUND(900, 13)
                DO Block WITH o, (have[o])
                DO Points WITH p
             ENDIF
          ELSEIF by[p] < 2
             by[p] = 0
          ENDIF
-         POKE(53251 + p * 2, IIF(by[p] = 0, 0, by[p] + 50))
+         IF by[p] = 0
+            SPRITE(p + 2)                       && gone
+         ELSE
+            SPRITE(p + 2, bx[p], by[p])
+         ENDIF
       ELSEIF fire
          i = 1                                  && above which column is the gun
          DO WHILE x > 8
@@ -198,12 +172,12 @@ DO WHILE _win = 0
          ENDDO
          bc[p] = i
          by[p] = 162
-         POKE(53250 + p * 2, gx[p] + 32)
-         POKE(53251 + p * 2, 212)
+         bx[p] = gx[p] + 8
+         SPRITE(p + 2, bx[p], 162, IIF(p = 1, 10, 3), 2, 1)
       ENDIF
    NEXT
 ENDDO
-POKE(53269, 0)
+SPRITE(0)
 IF _win > 0
    _pts[_win] = _pts[_win] + 100 + INT((SECONDS() - start) / 10)
    _won = _won + STR(_win, 1)
@@ -219,13 +193,6 @@ ELSE
    SET COLOR TO W/N
 ENDIF
 @ 0, c CLEAR TO 23, c + 1
-RETURN
-
-* A short sound that ends by itself
-PROCEDURE Blip(f)
-POKE(54276, 16)
-POKE(54273, f)
-POKE(54276, 17)
 RETURN
 
 * The letters that player p has, in their places in the word

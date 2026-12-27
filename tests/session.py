@@ -30,7 +30,7 @@ def play(name, source, keys, disk, end='back to BASIC', more=(), find=lambda nam
         path = os.path.join(run.OUT, '%s.%d' % (name, i))
         if os.path.exists(path):
             open(path, 'wb').close()
-    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts)
+    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts, game=c.game)
     check(name + ' ends', how.startswith(end), how)
     shots = []
     for i in range(1, keys.count('{SNAP}') + 1):
@@ -724,7 +724,7 @@ on_disk = open(os.path.join(ROOT, 'build.sh')).read().replace(';', ' ')
 for g in GAME, FALL:
     c = ketch.Compiler(open(g).read(), ketch.finder(g), os.path.basename(g)[:-4].upper())
     c.compile()
-    check('all files of the game on its disk', all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
+    check('all files of the game on its disk', c.game and all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
 
 # ---- GLIDE() ----
 s, f = play('glide', '''LOCAL l[3], c[3], y[3], e
@@ -758,6 +758,98 @@ check('the tiles', (dots(1, 10), dots(1, 20), dots(1, 78)) == (list(range(9, 17)
 check('further, and one at the bottom', (dots(2, 10), dots(2, 78)) == (list(range(11, 19)), []), (dots(2, 10), dots(2, 78)))
 check('the lines', [l.strip() for l in s[1].split('\n')[20:23]] == ['11', '0', '0'], s[1])
 check('no array', 'wrong type' in s[2], s[2])
+
+# ---- KETCH.GAME: sprites, lines, joystick, sound ----
+s, f = play('graphics', """LOCAL i
+CLEAR
+SHAPE(1)
+SHAPE(1, 1, "########################")
+SHAPE(1, 2, "#......................##......................#")
+SHAPE(2)
+SHAPE(2, 1, "#")
+SHAPE(2, 21, "                       #")
+SPRITE(1, 100, 50, 7)
+SPRITE(2, 100, 90, 2, 2)
+SPRITE(3, 240, 90, 5, 1, 2)
+SPRITE(4, -10, 150, 3)
+SPRITE(5, 400, 100, 3)
+SPRITE(6, 300, 100, 3)
+SPRITE(6)
+?? HIT(1, 2), HIT(1, 5), HIT(5, 5), HIT(4, 4), HIT(6, 6)
+SPRITE(2, 120, 52)
+?? "", HIT(1, 2)
+SPRITE(2, 100, 52)
+?? "", HIT(1, 2)
+SPRITE(2, 90, 40)
+?? "", HIT(1, 2)
+SPRITE(2, 77, 30)
+?? "", HIT(2, 1)
+SPRITE(2, 77, 29.7)
+?? "", HIT(2, 1)
+SPRITE(2, 280, 131)
+?? "", HIT(2, 3)
+SPRITE(2, 280, 132)
+?? "", HIT(3, 2)
+WAIT ""
+USE customer
+? "x"
+WAIT ""
+CLEAR
+LINE(0, 199, 319, 199)
+LINE(-50, 100, 400, 120)
+LINE(200, 300, 200, -20)
+PLOT(7, 60)
+PLOT(8, 61)
+PLOT(9, 61)
+PLOT(9, 61, 0)
+PLOT(10, 61, 2)
+PLOT(11, 61)
+PLOT(11, 61, 2)
+PLOT(320, 10)
+PLOT(-1, 10)
+PLOT(10, 200)
+SET COLOR TO GR+/B
+LINE(250, 60, 300, 60)
+SOUND(440, 9)
+SOUND(1000, 40, "N", 3)
+WAIT ""
+""", '{SNAP} {SNAP} {SNAP}  ', disk)
+def mem(name, i):
+    d = open(os.path.join(run.OUT, '%s.%d' % (name, i)), 'rb').read()
+    return d[:65536], d[65536:]
+m, io = mem('graphics', 1)
+check('hits', s[0].split() == '.F. .F. .F. .T. .F. .F. .T. .F. .T. .F. .T. .F.'.split(), s[0])
+check('the sprites', (io[0x15], io[0x10], io[0x17], io[0x1d]) == (0b11111, 0b110110, 0b100, 0b100) and list(m[0xcff8:0xcffd]) == [253, 254, 253, 253, 253], (io[:0x2f], m[0xcff8:0xd000]))
+check('their places', (io[0], io[1], io[4], io[5], io[9]) == (124, 100, 8, 140, 0) and [c & 15 for c in io[0x27:0x2c]] == [7, 2, 5, 3, 3], io[:0x2f])
+check('the pictures', m[0xff40:0xff4c] == b'\xff\xff\xff\x80\0\1\x80\0\1\0\0\0' and m[0xff80:0xffbf] == b'\x80' + bytes(61) + b'\1', m[0xff40:0xffbf])
+check('no sprites after the drive has worked', mem('graphics', 2)[1][0x15] == 0)
+m, io = mem('graphics', 3)
+dot = lambda x, y: m[0xe000 + y // 8 * 320 + x // 8 * 8 + y % 8] >> (7 - x % 8) & 1
+check('lines', all(dot(x, 199) for x in range(320)) and all(dot(200, y) for y in range(200)) and all(dot(x, 60) for x in range(250, 301)) and not dot(249, 60) and not dot(301, 60))
+check('a line from outside to outside', all(dot(x, round(100 + (x + 50) * 20 / 450 + d)) for x in range(0, 320, 7) for d in (0,)) or all(any(dot(x, 100 + (x + 50) * 20 // 450 + d) for d in (0, 1)) for x in range(320)))
+check('points', [dot(x, y) for x, y in ((7, 60), (8, 61), (9, 61), (10, 61), (11, 61), (0, 10), (319, 10), (319, 9), (0, 11))] == [1, 1, 0, 1, 0, 0, 0, 0, 0])
+check('their colours', m[0xcc00 + 7 * 40 + 32] == 0x76 and m[0xcc00 + 7 * 40 + 30] == 0x16, hex(m[0xcc00 + 7 * 40 + 32]))
+check('sounds', (io[0x400] | io[0x401] << 8, io[0x404], io[0x405]) == (440 * 17 + 13, 17, 9) and (io[0x40e] | io[0x40f] << 8, io[0x412], io[0x413]) == (17031, 129, 11), io[0x400:0x419])
+
+ways = """@ 0, 0 SAY JOY(1, "X")
+@ 1, 0 SAY JOY(1, "Y")
+@ 2, 0 SAY JOY(1, "F")
+@ 3, 0 SAY JOY(2, "x")
+@ 4, 0 SAY JOY(2, "y")
+@ 5, 0 SAY JOY(2, "f")
+@ 6, 0 SAY JOY(0, "X")
+@ 7, 0 SAY JOY(0, "Y")
+@ 8, 0 SAY JOY(0, "F")
+WAIT ""
+"""
+for more, want in (((), '0 0 .F. 0 0 .F. 0 0 .F.'), (('-stick', '107', '-stick1', '245'), '1 1 .F. -1 0 .T. 0 0 .F.'), (('-held', '10', '-held2', '60'), '0 0 .F. 0 0 .F. -1 0 .T.'),
+                   (('-held', '18', '-held2', '9'), '0 0 .F. 0 0 .F. 1 -1 .F.'), (('-held', '2', '-held2', '7'), '0 0 .F. 0 0 .F. 1 1 .F.'), (('-held', '2', '-held2', '15'), '0 0 .F. 0 0 .F. -1 0 .F.'),
+                   (('-held', '7', '-held2', '52'), '0 0 .F. 0 0 .F. 0 -1 .F.')):
+    s, f = play('joy', ways, '{SNAP}  ', disk, more=more)
+    check('joystick and keys %s' % (more,), s[0].split() == want.split(), s[0].split())
+s, f = play('gamebad', ''.join('BEGIN SEQUENCE\n   %s\nRECOVER\n   ? MESSAGE()\nEND\n' % c for c in ('SPRITE(9)', 'SPRITE(1, 2)', 'SPRITE(1, 2, 3, 4, 3)', 'SHAPE(3)', 'SHAPE(1, 22, "x")', 'SHAPE(1, 21, SPACE(25))',
+            'JOY(3, "X")', 'JOY(2, "Q")', 'SOUND(1, 2, "Z")', 'SOUND(1, 2, "T", 4)', 'HIT(1, 0)', 'LINE(0, 0, 1, 1, 3)', 'LINE(0, 0, 9999, 1)', 'SHAPE(1, 1, 5)', 'SPRITE("a")')) + 'WAIT ""\n', '{SNAP}  ', disk)
+check('mistakes with the graphics', s[0].count('wrong arguments') == 12 and s[0].count('not on the screen') == 1 and s[0].count('wrong type') == 2, s[0])
 
 # ---- A packed program: it unpacks itself, and can be RUN again ----
 import squeeze

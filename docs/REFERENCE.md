@@ -240,7 +240,7 @@ A name has at most 16 characters with its ending. Capitals make no difference. W
 | `NAME.KR` | the same program for `RUN` from another Ketch program |
 | `*.KP` | procedures from other files, loaded when they are called. They belong to one program |
 | `NAME.KL` | the line numbers, for messages. Without it the message has a "place" instead of a line |
-| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk |
+| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk, and `KETCH.GAME` for a program with [graphics](#graphics-and-sound) |
 | `*.DBF`, `*.64X` | tables and indexes |
 | `*.PRN` | what was printed to a file |
 
@@ -2035,7 +2035,7 @@ For games: moves a number of letters down, smoothly, all in one call. The first 
 - **step**: how many points further, at most 9. **bottom**: a tile that would come below this point disappears, and its number in *lines* becomes 0.
 
 A tile has the colours that are there already, so give its column a colour first, with `SET COLOR` and `@ ... CLEAR TO`. To take a tile away, clear that part of the screen and make its line 0. Ten tiles take
-some 12 thousandths of a second. The first call can load a part of Ketch from the disk: make that one before the game begins. `samples/letters` is an example.
+some 12 thousandths of a second. `samples/letters` is an example.
 
 ```ketch
 LOCAL letter[2], column[2], line[2]
@@ -2051,6 +2051,24 @@ DO WHILE line[1] > 0
    GLIDE(letter, column, line, 1, 100)
 ENDDO
 @ 20, 0 SAY "Both are down"
+```
+
+### HIT(a, b)
+
+Do sprites a and b touch: do they have a point in the same place? 1 to 8. A sprite that is off, or outside of the screen, touches nothing. If one of the two is shown twice as big, only the rectangles of 24 by 21 (or 48 by 42) points count.
+
+```ketch
+SHAPE(1)
+SHAPE(1, 1, "########")
+SPRITE(1, 100, 50, 7)
+SPRITE(2, 104, 50, 3)
+? HIT(1, 2)
+SPRITE(2, 108, 50)
+? HIT(1, 2)
+```
+```output
+.T.
+.F.
 ```
 
 ### IIF(condition, a, b)
@@ -2095,6 +2113,25 @@ The number without its decimals; it doesn't round.
 
 Is there a printer? `.T.` too when it prints to a file.
 
+### JOY(port, what)
+
+What a joystick does now. *port* is 1 or 2; most games use 2. **0** means the keys: W, A, S and D or the cursor keys, and the space bar for the button. More keys at the same time work too.
+
+| what | gives |
+|---|---|
+| `"X"` | -1 left, 1 right, 0 none |
+| `"Y"` | -1 up, 1 down, 0 none |
+| `"F"` | `.T.` as long as the button is pressed |
+
+```ketch
+? JOY(2, "X"), JOY(2, "Y"), JOY(2, "F")
+```
+```output
+         0          0 .F.
+```
+
+So `x = x + JOY(2, "X") * 4` moves something. Keys that are pressed are also remembered for `INKEY()`: use `CLEAR TYPEAHEAD` after the game. A joystick in port 1 types characters by itself, because it shares its wires with the keyboard.
+
 ### LASTKEY()
 
 The number of the last key that was used. 27 is RUN/STOP, 13 RETURN.
@@ -2135,6 +2172,20 @@ The number of characters, or of elements.
 ```
 ```output
          5
+```
+
+### LINE(x1, y1, x2, y2 [, how])
+
+Draws a line between two points of the screen, x 0 to 319 and y 0 to 199. What is outside of the screen isn't drawn; the numbers can be -4,096 to 4,095.
+
+*how*: 1 draws, as without it; 0 takes the line away; 2 turns every point round, so that the same line once more takes it away again.
+
+After a `SET COLOR` the line gets its colours. The C64 has two colours for each block of 8 by 8 points, so what else is in such a block changes with it. A line over the whole screen takes 60 thousandths of a second.
+
+```ketch
+CLEAR
+LINE(0, 0, 319, 199)
+LINE(0, 199, 319, 0)
 ```
 
 ### LOWER(text)
@@ -2228,6 +2279,17 @@ RETURN IIF(PCOUNT() = 1, a * a, a * b)
 ### PEEK(address)
 
 For who knows the C64: a byte of its memory. `PEEK(56320)` is the joystick in port 2. (Not in Clipper.)
+
+### PLOT(x, y [, how])
+
+Draws one point, as [LINE()](#linex1-y1-x2-y2--how) does. For more points in a row `LINE()` is much quicker.
+
+```ketch
+CLEAR
+FOR i = 1 TO 100
+   PLOT(RANDOM(320) - 1, RANDOM(200) - 1)
+NEXT
+```
 
 ### POKE(address, value)
 
@@ -2347,6 +2409,35 @@ See the example at [SELECT](#select).
 
 Tells Ketch where the paper is: these are the new `PROW()` and `PCOL()`. Nothing is printed.
 
+### SHAPE(picture [, line, text])
+
+Makes a picture for [SPRITE()](#spriten--x-y--colour--picture--size). *picture* is 1 or 2. `SHAPE(1)` makes it empty: begin with that.
+
+With a line, 1 to 21, and a text: each character is a point, 24 on a line. A blank or a `.` is an empty point, any other character a full one. A text of more than 24 characters goes on in the next lines, so ten lines fit in one text.
+
+```ketch
+SHAPE(1)
+SHAPE(1, 1, "...##...")
+SHAPE(1, 2, "..####..")
+SHAPE(1, 3, "########")
+SPRITE(1, 150, 90, 1)
+```
+
+There are no more than two pictures. For something that seems to walk, change between them.
+
+### SOUND(frequency, ticks [, wave [, voice]])
+
+A sound that fades out by itself, while the program goes on. *frequency* and *ticks* as for [TONE()](#tonefrequency-ticks): 440 is an A, 18 ticks are a second. The length is about right: the C64 knows only some lengths. At most 3,800 and 255; frequency 0 is silence.
+
+*wave*: `"T"` soft (as without it), `"S"` sharp, `"P"` hollow, `"N"` noise, for a shot or the sea. *voice*: 1 to 3, for more sounds at the same time; without it 1. A new sound in a voice ends the old one.
+
+```ketch
+SOUND(440, 20)                          && a chord
+SOUND(554, 20, "T", 2)
+SOUND(659, 20, "T", 3)
+? "The program goes on"
+```
+
 ### SPACE(n)
 
 n blanks: for the first value of a field in a form.
@@ -2356,6 +2447,24 @@ n blanks: for the first value of a field in a form.
 ```
 ```output
 [   ]
+```
+
+### SPRITE(n [, x, y [, colour [, picture [, size]]]])
+
+Shows sprite n, 1 to 8, or moves it. `SPRITE(n)` alone switches it off, `SPRITE(0)` all of them. See [Sprites](#sprites).
+
+- **x, y**: where its top left corner comes, in points: x 0 to 319, y 0 to 199. It can be partly outside of the screen: x from -23, y from -20. Further away it isn't seen. Decimals are left out, so `x = x + 0.5` gives a slow one.
+- **colour**: 0 to 15, see [Graphics and sound](#graphics-and-sound). Without it the colour stays as it is.
+- **picture**: 1 or 2, made with `SHAPE()`. Without it the one that it has, at first 1.
+- **size**: 2 is twice as wide and high, 1 is normal. A sprite that was off gets size 1.
+
+Where sprites overlap, the one with the lowest number is in front. A move takes 2 thousandths of a second.
+
+```ketch
+SHAPE(1)
+SHAPE(1, 1, "########################")
+SPRITE(1, 100, 50, 7)
+SPRITE(2, 100, 80, 3, 1, 2)
 ```
 
 ### SQRT(number)
@@ -2586,17 +2695,22 @@ $$1,234.50
 
 # Graphics and sound
 
-The screen is a picture of 640 by 200 points. Ketch draws its characters in it: 80 across, 25 down, each 8 points wide and 8 high. There are no statements for single points or lines at any angle yet. What there is:
+The screen is a picture of **320 by 200 points**. Point 0, 0 is at the top left. A character is 4 points wide and 8 high: that gives the 80 columns and 25 lines. So the character at line 5, column 10 begins at point 40, 40.
 
 | | |
 |---|---|
+| lines and points | [LINE()](#linex1-y1-x2-y2--how), [PLOT()](#plotx-y--how) |
 | boxes | [@ ... TO](#--to) |
-| lines, blocks, shades, bars | the characters below, with `SAY` and [REPLICATE()](#replicatetext-n) |
+| blocks, shades, bars | the characters below, with `SAY` and [REPLICATE()](#replicatetext-n) |
 | colours | [SET COLOR](#set-color), and `@ ... CLEAR TO` for a coloured block |
+| sprites: pictures that move over the screen | [SHAPE()](#shapepicture--line-text), [SPRITE()](#spriten--x-y--colour--picture--size), [HIT()](#hita-b) |
 | letters that move smoothly | [GLIDE()](#glideletters-columns-lines-step-bottom) |
-| sprites: pictures that move over the screen | with [POKE()](#pokeaddress-value), see below |
-| joystick, keys that are held | with [PEEK()](#peekaddress), see below |
-| sound | [TONE()](#tonefrequency-ticks), or with `POKE()`, see below |
+| joystick, keys that are held | [JOY()](#joyport-what) |
+| sound | [SOUND()](#soundfrequency-ticks--wave--voice) goes on by itself, [TONE()](#tonefrequency-ticks) waits until it is over |
+| chance, time | [RANDOM()](#randomn), [SECONDS()](#seconds) |
+
+The functions `LINE`, `PLOT`, `SHAPE`, `SPRITE`, `HIT`, `GLIDE`, `JOY` and `SOUND` are in a part of Ketch of their own, `KETCH.GAME`. The compiler only puts it on the disk of a program that uses one of them, and it is loaded at the first one.
+On a stock 1541 that takes 8 seconds: do it before the game begins, for example with `SPRITE(0)`. None of them are in Clipper.
 
 ## Characters to draw with
 
@@ -2629,144 +2743,122 @@ NEXT
 
 `▄` and `▀` are half a line high: with them a drawing has 50 lines instead of 25.
 
+A chart with lines:
+
+```ketch
+LOCAL v[6], i
+v[1] = 30
+v[2] = 55
+v[3] = 42
+v[4] = 80
+v[5] = 95
+v[6] = 70
+CLEAR
+LINE(40, 20, 40, 140)                   && the axes
+LINE(40, 140, 260, 140)
+SET COLOR TO GR+/B
+FOR i = 2 TO 6
+   LINE(i * 40 - 40, 140 - v[i - 1], i * 40, 140 - v[i])
+NEXT
+SET COLOR TO
+FOR i = 1 TO 6
+   @ 18, i * 10 SAY SUBSTR("JanFebMarAprMayJun", i * 3 - 2, 3)
+NEXT
+```
+
 ## Sprites
 
-A sprite is a picture of 24 by 21 points that the C64 shows over the screen, and that can be moved without drawing anything again. Its points are twice as wide as those of the characters: for sprites the screen is 320 by 200. There are 8, with number 0 to 7,
-but in Ketch there is only room for **two different pictures**, at 65344 and 65408. More sprites can show the same picture.
-
-| What | `POKE` |
-|---|---|
-| a picture | 63 bytes from 65344, or from 65408: 21 lines of 3 bytes. In a byte the points count 128, 64, 32, 16, 8, 4, 2, 1 from left to right |
-| which picture sprite n shows | `POKE(53240 + n, 253)` for the one at 65344, 254 for the one at 65408 |
-| its colour | `POKE(53287 + n, colour)`, 0 to 15 |
-| its place | `POKE(53248 + n * 2, x + 24)`, `POKE(53249 + n * 2, y + 50)`, for x 0 to 319 and y 0 to 199 |
-| if x + 24 is more than 255 | take 256 off it, and add the bit of the sprite to 53264 |
-| which are seen | 53269: the bits of the sprites together, 0 for none |
-| twice as wide, twice as high | 53277, 53271: the bits |
-
-The bit of sprite 0 is 1, of sprite 1 it is 2, then 4, 8, 16, 32, 64 and 128. The colours: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey.
-
-- **Switch the sprites off (`POKE(53269, 0)`) before anything is loaded from the disk**: a table, a procedure from another file, or a part of Ketch. Loading can go wrong while they are on.
-- The pictures are in the memory where a line for the printer is made. After printing, put them there again.
-- One `POKE` takes 1.3 thousandths of a second. Keep the loop that moves things short.
+A sprite is a picture of 24 by 21 points that the C64 shows over the screen. It can be moved without drawing anything again, and what is behind it stays. There are 8 of them, but in Ketch only **two different pictures** at a time: more sprites can show the same one, each in its own colour.
 
 A ball that bounces until a key is pressed:
 
 ```ketch
-LOCAL x := 100, y := 80, dx := 2, dy := 1, px
+LOCAL x := 100, y := 80, dx := 2, dy := 1
 CLEAR
 @ 12, 30 SAY "Press a key to stop"
-POKE(53269, 0)
-DO Ball
-POKE(53240, 253)                        && sprite 0 shows the picture at 65344
-POKE(53287, 7)                          && in yellow
-POKE(53277, 0)
-POKE(53271, 0)
-POKE(53269, 1)                          && and is on
-DO WHILE PEEK(203) = 64
+SHAPE(1)                                && picture 1, first empty
+SHAPE(1, 1, "     ######")
+SHAPE(1, 2, "   ##########")
+SHAPE(1, 3, "  ############")
+SHAPE(1, 4, " ####  ########")
+SHAPE(1, 5, " ###  #########")
+SHAPE(1, 6, "################")
+SHAPE(1, 7, "################")
+SHAPE(1, 8, "################")
+SHAPE(1, 9, " ##############")
+SHAPE(1, 10, " ##############")
+SHAPE(1, 11, "  ############")
+SHAPE(1, 12, "   ##########")
+SHAPE(1, 13, "     ######")
+SPRITE(1, x, y, 7)                      && sprite 1 in yellow
+DO WHILE INKEY() = 0
    x = x + dx
    y = y + dy
-   IF x < 2 .OR. x > 302
+   IF x < 1 .OR. x > 303
       dx = -dx
    ENDIF
-   IF y < 1 .OR. y > 185
+   IF y < 1 .OR. y > 186
       dy = -dy
    ENDIF
-   px = x + 24
-   IF px > 255
-      POKE(53248, px - 256)
-      POKE(53264, 1)
-   ELSE
-      POKE(53248, px)
-      POKE(53264, 0)
-   ENDIF
-   POKE(53249, y + 50)
+   SPRITE(1, x, y)
 ENDDO
-POKE(53269, 0)
-CLEAR TYPEAHEAD
+SPRITE(0)                               && no sprites any more
+```
+
+- **Loading switches the sprites off.** They take time from the processor, and then the C64 can misread the drive. So Ketch switches them off when it uses the disk or the printer: for a table, a procedure from another file, or a part of Ketch. `SPRITE()` with
+  their places shows them again. The best is a loop that needs nothing from the disk.
+- The pictures are in the memory where a line for the printer is made. After printing, and after `RUN`, make them again.
+- With `POKE()` you can use what else the C64 has: `POKE(53276, bits)` for sprites of more colours, `POKE(53275, bits)` to let them go behind the characters. The bits are 1 for sprite 1, 2 for sprite 2, then 4, 8, 16, 32, 64, 128.
+
+## A small game
+
+Catch what falls, with a joystick in port 2 or the keys A and D. It ends when you miss three. (It is `samples/catch.prg`: `./build.sh run catch`.)
+
+```ketch
+LOCAL x := 150, fx := 50, fy := 0, points := 0, missed := 0
 CLEAR
-
-* The picture: 16 points wide and 14 high, the rest empty
-PROCEDURE Ball
-LOCAL i
-FOR i = 0 TO 62
-   POKE(65344 + i, 0)
-NEXT
-DO Line WITH 0, ".....######....."
-DO Line WITH 1, "...##########..."
-DO Line WITH 2, "..############.."
-DO Line WITH 3, ".####..########."
-DO Line WITH 4, ".###..#########."
-FOR i = 5 TO 8
-   DO Line WITH i, "################"
-NEXT
-DO Line WITH 9, ".##############."
-DO Line WITH 10, ".##############."
-DO Line WITH 11, "..############.."
-DO Line WITH 12, "...##########..."
-DO Line WITH 13, ".....######....."
-RETURN
-
-* One line of the picture: 8 characters are one byte
-PROCEDURE Line(n, s)
-LOCAL b, i, sum, bit
-FOR b = 0 TO 1
-   sum = 0
-   bit = 128
-   FOR i = 1 TO 8
-      IF SUBSTR(s, b * 8 + i, 1) = "#"
-         sum = sum + bit
-      ENDIF
-      bit = bit / 2
-   NEXT
-   POKE(65344 + n * 3 + b, sum)
-NEXT
-RETURN
+SHAPE(1)
+SHAPE(1, 1, "##                    ##")
+SHAPE(1, 2, " ##                  ##")
+SHAPE(1, 3, "  ####################")
+SHAPE(1, 4, "   ##################")
+SHAPE(2)
+SHAPE(2, 1, "   ##")
+SHAPE(2, 2, "  ####")
+SHAPE(2, 3, " ######")
+SHAPE(2, 4, "  ####")
+SHAPE(2, 5, "   ##")
+LINE(0, 199, 319, 199)
+SPRITE(1, x, 180, 3, 1)                 && the plate
+SPRITE(2, fx, fy, 7, 2)                 && what falls
+DO WHILE missed < 3
+   x = x + (JOY(2, "X") + JOY(0, "X")) * 5
+   x = MIN(MAX(x, 0), 296)
+   SPRITE(1, x, 180)
+   fy = fy + 2 + points / 10            && faster and faster
+   SPRITE(2, fx, fy)
+   IF HIT(1, 2)
+      points = points + 1
+      SOUND(880, 4)
+      fy = 0
+   ELSEIF fy > 195
+      missed = missed + 1
+      SOUND(110, 9, "S")
+      fy = 0
+   ENDIF
+   IF fy = 0
+      fx = RANDOM(300)
+      @ 0, 0 SAY points
+   ENDIF
+ENDDO
+SPRITE(0)
+CLEAR TYPEAHEAD
+@ 12, 30 SAY "You have " + LTRIM(STR(points)) + " points"
 ```
 
-Making a big picture like this takes some seconds. `samples/trader/shipdata.prg` has a quicker way: two letters for each byte.
+Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/trader` (a map, a ship of two sprites, sounds) and `samples/guess.prg`.
 
-## Joystick and keys
-
-`INKEY()` tells which keys were pressed. A game must know what is held **now**:
-
-- `PEEK(203)` is the key that is down, with a number of its own: 64 none, 60 the space bar, 10 A, 18 D, 9 W, 13 S, 2 cursor right and left, 7 cursor down and up, 1 RETURN, 63 RUN/STOP.
-  `PEEK(653)` is 1 while SHIFT is held. Use `CLEAR TYPEAHEAD` afterwards: the keys were remembered for `INKEY()` too.
-- `PEEK(56320)` is the joystick in port 2, `PEEK(56321)` the one in port 1. The bits are 1 up, 2 down, 4 left, 8 right and 16 fire, and a bit is **0** when it is pressed.
-
-```ketch
-IF Stick(4)
-   ? "To the left"
-ENDIF
-IF Stick(16)
-   ? "Fire"
-ENDIF
-
-* Is the joystick in port 2 pushed this way?
-FUNCTION Stick(bit)
-RETURN INT(PEEK(56320) / bit) % 2 = 0
-```
-
-## Sound that goes on
-
-The program waits while `TONE()` sounds. With `POKE()` it doesn't:
-
-```ketch
-POKE(54296, 12)                         && how loud, 0 to 15
-POKE(54277, 9)                          && it fades out by itself
-POKE(54278, 0)
-DO Ping WITH 40
-? "The program goes on"
-
-* f: how high, 1 to 255
-PROCEDURE Ping(f)
-POKE(54276, 16)
-POKE(54273, f)
-POKE(54276, 17)                         && 16 is a soft sound; 32 and 33 is a sharp one, 128 and 129 noise
-RETURN
-```
-
-Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/trader` (a drawing, a ship of two sprites) and `samples/guess.prg`.
+**The colours of the C64**, for `SPRITE()`: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey.
 
 ---
 
@@ -2873,6 +2965,7 @@ Thousandths of a second on a C64, measured. They help to choose between two ways
 | `a[i]` | 0.7 | `@ ... SAY`, 5 or 40 characters | 3, 9 |
 | `LEN()`, `EOF()`, `PEEK()` | 0.5 | `@ ... SAY` of a number, with a picture | 6, 10 |
 | most other functions | 1 to 2 | `CLEAR` | 50 |
+| `SPRITE()`, `HIT()`, `JOY()`, `PLOT()` | 2 | `LINE()` over the whole screen | 60 |
 | `SKIP` in a table in memory | 2 | `?` at the bottom: the screen scrolls | 95 |
 | using a number field | 2 | reading 1,000 characters on a 1541, on a fast drive | 2,500, 200 |
 
@@ -2937,4 +3030,4 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | floating point | exact decimals, at most 10 digits |
 | PgUp, PgDn, Esc, Home, End | `-`, `+`, RUN/STOP, CLR/HOME, SHIFT + CLR/HOME |
 
-New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `GLIDE()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.
+New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `LINE()`, `PLOT()`, `SPRITE()`, `SHAPE()`, `HIT()`, `GLIDE()`, `JOY()`, `SOUND()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.

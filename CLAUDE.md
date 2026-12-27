@@ -21,7 +21,7 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
 APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others.
-The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. The game POKEs two sprites to $FF40 and $FF80 (the line of the printer; bank 3, pointers at $CFF8). They must be off while anything is loaded, so they are only on while a routine calls nothing but trader.prg itself. samples/letters does the same with guns and bullets; GLIDE() (runtime/printer.h, in KETCH.PRINT: call it once before the sprites are on) moves all letters by points; its loop does 16 to 26 turns a second: a division costs 4 to 9 ms, PEEK 0.5, POKE 1.3, SAY 2.8, a comparison 0.5: more in docs/REFERENCE.md, "How long things take". The simulator has -stick N ($DC00) and -held N ($CB). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
+The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. Both games use KETCH.GAME (below). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
@@ -29,7 +29,7 @@ so a number is found without a second index. On a 1541 every part of the runtime
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (60 bytes free; cleared by start_up(), so not for what main() sets before that)
     $0880-$964F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES or COPY (tools/pack.py tells what is free)
+    $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY or GAME (tools/pack.py tells what is free)
     $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BD00-$C3FF  cells, bind[]   $C400-$C52F  state of the selected table (dbf_state)   $C530-$CBFF  variables, stack
@@ -114,6 +114,11 @@ chips are switched off.
 
 ARRAYS. A cell of type A: v0 is the first element, D how many. Elements are ordinary cells behind the private ones (vtop) or before the public ones (ptop), so collect(), leave() and
 the rest need to know nothing about them. The functions for them are in KETCH.PRINT, because there is room and a list can use them while it prints.
+
+GRAPHICS (game.h, KETCH.GAME). SPRITE, SHAPE, HIT, JOY, SOUND, PLOT, LINE and GLIDE. The screen has 320 x 200 points (a character is 4 wide). do_FUNC() calls game() for every function from F_GLIDE on, so new ones for this part go at
+the end of the list. The part is full (8 bytes free); KETCH.PRINT has room. Compiler.game tells if the disk needs it. The two pictures are at $FF40 and $FF80, the line of the printer (bank 3, pointers at $CFF8). Sprites disturb the
+KERNAL's bus routines: serial_read(), serial_write(), open_file() and read_file() switch them off. The simulator has -stick N ($DC00), -stick1 N ($DC01), -held N and -held2 N (keys that are down: $CB and the keyboard matrix); it draws no sprites,
+but the registers are in the memory dump. Falling Letters does 16 to 21 turns a second.
 
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and
 `print()` are for the screen only: error() uses them, and must not lead to printing, or everything calls itself in Oscar64's eyes (that cost 900 bytes).

@@ -240,38 +240,6 @@ static void arrays(byte what, byte x) {
     if (!stopped) set_int(x, r);
 }
 
-// GLIDE(letters, columns, lines, step, bottom): every letter whose line isn't 0 goes down by step points. A letter is a
-// tile of one cell, two characters wide: its first half full, its second half the letter in reverse. The colours are those
-// that the cells have. One that would come below bottom is taken away, and its line becomes 0.
-// For speed: the numbers are read from the cells as they are, so they must be whole ones from 0 to 200.
-static void glide(byte x) {
-    byte step = place(x + 3, 9), bottom = place(x + 4, 201);
-    if (stopped) return;
-    if (vT[x] != 'A' || vT[x + 1] != 'A' || vT[x + 2] != 'A' || vD[x + 1] < vD[x] || vD[x + 2] < vD[x]) { error(ERR_TYPE); return; }
-    for (byte i = 0; i < vD[x]; i++) {
-        byte c = v0[x + 2] + i, y = v0[c], t = v0[x] + i;
-        if (vT[c] != 'N' || !y || vT[t] != 'C') continue;
-        // g: what is written, first the blank lines above the tile
-        byte g[18];
-        byte ny = y + step, n = step + 8, ch = text_of(t)[0] & 0x7f;
-        for (byte r = 0; r < step; r++) g[r] = 0;
-        char old = mmap_set(MMAP_RAM);                  // the font is under the I/O chips
-        #pragma unroll(full)
-        for (byte r = 0; r < 8; r++) g[step + r] = ~(((const byte*)SOFT80_FONT_ADDR + r * 128)[ch] >> 4);
-        mmap_set(old);
-        if (ny + 8 > bottom) { ny = 0; for (byte r = 0; r < n; r++) g[r] = 0; }
-        v0[c] = ny;
-        // p: the cell, b: the line in it. (Writing goes to the RAM below the KERNAL)
-        byte* p = (byte*)(SOFT80_BITMAP + ((word)(y & 0xf8) << 5) + ((word)(y & 0xf8) << 3) + ((word)(v0[v0[x + 1] + i] & 0xfe) << 2));
-        byte b = y & 7;
-        for (byte r = 0; r < n; r++) {
-            p[b] = g[r];
-            if (++b == 8) { b = 0; p += 320; }
-        }
-    }
-    set_int(x, 0);
-}
-
 #define FILE_NAME print_name
 #define INDEX_MEMORY no_index2
 #include "filename.h"
@@ -336,7 +304,6 @@ static void printing(byte what, byte x) {
         break;
     }
     case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS: arrays(what, x); break;
-    case F_GLIDE: glide(x); break;
     default: {
         byte bit = what & 7;
         out_set &= ~bit;

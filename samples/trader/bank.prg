@@ -24,5 +24,5 @@ DO WHILE .T.
    ENDIF
    _cash = _cash + n
    _debt = _debt + n
-   DO Sound WITH IIF(n = 0, 5, 50), 6, 16
+   DO Note WITH IIF(n = 0, 75, 750), 6, "T"
 ENDDO

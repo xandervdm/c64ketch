@@ -45,17 +45,16 @@ DO WHILE _over = 0
    DO Bar WITH _town[_port]
    DO Say WITH IIF(EMPTY(why), "Press the letter in brackets", why)
    why = ""
-   DO ShipTo WITH 170, 128
-   DO ShipOn WITH .T.
+   DO Ship WITH 170, 128, 2
    k = Key("BSTYMKE")
    IF .NOT. k $ "BS"
-      DO ShipOff
+      SPRITE(0)
    ENDIF
    DO CASE
    CASE k = "B" .OR. k = "S"
       DO Say WITH IIF(k = "B", "Buy", "Sell") + " which one, 1 to 6?"
       g = VAL(Key("123456"))
-      DO ShipOff
+      SPRITE(0)
       IF g > 0
          IF k = "B"
             w = MIN(_hold - Load(), INT(_cash / _price[g]))
@@ -77,13 +76,13 @@ DO WHILE _over = 0
          ENDIF
          IF n = 0
             IF .NOT. EMPTY(why)
-               DO Sound WITH 5, 8, 32
+               DO Note WITH 75, 8, "S"
             ENDIF
          ELSE
             _has[g] = _has[g] + n
             _cash = _cash - n * _price[g]
-            DO Sound WITH 40, 3, 16
-            DO Sound WITH 60, 5, 16
+            DO Note WITH 600, 3, "T"
+            DO Note WITH 900, 5, "T"
          ENDIF
       ENDIF
    CASE k = "T"

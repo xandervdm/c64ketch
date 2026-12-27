@@ -23,12 +23,10 @@ SET COLOR TO W+/BG
 @ 18, 2 SAY "~~    ~   ~~     ~     ~~    ~    ~~   ~     ~   ~~     ~    ~~"
 SET COLOR TO W+/B
 x = 0
-DO ShipTo WITH 0, 100
-DO ShipOn WITH .T.
 DO WHILE .T.
    u = SECONDS() + 0.07
    x = IIF(x > 270, 0, x + 1)
-   DO ShipTo WITH x, 98 + IIF(x % 24 < 12, 0, 1)
+   DO Ship WITH x, 98 + IIF(x % 24 < 12, 0, 1), 2
    k = INKEY()
    DO WHILE SECONDS() < u .AND. k = 0           && the speed of the ship: some 20 seconds from left to right
       k = INKEY()
@@ -40,7 +38,7 @@ DO WHILE .T.
       ENDIF
    ENDIF
 ENDDO
-DO ShipOff
+SPRITE(0)                                       && no sprites any more
 DO CASE
 CASE k = "H"
    DO Help

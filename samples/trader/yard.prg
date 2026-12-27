@@ -27,18 +27,18 @@ DO WHILE .T.
          _cash = _cash - fix
          _hull = 100
       ENDIF
-      DO Sound WITH 25, 5, 32
-      DO Sound WITH 25, 5, 32
+      DO Note WITH 375, 5, "S"
+      DO Note WITH 375, 5, "S"
    CASE k = "G" .AND. _guns < 4 .AND. _cash >= 500
       _cash = _cash - 500
       _guns = _guns + 1
-      DO Sound WITH 8, 10, 128
+      DO Note WITH 120, 10, "N"
    CASE k = "N" .AND. _hold < 160 .AND. _cash >= cost - old
       _cash = _cash - cost + old
       _hold = new
       _hull = 100
-      DO Sound WITH 34, 8, 16
-      DO Sound WITH 51, 14, 16
+      DO Note WITH 510, 8, "T"
+      DO Note WITH 765, 14, "T"
    OTHERWISE
       DO CASE
       CASE (k = "R" .AND. fix = 0) .OR. (k = "G" .AND. _guns = 4) .OR. (k = "N" .AND. _hold = 160)
@@ -46,6 +46,6 @@ DO WHILE .T.
       OTHERWISE
          why = "Not enough gold. "
       ENDCASE
-      DO Sound WITH 5, 8, 32
+      DO Note WITH 75, 8, "S"
    ENDCASE
 ENDDO

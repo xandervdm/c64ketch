@@ -475,6 +475,8 @@ TONE(200, 4)
 
 The C64 has one pair of colours for every two characters, so begin a coloured text at an even column.
 
+**Games and drawings.** Lines, sprites, joystick and sounds are in the chapter [Graphics and sound](REFERENCE.md#graphics-and-sound) of the reference, with a small game as an example.
+
 **Chance.** `RANDOM(6)` is a throw of a die: 1 to 6. `samples/guess.prg` is a small game with it.
 
 ---
@@ -1097,7 +1099,7 @@ out of any number of procedures.
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
 | Error in place 1234 | the file with the line numbers (`.KL`) isn't on the disk. `ketch.py -l` lists the places |
-| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY or a .KP file isn't on the disk, or comes from another build |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY, KETCH.GAME or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
@@ -1236,14 +1238,17 @@ The details are in `REFERENCE.md`.
 | `FILE(name)` | is this file on the disk? Without an ending it means .DBF | `FILE("names.64x")` |
 | `FOUND()` | did the last SEEK, LOCATE or CONTINUE find something? | |
 | `GLIDE(letters, columns, lines, step, bottom)` | for games: small tiles with letters go down smoothly; see "Graphics and sound" in the reference | |
+| `HIT(a, b)` | do two sprites touch? | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
 | `INKEY([seconds])` | the number of the key pressed, or 0 | |
 | `INT(n)` | without decimals | `INT(-2.7)` is -2 |
 | `ISPRINTER()` | is there a printer? | |
+| `JOY(port, what)` | the joystick or the keys: `"X"` and `"Y"` give -1, 0 or 1, `"F"` is the button | |
 | `LASTKEY()` | the last key; 27 is RUN/STOP, 13 RETURN | |
 | `LASTREC()`, `RECCOUNT()` | the number of records | |
 | `LEFT(text, n)` | the first n characters | `LEFT("Ketch", 3)` is "Ket" |
 | `LEN(text)`, `LEN(array)` | the number of characters, or of elements | `LEN("Ketch")` is 5 |
+| `LINE(x1, y1, x2, y2 [, how])` | a line between two points of the screen, 320 by 200 | |
 | `LOWER(text)` | in small letters | |
 | `LTRIM(text)` | without blanks in front | `LTRIM(STR(5))` is "5" |
 | `MAX(a, b)`, `MIN(a, b)` | the bigger, the smaller; dates too | `MAX(3, 7)` is 7 |
@@ -1252,6 +1257,7 @@ The details are in `REFERENCE.md`.
 | `MONTH(date)` | 1 to 12 | |
 | `PCOUNT()` | how many values the caller gave | |
 | `PEEK(address)`, `POKE(address, value)` | read or write the memory of the C64 | |
+| `PLOT(x, y [, how])` | a point | |
 | `PROW()`, `PCOL()` | line and column on the printed page | |
 | `RANDOM(n)` | a random number from 1 to n | |
 | `RAT(part, text)` | the last place of a text in another, or 0 | `RAT("an", "banana")` is 4 |
@@ -1264,7 +1270,10 @@ The details are in `REFERENCE.md`.
 | `SECONDS()` | seconds, to measure how long something takes | |
 | `SELECT()` | the number of the work area | |
 | `SETPRC(line, col)` | makes these the new `PROW()` and `PCOL()`, without printing | |
+| `SHAPE(picture [, line, text])` | the picture of a sprite | |
+| `SOUND(frequency, ticks [, wave [, voice]])` | a sound, while the program goes on | |
 | `SPACE(n)` | n blanks | |
+| `SPRITE(n [, x, y [, colour [, picture [, size]]]])` | shows or moves a sprite | |
 | `SQRT(n)` | square root | |
 | `STR(n [, width [, decimals]])` | the number as text | `STR(7.5, 6, 2)` is "  7.50" |
 | `STRTRAN(text, old [, new])` | puts new in the place of every old | |

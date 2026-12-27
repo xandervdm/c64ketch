@@ -309,6 +309,7 @@ byte Table::dos_command(const char* cmd) {
 // Open a file for reading on the channel r.ch. KERNAL OPEN succeeds even if there is no
 // such file, so the drive must be asked how it went.
 bool Table::open_file() {
+    *(volatile byte*)0xd015 = 0;                  // (Ketch) no sprites: see serial_write()
     krnio_setnam(rd.name);
     rd.pos = 0;
     // (logical file number, drive, secondary address)
@@ -596,6 +597,7 @@ __noinline static word take_bytes(char* dst, word left) {
 // as fast with a quick drive. (DBF_PLAIN_READ: without assembler, for the tests.)
 word serial_read(byte lfn, char* dst, word n) {
     if (!n || krnio_pstatus[lfn] == KRNIO_EOF || !krnio_chkin(lfn)) return 0;
+    *(volatile byte*)0xd015 = 0;                 // (Ketch) no sprites: see serial_write()
     word left = n;
 #ifdef DBF_PLAIN_READ
     krnioerr st;
@@ -621,6 +623,7 @@ __noinline int serial_write(byte lfn, const char* src, int n) {
 #ifdef DBF_PLAIN_READ
     return krnio_write(lfn, src, n) == n ? n : 0;
 #else
+    *(volatile byte*)0xd015 = 0;                 // (Ketch) no sprites: they take time from the processor, and the KERNAL's bus routines count it
     return __asm {
         ldx lfn
         jsr $ffc9               // CHKOUT

@@ -26,15 +26,15 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   17
+#define VERSION   18
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
 // Ketch program, such as creating tables, is left out by the linker.)
 #pragma region(main, 0x0880, 0x9650, , , {code, data})
-// THE SLOT. Eight parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
+// THE SLOT. Nine parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
-// them; KETCH.FILES makes and erases tables, KETCH.COPY copies records. The first is in the program file already; else use_part() loads them.
+// them; KETCH.FILES makes and erases tables, KETCH.COPY copies records; KETCH.GAME draws, and has sprites, joystick and sound. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
 #define SLOT_START 0x9650
 #define SLOT_END   0xa2d0
@@ -78,6 +78,11 @@ using namespace Soft80;
 #pragma section(p8code, 0)
 #pragma section(p8data, 0)
 #pragma region(part8, 0x9650, 0xa2d0, , 9, {p8stamp, p8code, p8data, dbf_acode, dbf_adata})
+#pragma overlay(ketchgame, 11)
+#pragma section(p9stamp, 0)
+#pragma section(p9code, 0)
+#pragma section(p9data, 0)
+#pragma region(part9, 0x9650, 0xa2d0, , 11, {p9stamp, p9code, p9data})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
@@ -1595,9 +1600,11 @@ __export const char stamp6[] = STAMP;
 __export const char stamp7[] = STAMP;
 #pragma data(p8stamp)
 __export const char stamp8[] = STAMP;
+#pragma data(p9stamp)
+__export const char stamp9[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT, PART_FILES, PART_COPY };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT, PART_FILES, PART_COPY, PART_GAME };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -1606,6 +1613,7 @@ void release_index();
 __noinline word read_file(const char* name, word first, char* to, word size) {
     release_index();                                // (a 1541 can have three files open)
     word n = 0, w;
+    *(volatile byte*)0xd015 = 0;                        // no sprites: see game.h
     krnio_setnam(name);
     if (krnio_open(LFN_PART, device, 0)) {
         if (Dbf::serial_read(LFN_PART, (char*)&w, 2) == 2 && w == first) {
@@ -1621,10 +1629,8 @@ __noinline word read_file(const char* name, word first, char* to, word size) {
 __noinline bool load_part(byte p) {
     if (part_now == p) return true;
     part_now = PART_NONE;
-    char name[12];
-    memcpy(name, "KETCH.", 6);
-    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINTFILESCOPY" - 5 + p * 5, 5);
-    name[11] = 0;
+    static char name[12] = "KETCH.OPEN\0";              // (filled in here: that takes less room)
+    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINTFILESCOPY\0GAME" - 5 + p * 5, 5);
     if (!read_file(name, SLOT_START, (char*)SLOT_START, SLOT_END - SLOT_START)) return false;
     for (byte i = 0; i < sizeof(stamp); i++)
         if (((const char*)SLOT_START)[i] != stamp[i]) return false;
@@ -1957,7 +1963,8 @@ enum { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F
        F_SPACE, F_CHR, F_SECONDS, F_PCOUNT, F_EOF, F_BOF, F_RECNO, F_LASTREC, F_DELETED, F_INKEY, F_LASTKEY, F_EMPTY, F_ROW, F_COL, F_FOUND,
        F_TRANSFORM, F_RANGE, F_SELECT, F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER, F_AFILL,
        F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE,
-       F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE, F_GLIDE };
+       F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE,
+       F_GLIDE, F_SPRITE, F_SHAPE, F_HIT, F_JOY, F_SOUND, F_PLOT, F_LINE };        // from F_GLIDE on: KETCH.GAME
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -2263,7 +2270,7 @@ static void function(byte f, byte n) {
     case F_ROUND: small_function(f, x); break;
     case F_FILE: files(1, FILE_ADIR + 1); break;
     case F_PROW: case F_PCOL: case F_SETPRC: case F_ISPRINTER:
-    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS: case F_GLIDE:
+    case F_AFILL: case F_ASCAN: case F_ASORT: case F_ACOPY: case F_ADEL: case F_AINS:
         arg_n = n;
         print_part(f, x);
         break;
@@ -2374,6 +2381,7 @@ char line[84];                          // what is printed or edited
 #include "forms.h"
 #include "printer.h"
 #include "files.h"
+#include "game.h"
 __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printing(what, x); }
 
 
@@ -2571,7 +2579,7 @@ __noinline static void do_FUNC() {
     if (f == F_EOF && fields_n) { set_logical(sp++, rec > (word)tab.record_count()); return; }
     if (f == F_LEN && vT[x] == 'C') { set_int(x, vD[x]); return; }
     if (f == F_PEEK) { set_int(x, *(volatile byte*)int_of(x)); return; }
-    function(f, ip[-1]);
+    if (f < F_GLIDE) function(f, ip[-1]); else if (use_part(PART_GAME)) game();
 }
 __noinline static void do_PRINT() {
     sp--; show(sp);
@@ -3622,6 +3630,7 @@ int main() {
     } else {
         ip = pcode + *(const word*)(pcode + 10);
         run();
+        *(volatile byte*)0xd015 = 0;                    // no sprites any more
         // QUIT, the end or an error: changes are saved in every case
         report();
         finish();

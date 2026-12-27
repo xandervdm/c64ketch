@@ -43,8 +43,8 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
 **Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CDOW CHR CMONTH COL CTOD DATE DAY DBEDIT DELETED DOW DTOC DTOS EMPTY
-EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE IF IIF INKEY INT ISPRINTER LASTKEY LASTREC LEFT LEN LOWER LTRIM MAX MESSAGE MIN MOD MONTH PCOL PCOUNT
-PEEK POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SPACE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
+EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE HIT IF IIF INKEY INT ISPRINTER JOY LASTKEY LASTREC LEFT LEN LINE LOWER LTRIM MAX MESSAGE MIN MOD MONTH PCOL PCOUNT
+PEEK PLOT POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SHAPE SOUND SPACE SPRITE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
 UPDATED UPPER VAL VALTYPE YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -169,7 +169,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
-- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from. Parts of the runtime are
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from, and KETCH.GAME if it uses LINE, PLOT, SHAPE, SPRITE, HIT, GLIDE, JOY or SOUND. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX`, KETCH.FILES for `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.

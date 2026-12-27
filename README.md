@@ -41,7 +41,7 @@ You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) c
 
     ./build.sh            build the runtime, the samples and seven disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: shop (a complete business program), trader and letters (games), orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: shop (a complete business program), trader, letters and catch (games), orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything
@@ -59,7 +59,7 @@ Settings, as the user symbolic keymap.
 `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
 runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
 needs. By hand: if it uses tables, copy `build/ketchopen.prg`, `ketchindex.prg`,
-`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too, as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
+`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too (and `ketchgame.prg` for a program with graphics), as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
 compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
 

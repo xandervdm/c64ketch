@@ -67,7 +67,7 @@ FOR n = 0 TO 13
          ENDIF
       NEXT
    NEXT
-   DO Blip WITH 16 + n * 3
+   SOUND(240 + n * 45, 13)
 NEXT
 SET COLOR TO W+/N
 @ 17, 35 SAY "(S)tart"
@@ -79,8 +79,7 @@ IF _high > 0
 ENDIF
 RETURN
 
-* On both sides of the menu a letter falls, and a gun shoots it, until one of the keys of the menu. This calls nothing: the
-* sprites are on
+* On both sides of the menu a letter falls, and a gun shoots it, until one of the keys of the menu
 FUNCTION Practise
 LOCAL l[2], x[2], y[2], c[2], g[2], b[2], p, k, j
 FOR p = 1 TO 2
@@ -88,15 +87,8 @@ FOR p = 1 TO 2
    g[p] = p * 8                                 && the gun, in points from its left side
    b[p] = 0
 NEXT
-GLIDE(l, x, y, 1, 192)                          && loads the part of Ketch with GLIDE()
-POKE(53264, 10)                                 && the right gun and its bullet: behind point 255
-POKE(53249, 226)
-POKE(53251, 226)
-POKE(53253, 0)
-POKE(53255, 0)
-POKE(53248, g[1] + 24)
-POKE(53250, g[2] + 8)
-POKE(53269, 15)
+SPRITE(1, g[1], 176, 10, 1, 1)
+SPRITE(2, g[2] + 240, 176, 3, 1, 1)
 DO WHILE .T.
    GLIDE(l, x, y, 1, 176)
    FOR p = 1 TO 2
@@ -119,9 +111,8 @@ DO WHILE .T.
          g[p] = g[p] - 2
       ELSEIF b[p] = 0 .AND. y[p] > 0 .AND. y[p] < 160
          b[p] = 170
-         POKE(53250 + p * 2, g[p] + IIF(p = 1, 24, 8))
       ENDIF
-      POKE(53246 + p * 2, g[p] + IIF(p = 1, 24, 8))
+      SPRITE(p, g[p] + IIF(p = 1, 0, 240), 176)
       IF b[p] > 0
          b[p] = b[p] - 6
          IF y[p] > 0 .AND. b[p] <= y[p] + 8
@@ -130,7 +121,11 @@ DO WHILE .T.
             y[p] = 0
             b[p] = 0
          ENDIF
-         POKE(53251 + p * 2, IIF(b[p] = 0, 0, b[p] + 50))
+         IF b[p] = 0
+            SPRITE(p + 2)
+         ELSE
+            SPRITE(p + 2, g[p] + IIF(p = 1, 0, 240), b[p], IIF(p = 1, 10, 3), 2, 1)
+         ENDIF
       ENDIF
    NEXT
    k = INKEY()
@@ -141,7 +136,7 @@ DO WHILE .T.
       ENDIF
    ENDIF
 ENDDO
-POKE(53269, 0)
+SPRITE(0)
 SET COLOR TO W/N
 FOR p = 1 TO 2
    IF y[p] > 0

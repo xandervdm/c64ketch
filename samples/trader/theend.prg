@@ -39,7 +39,7 @@ OTHERWISE
 ENDCASE
 @ 13, 10 SAY who
 FOR g = 1 TO 5
-   DO Sound WITH IIF(_over = 1, 30 + g * 5, 40 - g * 5), 8, 16
+   DO Note WITH IIF(_over = 1, 450 + g * 75, 600 - g * 75), 8, "T"
 NEXT
 who = SPACE(20)
 @ 16, 10 SAY "Your name" GET who

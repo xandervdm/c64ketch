@@ -38,10 +38,14 @@ static int snaps;
 // ---- Memory ----
 static bool io_in()     { return (ram[1] & 4) && (ram[1] & 3); }
 static bool kernal_in() { return ram[1] & 2; }
-static int stick = 0x7f, held = 64;                 // joystick 2 ($DC00), and the key that is down ($CB): 64 is none
+static int stick = 0x7f, stick1 = 0xff, held = 64, held2 = 64;     // joystick 2 ($DC00) and 1 ($DC01), and the keys that are down (the first is in $CB): 64 is none
 static u8 rd(u16 a) {
     if (a == 0xdc00 && io_in()) return stick;
-    if (a == 0xdc01 && io_in()) return 0xff;
+    if (a == 0xdc01 && io_in()) {                   // the lines of the keyboard that are 0 in $DC00, and the joystick
+        u8 v = stick1;
+        for (int k : { held, held2 }) if (k < 64 && !(io[0xc00] >> (k >> 3) & 1)) v &= ~(1 << (k & 7));
+        return v;
+    }
     if (a == 0xcb) return held;
     if (a >= 0xd000 && a < 0xe000 && io_in()) return io[a - 0xd000];
     if (a >= 0xfffa && kernal_in()) { static const u8 v[6] = { 0x43, 0xfe, 0xe2, 0xfc, 0x48, 0xff }; return v[a - 0xfffa]; }
@@ -509,7 +513,7 @@ int main(int n, char** v) {
     }
     read_keys(v[3]);
     out_name = v[4];
-    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-noprinter")) no_printer = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-stick")) stick = atoi(v[++i]); if (!strcmp(v[i], "-held")) held = atoi(v[++i]); if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
+    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-noprinter")) no_printer = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-stick")) stick = atoi(v[++i]); if (!strcmp(v[i], "-held")) held = atoi(v[++i]); if (!strcmp(v[i], "-stick1")) stick1 = atoi(v[++i]); if (!strcmp(v[i], "-held2")) held2 = atoi(v[++i]); if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
     if (slow_drive) printf("LOAD about %d seconds\n", (int)(size / 400));
     pc = 2061; push(0xe3); push(0x85);              // (RTS goes back to BASIC)
     for (;;) {

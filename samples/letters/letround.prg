@@ -14,7 +14,7 @@ FOR i = 1 TO 6
    ENDIF
    @ 8, 4 CLEAR TO 12, 41
    @ 10, 22 - INT(LEN(s) / 2) SAY s
-   DO Blip WITH IIF(_win = 1 .OR. _players = 2, 20 + i * 6, 44 - i * 5)
+   SOUND(IIF(_win = 1 .OR. _players = 2, 300 + i * 90, 660 - i * 75), 13)
    u = SECONDS() + 0.15
    DO WHILE SECONDS() < u
    ENDDO

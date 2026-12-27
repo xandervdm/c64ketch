@@ -1,7 +1,6 @@
 * SEVEN HARBOURS: buy, sail and sell for 180 days. A game in C64 Ketch, with a sprite for the ship, colours and sound.
 * This file is always in memory: the ship, the sounds, the bar at the top. The other files are loaded when they are needed.
-* The sprite must be off while the drive works: with it the KERNAL can miss bits. So it is only on while a routine
-* waits for a key or sails, and that routine calls nothing but what is in this file.
+* While the drive works Ketch switches the sprites off. So a routine that shows the ship calls nothing but what is in this file.
 PARAMETERS back
 LOCAL i, k
 PUBLIC _day, _last, _port, _cash, _debt, _hold, _hull, _guns, _newsp, _newsg, _over, _dir
@@ -123,48 +122,17 @@ READ
 SET CURSOR OFF
 RETURN IIF(LASTKEY() = 27, 0, v)
 
-* The ship: two sprites, the hull in brown and the sails in white. big: twice as wide and high
-PROCEDURE ShipOn(big)
-POKE(53240, 253)                                && where the pictures are: 253 * 64 + 49152 = $FF40
-POKE(53241, 254)
-POKE(53287, 9)
-POKE(53288, 1)
-POKE(53271, IIF(big, 3, 0))
-POKE(53277, IIF(big, 3, 0))
-POKE(53275, 0)
-POKE(53276, 0)
-POKE(53269, 3)
+* The ship to a point of the screen, 0 to 319 and 0 to 199. It is two sprites: the hull in brown and the sails in white.
+* size: 2 is twice as wide and high
+PROCEDURE Ship(x, y, size)
+SPRITE(1, x, y, 9, 1, size)
+SPRITE(2, x, y, 1, 2, size)
 RETURN
 
-PROCEDURE ShipOff
-POKE(53269, 0)
-RETURN
-
-* The ship to a point of the screen, 0 to 319 and 0 to 199. (px, not x = x + 24: DO hands over the variable itself,
-* and that would move the x of the caller)
-PROCEDURE ShipTo(x, y)
-LOCAL px := x + 24, h := 0
-IF px > 255
-   px = px - 256
-   h = 3
-ENDIF
-POKE(53248, px)
-POKE(53250, px)
-POKE(53249, y + 50)
-POKE(53251, y + 50)
-POKE(53264, h)
-RETURN
-
-* A sound: how high, how long in 1/60 second, and the wave: 16 a triangle, 32 a saw, 128 noise
-PROCEDURE Sound(f, ticks, wave)
+* A sound, and wait until it is over: how high, how long in 1/60 second, and the wave: "T" soft, "S" sharp, "N" noise
+PROCEDURE Note(f, ticks, wave)
 LOCAL u := SECONDS() + ticks / 60
-POKE(54296, 12)
-POKE(54277, 9)
-POKE(54278, 160)
-POKE(54272, 0)
-POKE(54273, f)
-POKE(54276, wave + 1)
+SOUND(f, INT(ticks / 3) + 3, wave)
 DO WHILE SECONDS() < u
 ENDDO
-POKE(54276, wave)
 RETURN

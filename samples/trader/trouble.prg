@@ -1,10 +1,11 @@
 * Something happens at sea
 PROCEDURE Trouble
+PARAMETERS _sx, _sy                              && where the ship is: Tell() sees them too
 LOCAL t := RANDOM(10), g, n, k, luck := RANDOM(100)
 DO CASE
 CASE t <= 3
    FOR n = 1 TO 6
-      DO Sound WITH 4 + RANDOM(12), 6 + RANDOM(10), 128
+      DO Note WITH 60 + RANDOM(180), 6 + RANDOM(10), "N"
    NEXT
    n = 6 + RANDOM(20)
    _hull = MAX(_hull - n, 0)
@@ -22,8 +23,8 @@ CASE t <= 3
       DO Tell WITH "A storm! The ship loses " + LTRIM(STR(n)) + "%."
    ENDIF
 CASE t <= 6
-   DO Sound WITH 20, 12, 32
-   DO Sound WITH 14, 20, 32
+   DO Note WITH 300, 12, "S"
+   DO Note WITH 210, 20, "S"
    DO Say WITH "Pirates! (F)ight, try to (E)scape, or (P)ay them " + Gold(INT(_cash / 4)) + "?"
    k = Key("FEP")
    IF k = "P" .OR. k = " "
@@ -31,7 +32,7 @@ CASE t <= 6
       DO Tell WITH "They take the gold, and wish you a good voyage."
    ELSEIF k = "F"
       FOR n = 1 TO 3
-         DO Sound WITH 8, 10, 128
+         DO Note WITH 120, 10, "N"
       NEXT
       IF luck <= 30 + _guns * 15
          n = 100 + RANDOM(100) * INT(_hold / 20)
@@ -63,7 +64,7 @@ CASE t <= 9
    IF n > 0
       _paid[g] = ROUND(_paid[g] * _has[g] / (_has[g] + n), 0)
       _has[g] = _has[g] + n
-      DO Sound WITH 50, 8, 16
+      DO Note WITH 750, 8, "T"
       DO Tell WITH "An empty ship drifts by. You find " + LTRIM(STR(n)) + " " + LOWER(_good[g]) + "."
    ELSE
       DO Tell WITH "An empty ship drifts by, but your hold is full."
@@ -71,7 +72,7 @@ CASE t <= 9
 OTHERWISE
    n = 50 + RANDOM(20) * INT(_hold / 4)
    _cash = _cash + n
-   DO Sound WITH 50, 8, 16
+   DO Note WITH 750, 8, "T"
    DO Tell WITH "You save people from a small boat. They give you " + Gold(n) + " gold."
 ENDCASE
 RETURN
@@ -84,8 +85,8 @@ SET COLOR TO GR+/B
 @ 23, 2 SAY s
 SET COLOR TO W+/B
 @ 24, 2 SAY "Press RETURN"
-DO ShipOn WITH .F.
+DO Ship WITH _sx, _sy, 1
 DO WHILE INKEY(0) <> 13
 ENDDO
-DO ShipOff
+SPRITE(0)
 RETURN

@@ -19,7 +19,7 @@ docs/LANGUAGE.md tells what it understands.
 import os, re, sys, zlib
 import squeeze
 
-VERSION = 17
+VERSION = 18
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -38,6 +38,7 @@ FUNCTIONS = {
     'TYPE': (1, 1), 'UPDATED': (0, 0), 'READVAR': (0, 0), 'RANDOM': (1, 1), 'ADIR': (1, 2), 'VALTYPE': (1, 1),
     'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1),
     'POKE': (2, 2), 'GLIDE': (5, 5),
+    'SPRITE': (1, 6), 'SHAPE': (1, 3), 'HIT': (2, 2), 'JOY': (2, 2), 'SOUND': (2, 4), 'PLOT': (2, 3), 'LINE': (4, 5),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -167,6 +168,7 @@ class Compiler:
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
+        self.game = False                       # does it need KETCH.GAME (sprites, lines ...) on the disk?
         self.begin_proc('')
 
     # ---- Writing p-code ----
@@ -523,6 +525,7 @@ class Compiler:
                 raise Error('%s() has %s argument%s' % (name, lo if lo == hi else '%d to %d' % (lo, hi), '' if hi == 1 else 's'))
             self.emit('FUNC', FUNCTION_NO[name], n)
             self.readvar |= name == 'READVAR'
+            self.game |= FUNCTION_NO[name] >= FUNCTION_NO['GLIDE']
             return
         if name == '_CALL':                             # for the library: _CALL(values, number of the function)
             n = self.arguments(paren_end)
@@ -2244,7 +2247,8 @@ def one_program(source, args, out, taken=()):
               'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
     if not only:
         open(os.path.join(folder, name.lower() + '.kr'), 'wb').write(b'KR' + pcode)         # for RUN name in another program
-    return [(name, out)] + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts] + [(name + '.KR', os.path.join(folder, name.lower() + '.kr'))]
+    game = [('ketch.game', os.path.join(build, 'ketchgame.prg'))] if c.game else []
+    return [(name, out)] + game + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts] + [(name + '.KR', os.path.join(folder, name.lower() + '.kr'))]
 
 
 def main():
@@ -2264,7 +2268,7 @@ def main():
             if not programs:
                 on.pop()                                # (nobody needs the .KR)
             for f in programs:                          # programs that it starts with RUN: the runtime is there already
-                on += one_program(f, args, None, {n.upper() for n, _ in on})[1:]
+                on += [p for p in one_program(f, args, None, {n.upper() for n, _ in on})[1:] if p not in on]
             on += [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p in ('open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy')]
             on += [(os.path.basename(f), f) for f in files[1:] if f not in programs]
             image = os.path.join(build, name + '.d64')

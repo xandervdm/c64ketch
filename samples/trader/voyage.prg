@@ -19,12 +19,11 @@ NEXT
 DO Say WITH "You are in " + _town[_port] + ". Which harbour, 1 to 7? RUN/STOP: stay here"
 x = _x[_port] * 4 - 4
 y = _y[_port] * 8 - 18
-DO ShipTo WITH x, y
-DO ShipOn WITH .F.
+DO Ship WITH x, y, 1
 DO WHILE .T.
    dest = VAL(Key("1234567"))
    IF dest = 0
-      DO ShipOff
+      SPRITE(0)
       RETURN
    ENDIF
    IF dest <> _port
@@ -37,23 +36,21 @@ vy = (_y[dest] - _y[_port]) * 8
 DO ShipData WITH IIF(vx < 0, 2, 1)
 trouble = IIF(RANDOM(100) <= 60, RANDOM(d), 0)
 DO Say WITH "To " + _town[dest]
-DO ShipTo WITH x, y
-DO ShipOn WITH .F.
+DO Ship WITH x, y, 1
 n = d * 12
 FOR i = 1 TO n
    u = SECONDS() + 0.04
-   DO ShipTo WITH MAX(INT(x + vx * i / n), 0), INT(y + vy * i / n) + IIF(i % 6 < 3, 0, 1)
+   DO Ship WITH MAX(x + vx * i / n, 0), y + vy * i / n + IIF(i % 6 < 3, 0, 1), 1
    IF i % 12 = 0
       _day = _day + 1
       DO Bar WITH "At sea"
       IF i / 12 = trouble
-         DO ShipOff
-         DO Trouble
+         SPRITE(0)
+         DO Trouble WITH (x + vx * i / n), (y + vy * i / n)
          IF _over > 0
             RETURN
          ENDIF
          DO Say WITH "To " + _town[dest]
-         DO ShipOn WITH .F.
       ENDIF
    ENDIF
    DO WHILE SECONDS() < u
@@ -71,10 +68,10 @@ IF _newsp = 0 .AND. RANDOM(3) = 1               && somebody in the harbour has n
    ENDDO
    _newsg = RANDOM(6)
 ENDIF
-DO Sound WITH 34, 8, 16
-DO Sound WITH 43, 8, 16
-DO Sound WITH 51, 14, 16
-DO ShipOff
+DO Note WITH 510, 8, "T"
+DO Note WITH 645, 8, "T"
+DO Note WITH 765, 14, "T"
+SPRITE(0)
 IF _day >= _last
    _over = 1
 ENDIF

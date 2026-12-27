@@ -181,7 +181,7 @@ def check_disk(d, name, recs, f, seed):
 
 
 def files_left(d, names, seed):
-    if set(d) - {n + e for n in names for e in ('.DBF', '.64X')} - {'KETCH.' + x for x in ('OPEN', 'SAVE', 'INDEX', 'BIG', 'MERGE', 'PRINT', 'FILES', 'COPY')}:
+    if set(d) - {n + e for n in names for e in ('.DBF', '.64X')} - {'KETCH.' + x for x in ('OPEN', 'SAVE', 'INDEX', 'BIG', 'MERGE', 'PRINT', 'FILES', 'COPY', 'GAME')}:
         return 'seed %d: files left: %s' % (seed, list(d))
 
 
