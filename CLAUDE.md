@@ -2,7 +2,7 @@
 
 A Clipper Summer '87 style language for the C64. Separate from C64 BASE (`../c64base`): read that for
 examples, copy from it, but don't change it. `docs/LANGUAGE.md`, `docs/PCODE.md` and `README.md` tell what
-there is; the brief is `../c64base/docs/XBASE-BRIEF.md`.
+there is.
 
 ## Decisions (December 2026)
 
@@ -132,6 +132,7 @@ one without block commands (SD2IEC): tables are then saved in quite another way,
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
 A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp), and a line in docs/MANUAL.md and docs/REFERENCE.md:
 docs/DEVELOPING.md (VS Code, VICE, finding mistakes) and docs/COMPARE.md are tested by manual.py too. The samples are lessons: each file tells what it shows, and every procedure has a comment.
+`./build.sh release` makes the zip (tools/release.py): only what is committed, built in an empty folder. `RELEASE` in ketch.py is the version; note changes in CHANGELOG.md.
 The author has no real C64: docs/REALC64.md is for others who try it. Licence: MIT.
 docs/REFERENCE.md must be complete by itself: users have no manual of Clipper. `tests/manual.py` checks that every statement and function is there, and compiles and runs the examples in all documents.
 A new instruction: `OPS`, `do_NAME()`, OP_TABLE, `all_ops()` and `docs/PCODE.md`. `tools/speed.py` measures.

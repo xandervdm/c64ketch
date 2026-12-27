@@ -1,0 +1,43 @@
+C64 KETCH - start here
+======================
+
+Ketch is a language for the Commodore 64, in the style of dBASE and Clipper: tables, forms, lists and reports in
+80 columns, and small games. You write on a PC or Mac, and the program runs on a C64.
+
+1. LOOK FIRST
+   Drop one of the disks in the folder "disks" on VICE (x64sc):
+      ketch.d64     customers and orders
+      shop.d64      a complete program for a small business
+      trader.d64    Seven Harbours: buy, sail and sell
+      letters.d64   Falling Letters, for one or two players
+      games.d64     two small games, and the first program of the manual
+      dbu.d64       look at tables, and change them
+   A real 1541 needs a minute and a half to load a program. In VICE, warp mode makes that quicker.
+
+2. YOUR FIRST PROGRAM
+   You need Python 3, and VICE to see the result. Nothing else: the part that runs on the C64 is ready made.
+   Write this in a file first.prg, in this folder:
+
+      ? "Hello from Ketch!"
+      USE customer
+      FOR i = 1 TO 5
+         ? lastname, city
+         SKIP
+      NEXT
+
+   Open a terminal in this folder, and type:
+
+      python3 compiler/ketch.py first.prg -r samples/customer.dbf
+
+   (On Windows: py instead of python3.) It makes the disk build/first.d64 and starts VICE. If it can't find VICE, drop
+   the disk on it yourself.
+
+3. LEARN
+   docs/TUTORIAL.md     in one evening from nothing to a program for a small shop
+   docs/MANUAL.md       everything explained, with examples
+   docs/REFERENCE.md    to look things up
+   docs/DEVELOPING.md   with VS Code
+   samples              many programs, with comments
+
+Something wrong? Please write an issue at https://github.com/xandervdm/c64ketch with what you did and what you saw.
+It has only been tested in VICE. If you have a real C64: docs/REALC64.md tells what we would love to know.

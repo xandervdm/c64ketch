@@ -1,9 +1,8 @@
-# The same program in BASIC, TRSE and Ketch
+# The same program in BASIC and Ketch
 
-Two small programs, each written in more than one language, to see what they look like. The listings do the same thing; none has been made longer than needed.
+Two small programs, each written in BASIC and in Ketch, to see what they look like. The listings do the same thing; none has been made longer than needed.
 
 - **BASIC V2** is in every C64. It is slow, and everything beyond text goes with `POKE`.
-- **TRSE** (Turbo Rascal) is a Pascal-like language with its own editor. It makes real machine code: it is by far the fastest of the three, and people write demos and action games in it.
 - **Ketch** is Clipper for the C64. Its programs run faster than BASIC, but slower than machine code. Tables, forms, exact numbers, sprites and sound are part of the language.
 
 ## 1 A ball that follows the joystick
@@ -32,39 +31,6 @@ It moves over the whole screen, and the button makes a sound.
 170 DATA 60,126,255,255,255,255,126,60
 ```
 
-**TRSE**
-
-```pascal
-program Ball;
-@use "screen/screen"
-var
-    x : integer = 150;
-    y : byte = 100;
-    ball : array[63] of byte = (
-        60,0,0, 126,0,0, 255,0,0, 255,0,0,
-        255,0,0, 255,0,0, 126,0,0, 60,0,0,
-        0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0,
-        0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0);
-begin
-    memcpy(#ball, 0, $0340, 63);            // the picture to memory
-    setspriteloc(0, $0D, 0);                // $0D * 64 = $0340
-    SPRITE_COLOR[0] := yellow;
-    SPRITE_BITMASK := %00000001;
-    while (true) do
-    begin
-        Screen::WaitForVerticalBlank();
-        joystick(2);
-        if (joystickleft = 1) then if (x > 3) then x := x - 4;
-        if (joystickright = 1) then if (x < 309) then x := x + 4;
-        if (joystickup = 1) then if (y > 3) then y := y - 4;
-        if (joystickdown = 1) then if (y < 189) then y := y + 4;
-        spritepos(x + 24, y + 50, 0);
-    end;
-end.
-```
-
-(Without the sound: that would be five `poke`s to the sound chip, as in BASIC. This listing was written from the documentation of TRSE and has not been compiled yet: if something in it is wrong, please tell.)
-
 **Ketch**
 
 ```ketch
@@ -90,7 +56,7 @@ ENDDO
 SPRITE(0)
 ```
 
-In BASIC you must know that 53264 has the ninth bit of the place of each sprite, and that 832 is 13 * 64. In TRSE the language knows the sprites, but you still arrange the memory. In Ketch you see the ball in the source, and the
+In BASIC you must know that 53264 has the ninth bit of the place of each sprite, and that 832 is 13 * 64. In Ketch you see the ball in the source, and the
 loop says what happens.
 
 ## 2 Who owes us money?
@@ -112,8 +78,6 @@ The customers with a balance above 5,000, in the order of their names, and the t
 100 FOR I=1 TO N:PRINT N$(I);TAB(20);B(I):T=T+B(I):NEXT
 110 PRINT "TOTAL";TAB(20);INT(T*100+.5)/100
 ```
-
-**TRSE** has nothing for tables or sorting: you would write the reading, the sorting and the numbers with decimals yourself. That isn't what it is for.
 
 **Ketch**
 
@@ -150,7 +114,7 @@ The amounts are exact, to the cent. A form to change a customer would be five mo
 | You want | Take |
 |---|---|
 | to try something quickly on the C64 itself | BASIC |
-| a fast action game, scrolling, a demo with raster effects | TRSE, or assembler |
+| a fast action game, scrolling, a demo with raster effects | assembler, or a language that makes machine code, such as TRSE, Oscar64 or cc65 |
 | customers, stock, invoices, a club, a collection, with forms and lists in 80 columns | Ketch |
 | a puzzle, a trading game, a quiz, an adventure, or an arcade game with some sprites | Ketch, if you like short sources |
 

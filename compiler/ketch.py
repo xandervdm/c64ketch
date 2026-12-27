@@ -19,7 +19,8 @@ docs/LANGUAGE.md tells what it understands.
 import os, re, sys, zlib
 import squeeze
 
-VERSION = 18
+RELEASE = '0.9'         # of Ketch as a whole; the names of the zip and docs come from it
+VERSION = 18            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -2253,6 +2254,8 @@ def one_program(source, args, out, taken=()):
 
 def main():
     args = sys.argv[1:]
+    if '--version' in args:
+        return print('C64 Ketch ' + RELEASE)
     out = args.pop(args.index('-o') + 1) if '-o' in args[:-1] else None
     files = [a for a in args if not a.startswith('-')]
     if not files or (len(files) > 1 and '-d' not in args and '-r' not in args):

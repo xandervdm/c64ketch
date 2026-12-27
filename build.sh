@@ -4,6 +4,7 @@
 #   ./build.sh run hello    ... or shop, trader and letters (games), dbu, hello, guess, catch, look, menu, orders, bench, big
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
+#   ./build.sh release      pack build/c64ketch-VERSION.zip, for people without Oscar64
 cd "$(dirname "$0")"
 OSCAR64=${OSCAR64:-oscar64}
 [ -x ../tools/oscar64/bin/oscar64 ] && OSCAR64=$PWD/../tools/oscar64/bin/oscar64
@@ -12,6 +13,9 @@ if [ "$1" = "test" ]; then
     python3 tests/run.py && python3 tests/random_numbers.py && python3 tests/session.py && \
         python3 tests/indexes.py && python3 tests/files.py && python3 tests/areas.py && python3 tests/manual.py
     exit
+fi
+if [ "$1" = "release" ]; then
+    exec python3 tools/release.py
 fi
 mkdir -p build
 "$OSCAR64" -n -O2 -Oo -tf=prg -i=lib -i=runtime -o=build/ketch-rt.prg runtime/ketch.cpp || exit 1

@@ -32,12 +32,19 @@ SUM balance TO total FOR country = "Canada"
 | [docs/REFERENCE.md](docs/REFERENCE.md) | the whole language: how it works, every statement and function with examples, graphics and sound for games, all messages, what takes how long |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
 | [docs/DEVELOPING.md](docs/DEVELOPING.md) | VS Code and VICE: setting up, compiling with one key, finding mistakes |
-| [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC, TRSE and Ketch |
+| [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC and Ketch |
 | [docs/PCODE.md](docs/PCODE.md) | how it works inside |
 
 **It is young.** It has been tested in VICE and with thousands of generated programs, but not on real hardware yet.
 
+## Getting it
+
+Download the zip under [Releases](https://github.com/xandervdm/c64ketch/releases), and read `START.txt` in it. It has the disks with all samples, ready for VICE, and the compiler with the runtime already built: you only need Python 3.
+
 ## Building it
+
+This is for who wants to change Ketch itself, or takes the source from here.
+
 
 You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, in the PATH or in `$OSCAR64`. For the tests also a C++ compiler (`c++`).
 
@@ -47,6 +54,7 @@ You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) c
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything
+    ./build.sh release    pack the zip for a release: build/c64ketch-VERSION.zip
 
 VICE is started with its own symbolic keymap, plus `+` and `-` of the numeric keypad (`tools/vicekeys.py` makes `build/vice.vkm`). If you start VICE yourself, choose that file under
 Settings, as the user symbolic keymap.
@@ -78,6 +86,18 @@ why the result is called `.c64.prg`.)
 | `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
 | `tools` | `runhere.py`: run a program with the tables in its folder (for VS Code); making tables, disk images, the speed measurement, what takes the memory |
 | `docs/REALC64.md` | a checklist for who tries Ketch on a real C64 |
+
+## How this was made
+
+Ketch is my idea: I wanted Clipper on a C64, to write real programs for it. I decided what it should do, and tried it out at every step. Most of the code and documentation was
+written by Claude, Anthropic's AI model, working to my direction.
+
+You don't have to take its quality on trust. The source is all here, with comments, and `./build.sh test` runs everything: small programs, whole ones with their screens, keys and disks, thousands of random calculations
+and hundreds of random programs. So far Ketch has only been tested in VICE and in a simulator, not on real hardware. If something doesn't work, please open an issue.
+
+It builds on the work of others: the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, and the "soft80" character set from cc65 by Groepaz/Hitmen. The 80 columns and the tables come from my C64 BASE.
+
+Xander
 
 ## Licence
 

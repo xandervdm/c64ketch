@@ -5,7 +5,7 @@ runhere.py -back PROGRAM.prg   copy the tables from its disk in build/ to its fo
 For the tasks of VS Code (.vscode/tasks.json); see docs/DEVELOPING.md. The old table is kept as NAME.dbf.old."""
 import os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tests'))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     if not back:
         sys.exit(subprocess.run([sys.executable, os.path.join(ROOT, 'compiler', 'ketch.py'), source[0], '-r']
                                 + [os.path.join(folder, t) for t in tables]).returncode)
-    from session_tools import files
+    from disk import files
     image = os.path.join(ROOT, 'build', os.path.splitext(name)[0] + '.d64')
     if not os.path.exists(image):
         sys.exit('there is no disk ' + os.path.relpath(image))
