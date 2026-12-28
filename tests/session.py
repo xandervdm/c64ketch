@@ -729,15 +729,20 @@ for g in GAME, FALL:
 # ---- Cargo Cove. (The simulator has no screen lines and sprites never touch: so nobody is caught here) ----
 COVE = os.path.join(ROOT, 'samples/cargo/cargo.prg')
 s, f = play('cargo', open(COVE).read(), '{SNAP} {SNAP}{RET}{SNAP}q ', None, more=('-held', '63'), find=ketch.finder(COVE))
-check('the title of the cargo', 'a cannonball: 50 points' in s[0] and 'Best of today' not in s[0], s[0])
-check('RUN/STOP ends the voyage', 'GAME OVER' in s[1] and '0 points, level 1' in s[1] and s[1].count('▄██▄') == 4 and 'Boats 3' in s[1], s[1])
+check('the title of the cargo', 'a bomb: 50 points' in s[0] and 'Best of today' not in s[0], s[0])
+check('RUN/STOP ends the voyage', 'GAME OVER' in s[1] and '0 points, level 1' in s[1] and open(os.path.join(run.OUT, 'cargo.2'), 'rb').read()[0xcc00:0xcc00 + 1000].count(0xa6) == 16 and 'Boats 3' in s[1], s[1])
 check('and back to the title', 'Collect all the cargo' in s[2], s[2])
+s, f = play('cargo3', open(COVE).read(), '{SNAP}m{SNAP} {SNAP}{RET}q ', None, more=('-held', '63'), find=ketch.finder(COVE))
+check('M chooses the sea', 'M: the same sea' in s[0] and 'M: a new sea' in s[1], s[:2])
 play('cargo2', open(COVE).read(), ' ', None, 'too long', ('-held', '9', '-max', '40'), ketch.finder(COVE))      # W: up, three crossings
 m = open(os.path.join(run.OUT, 'cargo2.mem'), 'rb').read()
 at = [(m[65536 + i * 2] + (m[65552] >> i & 1) * 256 - 24, m[65537 + i * 2] - 50) for i in range(5)]
 sea = lambda x, y: all(m[0xcc00 + b // 8 * 40 + a // 8] & 15 == 6 for a in (x, x + 15) for b in (y, y + 15))
 check('the boat has sailed up and has three crates', at[0] == (152, 16) and screen.text(m).split()[:2] == ['Score', '30'], (at, screen.text(m)[:80]))
 check('everybody is on the water', all(sea(x, y) for x, y in at), at)
+new = open(os.path.join(run.OUT, 'cargo3.3'), 'rb').read()[0xcc00:0xcc00 + 1000]
+way = {(x, y): [(x + a, y + b) for a, b, at in ((0, -1, -40), (-1, 0, -1), (0, 1, 80), (1, 0, 2)) if new[(y * 3 + 2) * 40 + x * 3 + 1 + at] == 22] for x in range(13) for y in range(2)}
+check('a new sea: another one, and two ways out of every crossing', new[40:9 * 40] != m[0xcc00 + 40:0xcc00 + 9 * 40] and all(len(w) != 1 for w in way.values()), way)
 
 # ---- GLIDE() ----
 s, f = play('glide', '''LOCAL l[3], c[3], y[3], e

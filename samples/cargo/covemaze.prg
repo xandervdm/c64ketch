@@ -1,8 +1,14 @@
-* A new sea: the islands, a crate at every crossing, and four cannonballs
+* A new sea: the islands, a crate at every crossing, and four bombs
 PROCEDURE CoveMaze
-* It shows: a drawing made from texts. The maze is only in m[]: anything else that fills m[] gives another one, if every crossing has two ways out
+* It shows: a drawing made from texts, and small figures made with LINE() and PLOT(). The maze is only in m[]: anything else that fills m[] gives another one, if every crossing has two ways out
 LOCAL m[15], i, k, n, s, c, line, high
-DO MazeText WITH m
+IF _newsea                                      && chosen on the title screen
+   SET COLOR TO W+/B
+   DO Message WITH "Looking for a new sea ..."
+   DO CoveNew WITH m
+ELSE
+   DO MazeText WITH m
+ENDIF
 SET COLOR TO W+/B, N/W, B
 CLEAR
 SET COLOR TO G+/G                               && light green on green: the trees
@@ -19,7 +25,7 @@ FOR i = 1 TO 15
    ENDDO
    line = line + high + 1
 NEXT
-* What lies at the crossings: 7 lines of 13. The boat begins at the middle one, so nothing is there
+* The crates are only thin lines, so that the boats stand out. What lies at the crossings: 7 lines of 13. The boat begins at the middle one, so nothing is there
 _crates = 0
 FOR i = 1 TO 7
    line = i * 3 - 1
@@ -31,20 +37,18 @@ FOR i = 1 TO 7
          @ line + 1, c SAY CHR(5) + " " + CHR(6)
       ELSEIF (i = 2 .OR. i = 6) .AND. (k = 2 .OR. k = 12)
          SET COLOR TO R+/B
-         @ line, c SAY "▄██▄"
-         @ line + 1, c SAY "▀██▀"
+         DO Bomb WITH c * 4 + 4, line * 8 + 4
          _crates = _crates + 1
       ELSEIF i <> 4 .OR. k <> 7
          SET COLOR TO GR+/B
-         @ line, c SAY " ▄▄ "
-         @ line + 1, c SAY " ▀▀ "
+         DO Crate WITH c * 4 + 4, line * 8 + 4
          _crates = _crates + 1
       ENDIF
    NEXT
 NEXT
 RETURN
 
-* The maze: 13 crossings wide and 7 high. In the text a crossing is one character, and so is what is between two of them
+* The sea that is always the same: 13 crossings wide and 7 high. In the text a crossing is one character, and so is what is between two of them
 PROCEDURE MazeText(m)
 m[1]  = "###########################"
 m[2]  = "#.....#...............#...#"
@@ -61,4 +65,33 @@ m[12] = "#.....#...#...#.........#.#"
 m[13] = "#.###.###.###.###.#.###.#.#"
 m[14] = "#.................#.......#"
 m[15] = "###########################"
+RETURN
+
+* A crate, 8 points wide and high. x, y: its corner at the top left
+PROCEDURE Crate(x, y)
+LINE(x, y, x + 7, y)
+LINE(x, y + 7, x + 7, y + 7)
+LINE(x, y, x, y + 7)
+LINE(x + 7, y, x + 7, y + 7)
+LINE(x, y, x + 7, y + 7)
+LINE(x + 7, y, x, y + 7)
+RETURN
+
+* A bomb with a fuse that burns. 8 points wide without the sparks
+PROCEDURE Bomb(x, y)
+LOCAL i
+LINE(x + 3, y - 1, x + 4, y - 1)                && the cap
+LINE(x + 2, y, x + 5, y)
+LINE(x + 1, y + 1, x + 6, y + 1)
+FOR i = 2 TO 5
+   LINE(x, y + i, x + 7, y + i)
+NEXT
+LINE(x + 1, y + 6, x + 6, y + 6)
+LINE(x + 2, y + 7, x + 5, y + 7)
+LINE(x + 2, y + 2, x + 2, y + 3, 0)             && 0 takes points away: it shines
+PLOT(x + 5, y - 2)                              && the fuse, and three sparks
+PLOT(x + 7, y - 4)
+PLOT(x + 9, y - 2)
+PLOT(x + 7, y - 1)
+PLOT(x + 7, y - 2)
 RETURN

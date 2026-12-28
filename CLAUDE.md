@@ -121,7 +121,7 @@ KERNAL's bus routines: serial_read(), serial_write(), open_file() and read_file(
 but the registers are in the memory dump. Falling Letters does 16 to 21 turns a second.
 
 CARGO COVE (samples/cargo; bench/cove.prg is the speed test before it). A steady 25 turns a second: a turn waits for line 256 of the screen (NTSC: 232), and has 40 ms. 24.5 in VICE for the speed test. Four pirates is
-the most: a fifth makes 17% of the turns late. The maze is only in m[] (MazeText() in covemaze.prg), so a random one only has to fill that, with two ways out of every crossing. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
+the most: a fifth makes 17% of the turns late. The maze is only in m[]: MazeText() in covemaze.prg, or a random one from covenew.prg (4 seconds; every crossing needs two ways out). Reading two JOY() takes 3 ms: with a key held only at n = 4 and 8. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
 VIC's register 53278, which tests/c64 doesn't have. A SAY of 80 characters on line 24 scrolls the screen: use CLEAR TO.
 
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and

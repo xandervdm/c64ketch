@@ -14,19 +14,26 @@ SET COLOR TO W+/G
 SET COLOR TO W+/B
 @ 12, 14 SAY "Collect all the cargo between the islands. Mind the pirates!"
 @ 15, 32 SAY "a crate: 10 points"
-@ 18, 32 SAY "a cannonball: 50 points, and for a while"
+@ 18, 32 SAY "a bomb: 50 points, and for a while"
 @ 19, 32 SAY "you can sink the pirates: 200, 400, 800, 1600"
 SET COLOR TO GR+/B
-@ 15, 24 SAY " ▄▄ "
-@ 16, 24 SAY " ▀▀ "
+FOR i = 0 TO 1                                  && a big crate with thick lines: a television makes thin ones nearly white
+   LINE(97, 117 + i, 110, 117 + i)
+   LINE(97, 129 + i, 110, 129 + i)
+   LINE(97 + i, 117, 97 + i, 130)
+   LINE(109 + i, 117, 109 + i, 130)
+   LINE(98 + i, 118, 109 + i, 129)
+   LINE(108 + i, 118, 97 + i, 129)
+NEXT
 SET COLOR TO R+/B
-@ 18, 24 SAY "▄██▄"
-@ 19, 24 SAY "▀██▀"
+DO Bomb WITH 100, 149                           && that one is in covemaze.prg
 SET COLOR TO GR+/B
-@ 22, 4 SAY "Start: the button of joystick 2, or the space bar for arrow keys or WASD"
+@ 21, 4 SAY "Start: the button of joystick 2, or the space bar for arrow keys or WASD"
+SET COLOR TO W+/B
+DO WhichSea
 SET COLOR TO W/B
-@ 24, 14 SAY "Q: stop"
-@ 24, 28 SAY "RUN/STOP: end a game"
+@ 24, 4 SAY "Q: stop"
+@ 24, 18 SAY "RUN/STOP: end a game"
 IF _best > 0
    @ 24, 54 SAY "Best of today " + LTRIM(STR(_best))
 ENDIF
@@ -51,6 +58,10 @@ DO WHILE go = 0
    ELSEIF k = 32                                && the space bar
       go = 1
       _port = 0
+   ELSEIF k = ASC("M") .OR. k = ASC("m")
+      _newsea = .NOT. _newsea
+      SET COLOR TO W+/B
+      DO WhichSea
    ELSEIF k = ASC("Q") .OR. k = ASC("q")
       go = 2
    ENDIF
@@ -58,3 +69,8 @@ ENDDO
 SPRITE(0)
 CLEAR TYPEAHEAD
 RETURN go = 1
+
+* The line that M changes
+PROCEDURE WhichSea
+@ 23, 4 SAY "M: " + IIF(_newsea, "a new sea in every level     ", "the same sea in every level  ")
+RETURN
