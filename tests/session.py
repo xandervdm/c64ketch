@@ -1332,6 +1332,88 @@ COUNT TO c FOR big->(RECNO()) = 0
     got = table(f['LIST.DBF'])
     check('relation ' + more[0], len(got) == 12 and all(r['TOWN'] == towns.get(r['WHO'].upper(), ' ' * 14) for r in got) and got[4]['TOWN'].strip() == '', [(r['WHO'], r['TOWN'], towns.get(r['WHO'].upper())) for r in got])
 
+# ---- What Clipper programs use: a menu with messages (compiler/library), @ ... BOX, @ alone, GET M->, CLEAR GETS, F1 for Help ----
+s, f = play('messages', """SET MESSAGE TO 23
+SET KEY 9 TO Other
+n = 2
+@ 1, 5 PROMPT "First " MESSAGE "the first one"
+@ 2, 5 PROMPT "(S)top " MESSAGE "leave"
+@ 3, 5 PROMPT "Third"
+MENU TO n
+@ 5, 0 SAY n
+@ 1, 5 PROMPT "First " MESSAGE "the first one"
+@ 2, 5 PROMPT "Second"
+SET MESSAGE TO 24 CENTER
+MENU TO n
+@ 6, 0 SAY n
+@ 1, 5 PROMPT "A"
+MENU TO n
+@ 7, 0 SAY n
+WAIT ""
+
+PROCEDURE Help(prog, line, name)
+@ 10, 0 SAY "This is Help"
+KEYBOARD CHR(24) + CHR(13)
+RETURN
+
+PROCEDURE Other
+RETURN
+""", '{SNAP}{DOWN}{SNAP}{DOWN}{SNAP}s{F1}{SNAP}{STOP}{SNAP}  ', None)
+l = [x.split('\n') for x in s]
+check('messages', [x[23] for x in l[:3]] == ['leave', '', 'the first one'], s[2])
+check('menus with them', l[3][5].strip() == '2' and l[3][6].strip() == '1' and l[3][10] == 'This is Help' and l[4][7].strip() == '0' and not l[3][23] and not l[3][24], s[4])
+
+s, f = play('clipforms', """USE customer
+city = "Sneek"
+one = "ab "
+two = "cd "
+s = "12345678"
+@ 0, 0, 24, 79 BOX s + "."
+@ 2, 2, 4, 12 BOX "\u250c\u2500\u2510\u2502\u2518\u2500\u2514\u2502"
+@ 6, 2, 8, 12 BOX s
+@ 10, 2, 12, 12 BOX "*"
+@ 14, 2 SAY "this goes away"
+@ 14, 7
+@ ROW(), COL() SAY "here"
+SCROLL(16, 2, 17, 12, 0)
+f = "W+/R , N/W, G"
+SET COLOR TO &f
+@ 18, 2 SAY "red "
+SET COLOR TO (LEFT("R/B,,", 3))
+@ 18, 10 SAY "blue"
+SET COLOR TO I
+@ 18, 20 SAY "turned"
+SET COLOR TO
+SET KEY 5 TO Ready
+@ 20, 2 GET M->city
+@ 21, 2 GET one
+@ 22, 2 GET two
+READ
+@ 20, 40 SAY M->city + city
+@ 21, 40 SAY one + two + STR(LASTKEY(), 3)
+@ 22, 2 GET two
+CLEAR GETS
+READ
+@ 22, 40 SAY "no form"
+WAIT ""
+
+PROCEDURE Ready
+CLEAR GETS
+RETURN
+""", '{SNAP}Joure{RET}x{UP}{SNAP}  ', disk)
+l = s[0].split('\n')
+check('box with signs in a variable', l[0] == '1' + '2' * 78 + '3' and l[1] == '8' + '.' * 78 + '4' and l[24] == '7' + '6' * 78, s[0])
+check('three boxes', [x[2:13] for x in l[2:5] + l[6:9] + l[10:13]] == ['\u250c' + '\u2500' * 9 + '\u2510', '|.........|', '\u2514' + '\u2500' * 9 + '\u2518',
+      '12222222223', '8.........4', '76666666665', '***********', '*.........*', '***********'], s[0])
+check('@ alone', l[14] == '8.this here', s[0])
+check('SCROLL', l[16] == '8.' + ' ' * 11 + '.' * 66 + '4', s[0])
+m = open(os.path.join(run.OUT, 'clipforms.1'), 'rb').read()
+check('SET COLOR TO &f', [m[0xcc00 + 18 * 40 + c] for c in (1, 5, 10)] == [0x12, 0x26, 0x0f], [hex(m[0xcc00 + 18 * 40 + c]) for c in (1, 5, 10)])
+l = s[1].split('\n')
+check('GET M->', l[20][40:].startswith('JoureAuckland'), s[1])
+check('CLEAR GETS', l[21][40:49] == 'xb cd   5' and l[22][40:47] == 'no form', s[1])
+check('the field is the same', table(f['CUSTOMER.DBF']) == old)
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

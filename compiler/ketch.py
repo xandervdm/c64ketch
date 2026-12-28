@@ -20,7 +20,7 @@ import os, re, sys, zlib
 import squeeze
 
 RELEASE = '0.10'        # of Ketch as a whole; the names of the zip and docs come from it
-VERSION = 18            # of the p-code
+VERSION = 19            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -47,11 +47,19 @@ SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOU
 # Functions written in Ketch itself: compiler/library/name.prg is added to a program that uses one, as a file on the disk.
 # Least and most arguments, which of them is the name of a function of the program (or 0), and what the file is called on the
 # disk: the name of the program, and this. (The offsets in it are those of one program, so two programs can't share it)
-LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 8, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF'),
+LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 12, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF'),
+           '_MENU': (1, 4, 0, '-MN'), '_BOX': (5, 5, 0, '-BX'), '_COLOR': (1, 1, 0, '-CO'),
            'TONE': (2, 2, 0, '-TO'), 'CMONTH': (1, 1, 0, '-CM'), 'CDOW': (1, 1, 0, '-CW'), 'STUFF': (4, 4, 0, '-SF'), 'STRTRAN': (2, 3, 0, '-SN'), 'SQRT': (1, 1, 0, '-SQ')}
 # SET COLOR: the letters of Clipper, and the colours of the C64 that come nearest; the second with + behind it
 COLOURS = {'N': (0, 11), 'B': (6, 14), 'G': (5, 13), 'BG': (3, 3), 'R': (2, 10), 'RB': (4, 4), 'GR': (9, 7), 'W': (15, 1)}
 COLOURS['GB'], COLOURS['BR'], COLOURS['RG'] = COLOURS['BG'], COLOURS['RB'], COLOURS['GR']
+
+# Settings of Clipper that need no code: what the C64 does anyway. The others are an error, and this tells why
+NO_CODE = {'SCOREBOARD': 'ON OFF', 'BELL': 'ON OFF', 'EXCLUSIVE': 'ON OFF', 'CONFIRM': 'ON', 'ESCAPE': 'ON', 'INTENSITY': 'ON', 'CENTURY': 'ON', 'WRAP': 'ON',
+           'DELIMITERS': 'OFF', 'UNIQUE': 'OFF', 'FIXED': 'OFF', 'ALTERNATE': 'OFF'}
+WHY_NOT = {'CONFIRM': 'a full field waits for RETURN', 'ESCAPE': 'RUN/STOP always leaves a form', 'CENTURY': 'years always have four digits', 'WRAP': 'a menu always goes round'}
+# What the borders of @ ... BOX can be without the library: single and double lines, from the top left corner, clockwise
+BOXES = {'┌─┐│┘─└│': 0, '╔═╗║╝═╚║': 1}
 
 OPS = ('QUIT INT INTW NUM TEXT TRUE FALSE VAR STORE PRIVATE PUBLIC PARAMS REF JMP JF AND OR ADD SUB MUL '
        'DIV MOD NEG NOT EQ NE LT LE GT GE SAME IN CALL DO RET RETN FUNC PRINT NL SPC POP ADDI DUP '
@@ -69,11 +77,11 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''CALL CANCEL
 DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
-RELEASE REPORT RESTORE SAVE SORT TEXT TOTAL TYPE
+RELEASE REPORT RESTORE SAVE SORT TOTAL TYPE
 UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE TEXT'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -106,7 +114,7 @@ def tokenize(line):
             raise Error('what is this: ' + line[i:].strip()[:20])
         kind, v = m.lastgroup, m[m.lastgroup]
         i = m.end()
-        if kind == 'op' and v == '[' and (not out or (out[-1][0] != 'name' and out[-1][1] != ')') or out[-1] in BEFORE_TEXT):
+        if kind == 'op' and v == '[' and (not out or (out[-1][0] not in ('name', 'tail') and out[-1][1] != ')') or out[-1] in BEFORE_TEXT):
             end = line.find(']', i)
             if end < 0:
                 raise Error('] is missing')
@@ -120,14 +128,41 @@ def tokenize(line):
         if kind == 'op' and v == '!':
             v = '.NOT.'
         out.append((kind, v))
+        # &name.more is the text in name with more behind it; the point alone only ends the name. (Here, because the tokens don't tell
+        # if there was a blank)
+        if kind == 'name' and out[-2:-1] == [('op', '&')] and not re.match(r'\.(AND|OR|NOT)\.', line[i:], re.I):
+            m = re.match(r'\.(\w*)', line[i:], re.A)
+            if m:
+                out.append(('tail', m[1].upper()))
+                i += m.end()
     return out
 
 
+def load_source(path):
+    """The text of a .prg: UTF-8, or as DOS wrote it: code page 437, with Ctrl-Z at the end"""
+    data = open(path, 'rb').read()
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        text = data.decode('cp437')
+    return text.replace('\r\n', '\n').replace('\r', '\n').split('\x1a')[0]
+
+
 def read_source(text):
-    """(line number, text) of every statement; ; at the end continues on the next line"""
-    joined, start = '', 0
+    """(line number, text) of every statement; ; at the end continues on the next line. A line between TEXT and ENDTEXT
+    comes as it is, with a 0 in front"""
+    joined, start, text_from = '', 0, 0
     for n, line in enumerate(text.split('\n'), 1):
         line = line.rstrip('\r\x1a ')
+        if text_from:
+            if re.match(r'\s*ENDT(E|EX|EXT)?\b', line, re.I):
+                text_from = 0
+            else:
+                yield n, '\0' + line.expandtabs()
+            continue
+        if not joined and re.match(r'\s*TEXT\s*(&&.*)?$', line, re.I):
+            text_from = n
+            continue
         if not joined:
             start = n
             if line.lstrip().startswith('*') or re.match(r'\s*NOTE\b', line, re.I):
@@ -141,6 +176,8 @@ def read_source(text):
         joined = ''
     if joined:
         yield start, joined
+    if text_from:
+        yield text_from, 'TEXT'                         # (an error)
 
 
 class Compiler:
@@ -169,6 +206,8 @@ class Compiler:
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
+        self.messages = False                   # does this file have PROMPT ... MESSAGE? Then its menus are those of compiler/library/_menu.prg
+        self.head_end = 0                       # where the code ends that the compiler puts before the program
         self.game = False                       # does it need KETCH.GAME (sprites, lines ...) on the disk?
         self.begin_proc('')
 
@@ -364,10 +403,7 @@ class Compiler:
         if kind == 'num':
             self.number(v)
         elif kind == 'text':
-            data = v.encode('cp437', 'replace')
-            if len(data) > 255:
-                raise Error('text longer than 255')
-            self.emit('TEXT', len(data), *data)
+            self.text_value(v)
         elif kind == 'proc':
             if v[:10] not in self.own:
                 self.functions.add(v[:10])
@@ -387,30 +423,88 @@ class Compiler:
             if self.is_op('->'):
                 self.i += 1
                 if v in ('M', 'MEMVAR'):                # the variable, even if there is a field with that name
-                    return self.emit('OPT', self.name_no(self.take_name()))
+                    v = self.take_name()
+                    if self.is_op('['):
+                        self.element(v, True)
+                        return self.emit('ELEM')
+                    return self.emit('OPT', self.name_no(v))
                 return self.emit('FIELD', self.alias(v), self.name_no(self.take_name()))
             self.load(self.var(v))
         elif kind == 'op' and v == '&':
             self.macro()
             self.emit('VAR', 255)
+            if self.is_op('['):                         # the name of an array is in it
+                self.index()
+                self.emit('ELEM')
         else:
             raise Error('a value is expected%s' % (', not ' + v if v else ' here'))
 
-    def macro(self):
-        """Behind &: a variable with a name in it. The instruction after this has 255 for that name"""
+    def text_value(self, v):
+        """A text. &name in it, or &name., is replaced by the text in that variable, as in Summer '87. If there is no such variable, or
+        there is something else in it, it stays as it is ("R&D")"""
+        def literal(t):
+            data = t.encode('cp437', 'replace')
+            if len(data) > 255:
+                raise Error('text longer than 255')
+            self.emit('TEXT', len(data), *data)
+        at = pieces = 0
+        for m in re.finditer(r'&([A-Z_]\w*)\.?', v, re.I | re.A):
+            name = m[1].upper()[:10]
+            if m.start() > at:
+                literal(v[at:m.start()])
+                if pieces:
+                    self.emit('ADD')
+                pieces += 1
+            no = self.var(name) if name in self.locals else self.name_no(self.statics.get(name, name))
+            load = lambda: self.load(no) if no > 255 else self.emit('OPT', no)
+            load()
+            self.emit('FUNC', FUNCTION_NO['VALTYPE'], 1)
+            literal('C')
+            self.emit('SAME')
+            other = self.emit_jump('JF')
+            load()
+            out = self.emit_jump('JMP')
+            self.patch(other)
+            literal(m[0])
+            self.patch(out)
+            if pieces:
+                self.emit('ADD')
+            pieces += 1
+            at = m.end()
+        if at < len(v) or not pieces:
+            literal(v[at:])
+            if pieces:
+                self.emit('ADD')
+
+    def macro_text(self):
+        """Behind &: the text in a variable, and what is glued to it: &name.more"""
         if self.is_op('('):
             raise Error('& works with the name of a variable only')
         self.load(self.var(self.take_name()))
-        if self.is_op('.') and self.peek(1)[0] != 'name':       # (&name. as Clipper has it)
-            self.i += 1
-        elif self.is_op('.', '->', '['):
+        if self.peek()[0] == 'tail':
+            more = self.take()[1]
+            if more:
+                self.text(more)
+                self.emit('ADD')
+
+    def skip_macro(self):
+        self.take_name()
+        self.i += self.peek()[0] == 'tail'
+
+    def macro(self):
+        """The name of a field or variable is in that text. The instruction after this has 255 for that name"""
+        self.macro_text()
+        if self.is_op('->', '('):
             raise Error('& works with a name only, not with a part of one')
         self.emit('MACRO')
 
-    def element(self, name):
-        """The array and the number behind it, between [ ], on the stack"""
-        v = self.var(name)
-        self.load(v) if v > 255 or name[:10] in self.statics else self.emit('OPT', v)       # (never a field)
+    def element(self, name, memvar=False):
+        """The array and the number behind it, between [ ], on the stack. memvar: M->name, so not a LOCAL"""
+        v = self.name_no(name) if memvar else self.var(name)
+        self.load(v) if v > 255 or (name[:10] in self.statics and not memvar) else self.emit('OPT', v)       # (never a field)
+        self.index()
+
+    def index(self):
         self.expect('[')
         self.expr()
         self.expect(']')
@@ -420,10 +514,15 @@ class Compiler:
         at = self.i
         if self.is_op('&'):
             self.i += 1
-            self.take_name()
-            if self.is_op('.'):
-                self.i += 1
+            self.skip_macro()
+            if self.is_op('['):
+                self.skip_brackets()
             return -1 - at
+        if self.peek() in (('name', 'M'), ('name', 'MEMVAR')) and self.peek(1) == ('op', '->') and self.peek(3) != ('op', '['):
+            self.i += 2                                 # M->name: the variable
+            name = self.take_name()
+            self.assigned(name)
+            return self.name_no(name)
         name = self.take_name()
         if self.is_op('['):
             self.skip_brackets()
@@ -444,8 +543,17 @@ class Compiler:
             return self.store(t)
         if self.toks[-1 - t] == ('op', '&'):
             keep, self.i = self.i, -t
+            self.skip_macro()
+            array = self.is_op('[')
+            self.i = -t
+            if array:
+                self.store(self.hidden(99))
             self.macro()
-            self.emit('STORE', 255)
+            if array:
+                self.emit('VAR', 255)
+                self.index()
+                self.load(self.hidden(99))
+            self.emit(*('ESTORE',) if array else ('STORE', 255))
             self.i = keep
             return
         self.store(self.hidden(99))
@@ -508,12 +616,41 @@ class Compiler:
                 self.emit('NEG')
                 self.i = at
                 self.expr()
-            else:
-                self.expr()
-                self.emit('MOD')
+            else:                                       # (a % b + b) % b: the sign of b, as MOD() of Clipper has it. (% has that of a)
+                at = self.i
+                for op in 'MOD', 'ADD', 'MOD':
+                    self.i = at
+                    self.expr()
+                    self.emit(op)
             if name != 'MOD':
                 self.emit('FUNC', FUNCTION_NO['SUBSTR'], 3)
             return self.expect(')')
+        if name in ('ISCOLOR', 'INDEXEXT') and name not in self.own:
+            self.expect(')')
+            return self.emit('TRUE') if name == 'ISCOLOR' else self.text('.64X')
+        if name == 'SCROLL' and name not in self.own:   # 0 lines: only make it empty
+            for _ in range(4):
+                self.expr()
+                self.expect(',')
+            if self.take() != ('num', '0') or not self.is_op(')'):
+                raise Error('SCROLL() can only make a part of the screen empty: its last number must be 0')
+            self.i += 1
+            self.emit('CLEARBOX')
+            return self.emit('INT', 0)
+        if name == 'INKEY' and name not in self.own and self.peek()[0] == 'num' and '.' in self.peek()[1] and self.peek(1) == ('op', ')'):
+            return self.short_wait()
+        if name == 'TYPE' and name not in self.own and self.peek()[0] == 'text' and self.peek(1) == ('op', ')') and '&' not in self.peek()[1]:
+            inner = tokenize(self.peek()[1])
+            if len(inner) != 1 or inner[0][0] != 'name':        # M->name, and an element: the kind of that value
+                memvar = [t[1] for t in inner[:2]] in (['M', '->'], ['MEMVAR', '->'])
+                rest = inner[2:] if memvar else inner
+                if not rest or rest[0][0] != 'name' or not (len(rest) == 1 or (rest[1] == ('op', '[') and rest[-1] == ('op', ']'))):
+                    raise Error('TYPE() wants the name of a field or variable, not ' + (self.peek()[1] or 'an empty text'))
+                keep, self.toks, self.i = (self.toks, self.i + 2), inner, 0
+                self.primary()
+                self.end_of_line()
+                self.toks, self.i = keep
+                return self.emit('FUNC', FUNCTION_NO['VALTYPE'], 1)
         if name == 'WAITSCREEN' and name not in self.own:               # the loop itself, so nothing is called or loaded:
             self.expect(')')                                            # DO WHILE PEEK(53266) < 232
             at = len(self.code)
@@ -535,6 +672,16 @@ class Compiler:
             lo, hi = FUNCTIONS[name]
             if not lo <= n <= hi:
                 raise Error('%s() has %s argument%s' % (name, lo if lo == hi else '%d to %d' % (lo, hi), '' if hi == 1 else 's'))
+            t = self.toks[self.i - 4:self.i]
+            if name == 'ROUND' and t[:2] == [('op', ','), ('op', '-')] and t[2][0] == 'num' and t[2][1] in tuple('123456789'):
+                del self.code[-3:]                      # ROUND(x, -2) is ROUND(INT(x) / 100, 0) * 100
+                self.emit('FUNC', FUNCTION_NO['INT'], 1)
+                self.number('1' + '0' * int(t[2][1]))
+                self.emit('DIV')
+                self.emit('INT', 0)
+                self.emit('FUNC', FUNCTION_NO[name], n)
+                self.number('1' + '0' * int(t[2][1]))
+                return self.emit('MUL')
             self.emit('FUNC', FUNCTION_NO[name], n)
             self.readvar |= name == 'READVAR'
             self.game |= FUNCTION_NO[name] >= FUNCTION_NO['GLIDE']
@@ -554,7 +701,44 @@ class Compiler:
             lo, hi = LIBRARY[name][:2]
             if not lo <= n <= hi:
                 raise Error('%s() has %d to %d arguments' % (name, lo, hi))
+            if name == 'DBEDIT':                        # the lines and the footings (9 to 12) are always the same here
+                while n > 8:
+                    self.emit('POP')
+                    n -= 1
         self.emit('CALL', self.proc_no(name), n)
+
+    def library(self, name, n):
+        """Call a function of compiler/library that has no name for the user. Its values are on the stack"""
+        self.functions.add(name)
+        self.emit('CALL', self.proc_no(name), n)
+
+    def short_wait(self):
+        """INKEY(0.5): INKEY() itself only knows whole seconds"""
+        if self.outside:
+            raise Error('INKEY() with a part of a second cannot be used in ' + self.outside)
+        start, key = self.hidden(97), self.hidden(96)
+        self.local_uses += 1
+        self.emit('FUNC', FUNCTION_NO['SECONDS'], 0)
+        self.store(start)
+        top = len(self.code)
+        self.emit('FUNC', FUNCTION_NO['INKEY'], 0)
+        self.store(key)
+        self.load(key)
+        self.emit('INT', 0)
+        self.emit('EQ')
+        out = [self.emit_jump('JF')]
+        self.emit('FUNC', FUNCTION_NO['SECONDS'], 0)
+        self.load(start)
+        self.emit('SUB')
+        self.emit('FUNC', FUNCTION_NO['ABS'], 1)        # (at midnight the clock begins again)
+        self.number(self.take()[1])
+        self.emit('LT')
+        out.append(self.emit_jump('JF'))
+        self.emit_jump('JMP', top)
+        for at in out:
+            self.patch(at)
+        self.load(key)
+        self.expect(')')
 
     def name_to_number(self, k):
         """Argument k of the call that begins here is the name of a function: its number goes to ACHOICE() and DBEDIT()"""
@@ -587,6 +771,30 @@ class Compiler:
         """The names of the procedures and functions in a source"""
         found = (re.match(r'\s*(?:FUNC\w*|PROC\w*)\s+(\w+)\s*(?:\([^)]*\)\s*)?(?:&&.*)?$', line, re.I) for _, line in read_source(text))
         return {m[1].upper()[:10] for m in found if m}
+
+    def has_help(self):
+        """Clipper begins with SET KEY 28 TO HELP. So does a program with a PROCEDURE Help here, if it takes the three values that a key gives"""
+        text = [self.source, self.find('HELP')] + [self.find(m[1].upper()) for m in re.finditer(r'^\s*SET\s+PROC\w*\s+TO\s+(\w+)', self.source, re.I | re.M)]
+        for k, t in enumerate(text):
+            inside = k == 1 and not re.match(r'(\s*(\*.*)?\n)*\s*PROC', t or '', re.I)          # (a file help.prg can begin without PROCEDURE)
+            for _, line in read_source(t or ''):
+                m = re.match(r'\s*(?:PROC\w*|FUNC\w*)\s+(\w+)\s*(\([^)]*\))?', line, re.I)
+                if m:
+                    inside = m[1].upper() == 'HELP' and line.lstrip()[0] in 'Pp'
+                m = m if m and m[2] else re.match(r'(\s*)(?:PARAM\w*)\s+(.*)', line, re.I)
+                if inside and m:
+                    return m[2].split('&&')[0].count(',') >= 2
+        return False
+
+    def set_key(self, name):
+        """SETKEY, for the key whose number is on the stack: DO name WITH "", 0, READVAR(), each time that it is pressed"""
+        def call():
+            self.emit('TEXT', 0)
+            self.emit('INT', 0)
+            self.emit('FUNC', FUNCTION_NO['READVAR'], 0)
+            self.emit('CALL', self.proc_no(name), 3)
+        self.readvar = True
+        self.emit('SETKEY', *self.aside(call).to_bytes(2, 'little'))
 
     def compile(self):
         """Returns what goes into the program; self.parts are the files for the disk: (name, contents)"""
@@ -632,6 +840,8 @@ class Compiler:
             raise Error('more than %d files' % MAX_FILES)
         self.lines = []
         self.files.append(dict(name=name, start=len(self.code), lines=self.lines, disk=disk))
+        self.messages = any(re.match(r'\s*(@.*\bPROM\w*\b.*\bMESS\w*\b|SET\s+MESS)', line, re.I) for _, line in read_source(text))
+        help_key = not name and self.has_help()
         self.bare = True                                # no statement yet. False: there is one; None: a PROCEDURE has begun
         if name:
             self.begin_proc(name if disk else '')
@@ -640,16 +850,28 @@ class Compiler:
         self.line = 0
         for self.line, line in read_source(text):
             try:
-                self.toks, self.i, self.depth = tokenize(line), 0, 0
-                if not self.toks:
+                in_text = line[:1] == '\0'
+                self.toks, self.i, self.depth = [] if in_text else tokenize(line), 0, 0
+                if not self.toks and not in_text:
                     continue
+                if help_key and not self.word('PARAMETERS'):
+                    help_key = False
+                    self.emit('INT', 28)
+                    self.set_key('HELP')
+                    self.head_end = len(self.code)
                 before = len(self.code)
                 heading = (self.word('PROCEDURE') or self.word('FUNCTION')) and self.peek(1)[0] == 'name'
                 if self.bare and not heading:
                     if name and not disk:
                         raise Error('a file for SET PROCEDURE must begin with PROCEDURE or FUNCTION')
                     self.bare = False
-                self.statement()
+                if in_text:                             # a line between TEXT and ENDTEXT
+                    self.emit('NL')
+                    if line[1:]:
+                        self.text_value(line[1:])
+                        self.emit('PRINT')
+                else:
+                    self.statement()
                 if len(self.code) > before:
                     self.lines.append((before, self.line))
             except Error as e:
@@ -707,19 +929,28 @@ class Compiler:
             return self.end_of_line()
         if kind != 'name':
             raise Error('a statement cannot start with ' + v)
+        memvar = self.memvar()                          # M->name = value: never a LOCAL
+        v = self.peek()[1]
         if self.peek(1) in (('op', '='), ('op', ':=')):
             self.i += 2
-            self.assign(v)
+            if memvar:
+                self.expr()
+                self.assigned(v)
+                self.emit('STORE', self.name_no(v))
+            else:
+                self.assign(v)
             return self.end_of_line()
         if self.peek(1) == ('op', '['):                 # an element = value
             self.i += 1
-            self.element(v)
+            self.element(v, memvar)
             if not self.is_op('=') and not self.is_op(':='):
                 raise Error('= expected')
             self.i += 1
             self.expr()
             self.emit('ESTORE')
             return self.end_of_line()
+        if memvar:
+            raise Error('= expected')
         # NAME(...) alone calls a function; but IF (a = b) and USE (name) are statements
         if self.peek(1) == ('op', '(') and (v[:10] in self.own or not any(self.word(k) for k in KEYWORDS)):
             self.i += 2
@@ -808,6 +1039,9 @@ class Compiler:
             if has:                                     # (first the value: it can use the one that gets hidden)
                 self.expr()
             self.emit(op, self.name_no(name))
+            if op == 'PUBLIC' and name == 'CLIPPER' and not has:
+                self.emit('TRUE')                       # so a program for dBASE too can see what it runs in
+                has = True
             if has:
                 self.emit('STORE', self.name_no(name))
             self.declared.add(name)
@@ -908,8 +1142,10 @@ class Compiler:
         self.branch(b, 'ELSE')
         b['last'] = True
 
+    # (Clipper takes no notice of what is behind ENDIF, ENDCASE and ENDDO)
     def do_endif(self):
         self.close(self.block('IF', 'ENDIF'))
+        self.i = len(self.toks)
 
     def do_do(self):
         if self.word('CASE') and self.peek(1)[0] == 'end':
@@ -952,11 +1188,13 @@ class Compiler:
 
     def do_endcase(self):
         self.close(self.block('DO CASE', 'ENDCASE'))
+        self.i = len(self.toks)
 
     def do_enddo(self):
         b = self.block('DO WHILE', 'ENDDO')
         self.emit_jump('JMP', b['top'])
         self.close(b)
+        self.i = len(self.toks)
 
     def do_for(self):
         name = self.take_name()
@@ -1048,7 +1286,10 @@ class Compiler:
         b['next'] = None
 
     def do_end(self):
-        self.words('SEQUENCE')
+        """END is good for every block but FOR"""
+        kind = self.blocks[-1]['kind'] if self.blocks else ''
+        if not self.words('SEQUENCE') and kind in ('IF', 'DO CASE', 'DO WHILE'):
+            return {'IF': self.do_endif, 'DO CASE': self.do_endcase, 'DO WHILE': self.do_enddo}[kind]()
         b = self.block('BEGIN SEQUENCE', 'END')
         if not b['recover']:
             self.emit('SEQEND')
@@ -1064,7 +1305,7 @@ class Compiler:
         if self.blocks:
             raise Error('the %s of line %d is still open' % (self.blocks[-1]['kind'], self.blocks[-1]['line']))
         name = self.take_name()[:10]
-        if not self.proc and not self.code and 'MAIN' in self.own:
+        if not self.proc and len(self.code) == self.head_end and 'MAIN' in self.own:
             self.emit('DO', self.proc_no('MAIN'), 0)    # nothing before the first procedure: begin with Main()
         if self.bare and self.files[-1]['name']:        # nothing before it: the file has no code without a name
             if self.files[-1]['disk']:
@@ -1112,7 +1353,7 @@ class Compiler:
                 raise Error('the name of a program has at most 13 characters')
             self.text(name + '.KR\0')
         else:
-            self.file()
+            self.file('WITH')
             self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
             self.emit('FUNC', FUNCTION_NO['UPPER'], 1)
             self.store(self.hidden(98))
@@ -1153,7 +1394,26 @@ class Compiler:
             self.expr()
             self.expect(',')
             self.expr()
+        start = self.i
         corner()
+        if self.peek()[0] == 'end':                     # @ r, c: the rest of the line is made empty, and the cursor is there
+            self.i = start
+            self.expr()
+            self.number('79')
+            self.emit('CLEARBOX')
+            self.i = start
+            corner()
+            return self.emit('AT')
+        if self.is_op(','):
+            self.i += 1
+            corner()
+            if not self.words('BOX'):
+                raise Error('BOX expected')
+            if self.peek()[0] == 'text' and self.peek()[1] in BOXES and self.peek(1)[0] == 'end':
+                return self.emit('BOX', BOXES[self.take()[1]])
+            self.expr()
+            self.library('_BOX', 5)
+            return self.emit('POP')
         if self.words('TO'):
             corner()
             self.emit('BOX', 2 if self.words('INVERT') else self.words('DOUBLE'))
@@ -1166,11 +1426,14 @@ class Compiler:
                 self.number('79')
             self.emit('CLEARBOX')
             return
+        if self.messages and self.words('PROMPT'):      # the menu of compiler/library
+            self.expr()
+            self.expr() if self.words('MESSAGE') else self.text('')
+            self.library('_MENU', 4)
+            return self.emit('POP')
         self.emit('SAYAT' if self.word('SAY') else 'AT')
         if self.words('PROMPT'):
             self.expr()
-            if self.word('MESSAGE'):
-                raise Error('MESSAGE is not there yet')
             self.emit('PROMPT')
             return
         said = self.words('SAY')
@@ -1186,28 +1449,34 @@ class Compiler:
             if self.is_op('&'):
                 self.i += 1
                 return self.get(None, self.macro)
+            memvar = self.memvar()
             name = self.take_name()
             if self.is_op('['):
-                self.element(name)
+                self.element(name, memvar)
                 self.emit('EREF')
                 self.get(None)
             else:
-                self.get(name)
+                self.get(name, None, memvar)
         elif not said:
             raise Error('SAY, GET, TO, CLEAR or PROMPT expected')
 
-    def get(self, name, macro=None):
+    def memvar(self):
+        """Is it M->name? Then go on at the name"""
+        if self.peek() in (('name', 'M'), ('name', 'MEMVAR')) and self.peek(1) == ('op', '->'):
+            self.i += 2
+            return True
+        return False
+
+    def get(self, name, macro=None, memvar=False):
         """What follows GET name. RANGE and VALID stand here in the p-code, but only READ calculates
         them, so there is a jump over them. The picture must be the last thing on the stack."""
         v = 0                                           # (None: an element, whose cell is on the stack; or a macro)
         if macro:
             macro_at = self.i
-            self.take_name()
-            if self.is_op('.'):
-                self.i += 1
+            self.skip_macro()
         if name:
             self.assigned(name)
-            v = self.var(name)
+            v = self.name_no(name) if memvar else self.var(name)
         picture = valid = rng = None
         while self.peek()[0] != 'end':
             if self.words('PICTURE'):
@@ -1231,7 +1500,7 @@ class Compiler:
             start = len(self.code)
             if rng is not None:
                 self.i = rng
-                self.load(v) if name else self.emit('GETVAL')
+                self.emit('OPT', v) if memvar else self.load(v) if name else self.emit('GETVAL')
                 for last in (False, True):
                     if self.is_op(',') or self.peek()[0] == 'end' or self.word('VALID') or self.word('PICTURE'):
                         self.emit('TRUE')               # no limit
@@ -1258,7 +1527,7 @@ class Compiler:
             macro()
             v = 255
         self.i = len(self.toks)
-        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255) + 4 * uses + 8 * (name is None and not macro) + 16 * (v > 255 and self.readvar))
+        self.emit('GET', v & 255, *start.to_bytes(2, 'little'), (picture is not None) + 2 * (v > 255 or memvar) + 4 * uses + 8 * (memvar or (name is None and not macro)) + 16 * (v > 255 and self.readvar))
         if v > 255:                                     # (READVAR() must know the name; nobody else does)
             if self.readvar:
                 self.code.append(self.name_no(name))
@@ -1280,6 +1549,8 @@ class Compiler:
         if self.words('TYPEAHEAD'):
             self.emit('TEXT', 0)
             return self.emit('KEYBOARD')
+        if self.words('GETS'):
+            return self.emit('SETTING', 9, 0)
         self.words('SCREEN')
         self.emit('CLS')
 
@@ -1292,7 +1563,7 @@ class Compiler:
         self.assigned(name)
         v = self.var(name)
         self.load(v) if v > 255 else self.emit('OPT', v)
-        self.emit('MENU')
+        self.library('_MENU', 1) if self.messages else self.emit('MENU')
         self.store(v)
 
     def do_wait(self):
@@ -1333,6 +1604,12 @@ class Compiler:
         self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
         self.store(v)
 
+    def do_text(self):
+        """(The lines of TEXT ... ENDTEXT don't come here: see compile_file())"""
+        if self.words('TO'):
+            raise Error('TEXT TO is not there yet: use SET PRINT ON')
+        raise Error('ENDTEXT is missing')
+
     def do_keyboard(self):
         self.expr()
         self.emit('KEYBOARD')
@@ -1345,20 +1622,37 @@ class Compiler:
         if self.is_op('('):
             self.expr()
             return
-        if self.is_op('&'):                             # USE &file is USE (file)
-            self.i += 1
-            self.load(self.var(self.take_name()))
-            if self.is_op('.'):
+        name, pieces = '', 0
+
+        def literal():
+            nonlocal name, pieces
+            data = name.encode('cp437', 'replace')
+            self.emit('TEXT', len(data), *data)
+            if pieces:
+                self.emit('ADD')
+            name, pieces = '', pieces + 1
+        while self.peek()[0] != 'end' and not ((name or pieces) and any(self.peek()[1] == w for w in ends)):
+            if self.is_op('&'):                         # USE &file is USE (file), and USE cust&year is USE ("cust" + year)
+                if name:
+                    literal()
                 self.i += 1
+                self.macro_text()
+                if self.is_op('[', '->'):
+                    raise Error('& works with a name only, not with a part of one')
+                if pieces:
+                    self.emit('ADD')
+                pieces += 1
+            else:
+                name += self.take()[1]
+        if pieces:
+            if name:
+                literal()
             return
-        name = ''
-        while self.peek()[0] != 'end' and not (name and any(self.peek()[1] == w for w in ends)):
-            name += self.take()[1]
         if not name:
             raise Error('a file name is expected')
-        data = name.encode('cp437', 'replace')
-        self.emit('TEXT', len(data), *data)
-        return name.split('.')[0]
+        whole = name
+        literal()
+        return whole.split('.')[0]
 
     def area(self):
         """The number of an area on the stack: an alias, a letter, or a number"""
@@ -1413,15 +1707,18 @@ class Compiler:
                 self.macro()
                 return 255
             return self.name_no(self.take_name())
+        if self.is_op('&'):
+            self.i += 1
+            return self.index_on_text()
         how, start = 0, len(self.code)
-        name = None if self.is_op('&') else self.take_name()
+        name = self.take_name()
         if name in ('UPPER', 'DTOS') and self.is_op('('):
             how = 1 if name == 'UPPER' else 2
             self.i += 1
             no = field()
             self.expect(')')
         else:
-            no = self.name_no(name) if name else field()
+            no = self.name_no(name)
         macro = bytes(self.code[start:])                # (it must come behind the name of the file)
         del self.code[start:]
         if not self.words('TO'):
@@ -1429,6 +1726,52 @@ class Compiler:
         self.file()
         self.code += macro
         self.emit('INDEX', no, how)
+
+    def index_on_text(self):
+        """INDEX ON &key: the text can be the name of a field, or UPPER(field) or DTOS(field)"""
+        key = self.hidden(97)
+        self.macro_text()
+        for f in 'TRIM', 'LTRIM', 'UPPER':
+            self.emit('FUNC', FUNCTION_NO[f], 1)
+        self.store(key)
+        if not self.words('TO'):
+            raise Error('TO expected')
+        at, out = self.i, []
+        for how, begin in (1, 'UPPER('), (2, 'DTOS('), (0, ''):
+            if begin:                                   # IF SUBSTR(key, 1, 6) == "UPPER(" .AND. SUBSTR(key, -1) == ")"
+                self.load(key)
+                self.emit('INT', 1)
+                self.emit('INT', len(begin))
+                self.emit('FUNC', FUNCTION_NO['SUBSTR'], 3)
+                self.text(begin)
+                self.emit('SAME')
+                both = self.emit_jump('AND')
+                self.load(key)
+                self.number('1')
+                self.emit('NEG')
+                self.emit('FUNC', FUNCTION_NO['SUBSTR'], 2)
+                self.text(')')
+                self.emit('SAME')
+                self.patch(both)
+                other = self.emit_jump('JF')
+            self.i = at
+            self.file()
+            self.load(key)
+            if begin:                                   # SUBSTR(key, 7, LEN(key) - 7), without blanks in front
+                self.emit('INT', len(begin) + 1)
+                self.load(key)
+                self.emit('FUNC', FUNCTION_NO['LEN'], 1)
+                self.emit('INT', len(begin) + 1)
+                self.emit('SUB')
+                self.emit('FUNC', FUNCTION_NO['SUBSTR'], 3)
+                self.emit('FUNC', FUNCTION_NO['LTRIM'], 1)
+            self.emit('MACRO')
+            self.emit('INDEX', 255, how)
+            if begin:
+                out.append(self.emit_jump('JMP'))
+                self.patch(other)
+        for at in out:
+            self.patch(at)
 
     def do_seek(self):
         self.expr()
@@ -1460,23 +1803,37 @@ class Compiler:
             at = self.aside(self.expr)
             self.outside = ''
             self.emit('FILTER', *at.to_bytes(2, 'little'))
-        elif self.words('KEY'):                         # DO proc WITH "", 0, READVAR(), each time the key is pressed
+        elif self.words('KEY'):
             self.expr()
             if not self.words('TO'):
                 raise Error('TO expected')
             if self.peek()[0] == 'end':
                 return self.emit('SETKEY', 0, 0)
-            name = self.take_name()
-
-            def call():
-                self.emit('TEXT', 0)
+            self.set_key(self.take_name())
+        elif self.words('MESSAGE'):
+            if not self.words('TO'):
+                raise Error('TO expected')
+            if self.peek()[0] == 'end':
                 self.emit('INT', 0)
-                self.emit('FUNC', FUNCTION_NO['READVAR'], 0)
-                self.emit('CALL', self.proc_no(name), 3)
-            self.readvar = True
-            self.emit('SETKEY', *self.aside(call).to_bytes(2, 'little'))
+            else:
+                self.expr()
+            self.emit('TRUE' if self.words('CENTER', 'CENTRE') else 'FALSE')
+            self.library('_MENU', 2)
+            self.emit('POP')
+        elif self.words('TYPEAHEAD'):                   # (the C64 always has room for 10 keys, and KEYBOARD for 80)
+            if not self.words('TO'):
+                raise Error('TO expected')
+            self.skip_expr()
+        elif self.peek()[1] in NO_CODE:
+            name, how = self.take_name(), self.take_name()
+            if how not in ('ON', 'OFF'):
+                raise Error('ON or OFF expected')
+            if how not in NO_CODE[name].split():
+                raise Error('SET %s %s is not there' % (name, how) + (': ' + WHY_NOT[name] if name in WHY_NOT else ' yet'))
         elif self.words('RELATION'):
-            if self.toks[-1] == ('name', 'ADDITIVE'):
+            if self.words('ADDITIVE'):                  # (before TO, or at the end)
+                pass
+            elif self.toks[-1] == ('name', 'ADDITIVE'):
                 self.toks.pop()
             else:
                 self.emit('RELATION', 0, 0)
@@ -2022,7 +2379,7 @@ class Compiler:
                 self.i += 1
                 macro = self.i
             name, area = self.take_name(), None
-            if macro and self.is_op('.'):
+            if macro and self.peek()[0] == 'tail':
                 self.i += 1
             if self.is_op('->'):                        # alias->field: go there and back
                 self.i += 1
@@ -2072,13 +2429,21 @@ class Compiler:
         if not self.words('TO'):
             raise Error('TO expected')
         pairs, name = [], ''
+        if self.is_op('&', '('):                        # the letters are in a text
+            if self.is_op('&'):
+                self.i += 1
+                self.macro_text()
+            else:
+                self.expr()
+            self.library('_COLOR', 1)
+            return self.emit('POP')
         if self.peek()[0] in ('text', 'op') and self.peek()[1] not in ('/', '+', ','):
             raise Error('SET COLOR wants the letters themselves, such as W+/B')
         while self.peek()[0] != 'end':
             name += self.take()[1]
         for i, pair in enumerate(name.split(',') if name else ()):
-            found = []
-            for one in pair.split('/') if pair else ():
+            found = [0, 15] if pair.rstrip('+*') == 'I' else []         # I: black on light grey, the colours turned round
+            for one in pair.split('/') if pair and not found else ():
                 if one.rstrip('+*') not in COLOURS or len(found) == 2:
                     raise Error('not a colour: ' + pair)
                 found.append(COLOURS[one.rstrip('+*')]['+' in one])
@@ -2210,7 +2575,7 @@ def finder(source):
     def find(name):
         for f in sorted(os.listdir(folder)):
             if f.upper() == name + '.PRG' and f != os.path.basename(source):
-                return open(os.path.join(folder, f), encoding='utf-8').read()
+                return load_source(os.path.join(folder, f))
     return find
 
 
@@ -2232,7 +2597,7 @@ def one_program(source, args, out, taken=()):
     name = os.path.splitext(os.path.basename(source))[0]
     build = os.path.join(ROOT, 'build')
     try:
-        c = Compiler(open(source, encoding='utf-8').read(), finder(source), name, taken)
+        c = Compiler(load_source(source), finder(source), name, taken)
         pcode = c.compile()
     except Error as e:
         raise Error(str(e), os.path.join(os.path.dirname(source), e.file.lower() + '.prg') if e.file else source)

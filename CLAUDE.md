@@ -20,14 +20,16 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 7. procedures from the disk (`DO name` uses name.prg). 8. work areas (SELECT, alias->field);
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
-APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others.
+APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others;
+23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... Agreed for later: SAVE SCREEN for small windows (first), ALIAS(), INDEXKEY(), NEXTKEY(), FOPEN() and the rest in a new part,
+whole conditions in a macro, scrolling SCROLL(), append mode of DBEDIT(), SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
 The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. Both games use KETCH.GAME (below). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
 ## Memory
 
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
-    $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (60 bytes free; cleared by start_up(), so not for what main() sets before that)
+    $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (51 bytes free; cleared by start_up(), so not for what main() sets before that); $07F7-$07FF settings[], a fixed place because compiler/library/_color.prg POKEs there
     $0880-$964F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
     $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY or GAME (tools/pack.py tells what is free)
     $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
@@ -55,7 +57,7 @@ that: only in the run() that began it, so an error in a VALID first leaves the i
 ROOM. `make_room(n, FOR_FILE)` can take away the p-code that runs now. Only load_file(), files() and do_use() may ask that, and the last two end with `still_there()`. All others: FOR_TEXT.
 
 LIBRARY. `compiler/library/*.prg` are functions written in Ketch (LIBRARY in ketch.py): no resident memory. The compiler adds them as files on the disk with the name of the program in front
-(CUSTOMER-DB.KP), because the offsets in them are those of one program. A file or function of the program with the same name goes first. Their PRIVATEs and helpers begin with `_`; use LOCALs, which have no
+(CUSTOMER-DB.KP), with `_` in front for what is no function but a statement (`_MENU` for PROMPT ... MESSAGE, `_BOX`, `_COLOR`); because the offsets in them are those of one program. A file or function of the program with the same name goes first. Their PRIVATEs and helpers begin with `_`; use LOCALs, which have no
 name, so that no field can hide them. The name of the user's function becomes its number (`name_to_number()`), and `_CALL(values, number)` calls it (CALLV). Speed: a SAY of a field takes 7 ms, with a picture 12.
 
 ERRORS. `error()` only notes the number and the place, and stops the program. `report()` tells it when run() has ended, with report.h: in KETCH.OPEN for a program in one file
@@ -96,7 +98,8 @@ CALCULATING (num_... in ketch.cpp) is assembler: multiply, divide, remainder, ro
 cell_up() and cell_digits(), which work on cells. Cell 255 (SPARE) is free for a moment's use. It must stay off Oscar64's own zero page: see the pitfalls.
 
 MACROS. `MACRO` looks up the name in a text (`find_name()`: first the fields, then the names of the program) and keeps its number in `macro`; the next instruction
-has 255 as its name. Fields that the program doesn't name get numbers above those of the program (use_table()).
+has 255 as its name. More than one name in the text gives 255: "no such variable". macro_text() in ketch.py is what stands behind &, with the `tail` that the tokenizer found glued to it (&name.2). text_value() replaces &name in a text with p-code
+that looks at the kind of the variable while the program runs. Fields that the program doesn't name get numbers above those of the program (use_table()).
 
 RELATIONS. Lazy: `sync()` moves the other table when somebody uses it (alias->field, SELECT), if the leading table is at another record than the last time.
 
@@ -161,6 +164,7 @@ A new instruction: `OPS`, `do_NAME()`, OP_TABLE, `all_ops()` and `docs/PCODE.md`
 - LOCALs of a procedure that has ended are gone: what the runtime keeps for later (GETs, LOCATE) is dropped by
   leave(), see `get_depth` and `locate_depth`.
 - A table can only give its memory back when it has no unsaved changes: commit() before index_memory().
+- `1 << n` in the runtime costs 56 bytes: Oscar64's table `bitshift`. Use Dbf::bits[n].
 - What a `jsr` inside `__asm` changes on zero page isn't always seen: it kept a pointer in $0F while a function that overwrites $0F was called. Use places it never uses
   (`checkcalls.py` looks if $76-$8F are still free), and write `ldx #0`, `ldy #0` in the same `__asm` if the jsr changes X or Y.
 - `f(sp, element())`: Oscar64 takes sp before it calls element(), which changes it. Two statements.

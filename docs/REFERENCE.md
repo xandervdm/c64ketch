@@ -170,8 +170,24 @@ city is Auckland
 Dubois Lyon
 ```
 
-It can stand in values, in `GET`, `REPLACE &f WITH`, `INDEX ON &f`, `SET FILTER`, `SELECT &name`, `USE &file`, `RUN &name` and before `=`. It must be one name: a whole calculation in a text isn't possible, because the program is
-translated on the PC.
+It can stand in values, in `GET`, `REPLACE &f WITH`, `INDEX ON &f`, `SET FILTER`, `SELECT &name`, `USE &file`, `RUN &name`, `SET COLOR TO &c` and before `=`. It must be **one name**: a whole calculation or condition in
+a text isn't possible, because the program is translated on the PC. With `f = "city + country"`, `&f` stops the program with "no such variable".
+
+**A name of parts.** What is glued behind a point belongs to the name: with `f = "price"`, `&f.2` is `price2`. A point alone only ends it. If the name is that of an array, `&f[3]` is its third element.
+
+**In a text**, `&name` or `&name.` is replaced by the text in that variable. If there is no such variable, or something else than a text is in it, it stays as it is, so `"R&D"` is safe. The same goes for a file name without
+quotes: `USE cust&year`.
+
+```ketch
+DECLARE price2[2]
+f = "price"
+&f.2[1] = 12.5
+file = "customer"
+? "The file is &file..dbf", price2[1]
+```
+```output
+The file is customer.dbf         12.5
+```
 
 ## Tables
 
@@ -252,8 +268,8 @@ All files of a program belong together: after compiling, use the new ones of all
 
 | I want to ... | |
 |---|---|
-| show something | [?](#-and-), [@ ... SAY](#--say), [@ ... TO](#--to) (boxes), [CLEAR](#clear), [SET COLOR](#set-color), [TRANSFORM()](#transformvalue-picture), [Picture](#picture) |
-| let the user type | [@ ... GET](#--get) and [READ](#read), [ACCEPT](#accept), [WAIT](#wait), [INKEY()](#inkeyseconds), [Keys](#keys), [LASTKEY()](#lastkey), [UPDATED()](#updated) |
+| show something | [?](#-and-), [@ ... SAY](#--say), [@ ... TO](#--to) (boxes), [CLEAR](#clear), [SET COLOR](#set-color), [TEXT](#text), [TRANSFORM()](#transformvalue-picture), [Picture](#picture) |
+| let the user type | [@ ... GET](#--get) and [READ](#read), [ACCEPT](#accept), [WAIT](#wait), [INKEY()](#inkeyseconds), [CLEAR GETS](#clear-gets), [Keys](#keys), [LASTKEY()](#lastkey), [UPDATED()](#updated) |
 | let the user choose | [@ ... PROMPT](#--prompt) and [MENU TO](#menu-to), [ACHOICE()](#achoicetop-left-bottom-right-array--can--function--first--line), [DBEDIT()](#dbedittop-left-bottom-right--columns--function--pictures--headings), [SET KEY](#set-key), [KEYBOARD](#keyboard) |
 | choose and repeat | [IF](#if), [DO CASE](#do-case), [IIF()](#iifcondition-a-b), [DO WHILE](#do-while), [FOR](#for), [LOOP](#loop), [EXIT](#exit) |
 | make parts of a program | [PROCEDURE](#procedure), [FUNCTION](#function), [DO](#do), [RETURN](#return), [RUN](#run), [SET PROCEDURE](#set-procedure), [LOCAL](#local), [PRIVATE](#private), [PUBLIC](#public), [STATIC](#static) |
@@ -346,6 +362,24 @@ LOCAL name := SPACE(20), age := 0
 READ
 ```
 
+### @ alone
+
+    @ line, column
+
+Makes the rest of that line empty, from the column on, and puts the cursor there.
+
+### @ ... BOX
+
+    @ top, left, bottom, right BOX signs
+
+Draws a box with your own signs: eight characters, from the top left corner and clockwise. A ninth one fills the box; without it, what is inside stays. With fewer than eight the last one is used for the rest. A box down
+to line 24 and column 79 has no bottom right corner: a character there would scroll the screen.
+
+```ketch
+@ 5, 10, 9, 30 BOX "╒═╕│╛═╘│"
+@ 12, 10, 14, 30 BOX "********."
+```
+
 ### @ ... TO
 
     @ line, column TO line, column [DOUBLE | INVERT]
@@ -367,9 +401,9 @@ Makes a part of the screen empty; without `TO` everything to the bottom right.
 
 ### @ ... PROMPT
 
-    @ line, column PROMPT text
+    @ line, column PROMPT text [MESSAGE text]
 
-A choice of a menu; see [MENU TO](#menu-to). At most 16.
+A choice of a menu; see [MENU TO](#menu-to). At most 16. The message is shown while this choice is the chosen one, on the line of [SET MESSAGE](#set-message).
 
 ### ACCEPT
 
@@ -486,6 +520,21 @@ Goes to the `RECOVER` or `END` of [BEGIN SEQUENCE](#begin-sequence), out of all 
 ### CLEAR
 
 Makes the screen empty. Fields that `GET` has put there are forgotten.
+
+### CLEAR GETS
+
+Forgets the fields that `GET` has put on the screen. In a procedure of [SET KEY](#set-key) it ends the `READ`: what was typed in the field is kept.
+
+```ketch
+SET KEY 5 TO Ready                      && cursor up: ready
+name = SPACE(20)
+@ 5, 5 SAY "Name" GET name
+READ
+
+PROCEDURE Ready
+CLEAR GETS
+RETURN
+```
 
 ### CLEAR TYPEAHEAD
 
@@ -676,7 +725,7 @@ RETURN
        statements]
     ENDCASE
 
-Does the statements of the first case that is true, and no other. `OTHERWISE`: if none is.
+Does the statements of the first case that is true, and no other. `OTHERWISE`: if none is. `END` is good too in place of `ENDCASE`.
 
 ```ketch
 points = 75
@@ -701,7 +750,7 @@ Good
        [EXIT]
     ENDDO
 
-Repeats as long as the condition is true. It is looked at before each round. `LOOP` goes on with the next round, `EXIT` leaves the loop.
+Repeats as long as the condition is true. It is looked at before each round. `END` is good too in place of `ENDDO`. `LOOP` goes on with the next round, `EXIT` leaves the loop.
 
 ```ketch
 sum = 1
@@ -790,7 +839,7 @@ A number that isn't there brings the table to its end: `EOF()` is `.T.`
        statements]
     ENDIF
 
-Does the statements behind the first condition that is true; behind `ELSE` if none is. There can be an `IF` inside an `IF`. For a value instead of statements there is
+Does the statements behind the first condition that is true; behind `ELSE` if none is. There can be an `IF` inside an `IF`. `END` is good too in place of `ENDIF`, and words behind it don't matter: `ENDIF new customer`. For a value instead of statements there is
 [IIF()](#iifcondition-a-b).
 
 ```ketch
@@ -814,7 +863,7 @@ Order some
     INDEX ON datefield TO name
 
 Makes an index, a file NAME.64X with the order of a field, and opens it. The table is then in that order, and `SEEK` can find values. A text field needs `UPPER()`: the order is that of the
-capitals. The first 10 characters decide. One index at a time for each table. The field can be a macro: `INDEX ON &f TO name`.
+capitals. The first 10 characters decide. One index at a time for each table. The key can be in a text: `INDEX ON &k TO name`, where k has the name of a field, or `UPPER(field)` or `DTOS(field)`.
 
 It reads the whole table. The next time, `SET INDEX TO name` is quicker.
 
@@ -999,7 +1048,7 @@ RETURN
 
     PUBLIC name [:= value] [, name[n] ...]
 
-Makes variables for the whole program, until it ends. The first value is `.F.`
+Makes variables for the whole program, until it ends. The first value is `.F.`; only a variable with the name `clipper` begins with `.T.`, as in Clipper, so that a program for dBASE too can see what it runs in.
 
 ```ketch
 DO Settings
@@ -1157,6 +1206,8 @@ SELECT customer
 ### SET COLOR
 
     SET COLOR TO [text/background [, text/background of a GET [, border]]]
+    SET COLOR TO (value)
+    SET COLOR TO &name
 
 The colours of what is written from here on, with the letters of Clipper. Without anything: white on blue, as at the start.
 
@@ -1171,7 +1222,7 @@ The colours of what is written from here on, with the letters of Clipper. Withou
 | `GR` | brown | yellow |
 | `W` | light grey | white |
 
-`SET COLOR TO W+/B, N/W, B`: white on blue, fields black on light grey, a blue border. Without a border in it, `SET COLOR` leaves the border as it is. The letters must be in the program itself, not in a variable. `CLEAR` gives the whole screen
+`SET COLOR TO W+/B, N/W, B`: white on blue, fields black on light grey, a blue border. Without a border in it, `SET COLOR` leaves the border as it is. `I` alone is black on light grey: turned round. The letters can also be in a text: `SET COLOR TO (c)`. `CLEAR` gives the whole screen
 these colours, and `@ ... CLEAR TO` a part of it.
 
 The C64 has one pair of colours for two characters: an even column and the one behind it. So begin a text with another colour at an even column.
@@ -1183,6 +1234,16 @@ SET COLOR TO R+/B
 @ 10, 10 SAY "Not paid yet"
 SET COLOR TO
 ```
+
+### SET CONFIRM and others
+
+    SET CONFIRM ON
+    SET BELL | SCOREBOARD | EXCLUSIVE  ON | OFF
+    SET ESCAPE | INTENSITY | CENTURY | WRAP  ON
+    SET DELIMITERS | UNIQUE | FIXED | ALTERNATE  OFF
+    SET TYPEAHEAD TO n
+
+For programs that were written for Clipper: these do nothing, because it is what the C64 does anyway. The other way round, such as `SET CONFIRM OFF`, the compiler says that it isn't there.
 
 ### SET CONSOLE
 
@@ -1290,6 +1351,8 @@ Opens an index that is on the disk already. If it doesn't fit the table any more
 Calls the procedure each time this key is pressed in a `READ`, `MENU TO`, `WAIT` or `ACCEPT` (not for `INKEY()`). Without a procedure the key is normal again.
 At most 24 keys; for their numbers see [Keys](#keys).
 
+F1 is there from the start, as in Clipper: a `PROCEDURE Help` with (at least) three parameters is called by it without a `SET KEY`. `SET KEY 28 TO` switches that off.
+
 The procedure can have `PARAMETERS`: it gets an empty text, 0, and the name of the field (`READVAR()`). Clipper gives the procedure and the line in the first two.
 In a `READ` the variable already has what was typed, and if the procedure changes it, the form shows that. The procedure must not have a `READ` or a menu of its own: that
 would end the first.
@@ -1305,6 +1368,22 @@ PARAMETERS program, line, field
 @ 23, 0 SAY "Help for " + field
 RETURN
 ```
+
+### SET MESSAGE
+
+    SET MESSAGE TO [line [CENTER]]
+
+The line for the messages of a menu, 1 to 24, with `CENTER` in the middle of it. Without a line, or 0: no messages, as at the start. That line is made empty each time.
+
+```ketch
+LOCAL choice := 1
+SET MESSAGE TO 24
+@ 5, 30 PROMPT "Customers" MESSAGE "Look at a customer, or change one"
+@ 6, 30 PROMPT "Stop     " MESSAGE "Back to BASIC"
+MENU TO choice
+```
+
+A menu with messages is written in Ketch, in a part that is loaded from the disk. So without messages a menu needs no disk.
 
 ### SET ORDER
 
@@ -1462,6 +1541,28 @@ SUM 1, amount, IIF(paid, 0, amount) TO n, all, open
 ```
 ```output
         24      10789.58       6189.03
+```
+
+### TEXT
+
+    TEXT
+       lines
+    ENDTEXT
+
+Shows the lines as they are, each on a new line. `&name` in them is replaced, as in every text.
+
+```ketch
+name = "Mrs Smith"
+TEXT
+Dear &name,
+
+   Your boat is ready.
+ENDTEXT
+```
+```output
+Dear Mrs Smith,
+
+   Your boat is ready.
 ```
 
 ### USE
@@ -1830,6 +1931,7 @@ ENDIF
   can't be a column.
 - **pictures**: an array with a [picture](#picture) for each column, or one text for all.
 - **headings**: an array with what is above the columns. Without it: the names of the fields.
+- Clipper has four more, for the lines and the footings. They can be there, but the lines are always the same here, and there are no footings.
 - **function**: the name of a function of your own, between quotes (`"Edit"`, or `""` for none). It is called with two values: what happened, and the number of the column.
   `ROW()` and `COL()` are then the place on the screen.
 
@@ -2085,8 +2187,8 @@ yes
 
 ### INKEY([seconds])
 
-The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds. Only whole seconds: `INKEY(0.5)` is `INKEY(0)`. For a shorter time, use `INKEY()` in a loop with
-`SECONDS()`. See [Keys](#keys).
+The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds, `INKEY(0.5)` half a second. A part of a second must be written as a number: from a variable only the whole seconds
+count, so with `t = 0.5`, `INKEY(t)` is `INKEY(0)`. See [Keys](#keys).
 
 ```ketch
 ? "Press a key to stop"
@@ -2096,6 +2198,10 @@ DO WHILE INKEY() = 0
 ENDDO
 ? "Counted to", n
 ```
+
+### INDEXEXT()
+
+The ending of an index file: `.64X`. (In Clipper it is `.NTX`.)
 
 ### INT(number)
 
@@ -2109,6 +2215,10 @@ The number without its decimals; it doesn't round.
          2
         -2
 ```
+
+### ISCOLOR()
+
+Always `.T.`: the C64 has colours.
 
 ### ISPRINTER()
 
@@ -2239,13 +2349,15 @@ The smaller of two numbers, or the earlier of two dates.
 
 ### MOD(a, b)
 
-What is left after dividing; the same as `a % b`. The sign is that of a.
+What is left after dividing. The sign is that of b; with `a % b` it is that of a. For numbers above 0 they are the same.
 
 ```ketch
-? MOD(17, 5)
+? MOD(17, 5), 17 % 5
+? MOD(-3, 2), -3 % 2
 ```
 ```output
-         2
+         2          2
+         1         -1
 ```
 
 ### MONTH(date)
@@ -2404,7 +2516,7 @@ Rounded to so many decimals; a half goes up.
          4.20
 ```
 
-A negative number goes the other way: `ROUND(-2.5, 0)` is -3. The decimals can't be negative.
+A negative number goes the other way: `ROUND(-2.5, 0)` is -3. With -1 to -9 written behind the comma it rounds to tens, hundreds and so on: `ROUND(1250, -2)` is 1300.
 
 ### ROW()
 
@@ -2420,6 +2532,10 @@ c = COL()
 Here
         10          5
 ```
+
+### SCROLL(top, left, bottom, right, 0)
+
+Makes a part of the screen empty, as `@ top, left CLEAR TO bottom, right`. (In Clipper another number than 0 scrolls that part; that is not there yet.)
 
 ### SECONDS()
 
@@ -2515,17 +2631,17 @@ The square root, with 4 decimals; from 10,000 on with 2.
 
 ### STR(number [, width [, decimals]])
 
-The number as a text, with blanks in front: 10 wide and without decimals if you say nothing. If it doesn't fit you get stars.
+The number as a text, with blanks in front. With only a width it has no decimals. If you say nothing it is 10 wide, and the decimals that it has behind that, as `?` shows it. If it doesn't fit you get stars.
 
 ```ketch
 ? STR(12.345, 8, 2)
 ? STR(12345, 3)
-? LTRIM(STR(7))
+? LTRIM(STR(7)), LTRIM(STR(12.5)), LTRIM(STR(12.5, 8))
 ```
 ```output
    12.35
 ***
-7
+7 12.5 13
 ```
 
 The width counts the point and the minus sign. The last decimal is rounded.
@@ -2599,7 +2715,8 @@ Smith.
 
 ### TYPE(name)
 
-The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`, `A` for an array, or `U` if it isn't there.
+The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`, `A` for an array, or `U` if it isn't there. `"M->name"` is always the variable, `"a[1]"` an element. It must be a name: for a calculation or a condition
+in a variable you get `U` too, and if it is written there the compiler refuses it.
 
 ```ketch
 ? TYPE("nothing")
@@ -3067,14 +3184,14 @@ It tells how much memory is free. With less than some 3,000 bytes for a program 
 
 # If you know Clipper
 
-Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, parameters between brackets, `ELSEIF`, `RECOVER` and `VALTYPE()`. What is different or missing, and what to do instead:
+Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, parameters between brackets, `RECOVER` and `VALTYPE()`. [CLIPPER.md](CLIPPER.md) tells how to bring a Clipper program to the C64. What is different or missing, and what to do instead:
 
 | Clipper | In Ketch |
 |---|---|
 | `.NTX`, more than one index, a key of several fields | one `.64X` index for each table, on one field: `UPPER(text)`, a number or a date. For two fields together make an extra field with both in it |
 | memo fields | not there. Use a second table with a record for each line of text |
 | `LIST`, `DISPLAY` | a loop with `?`, or `DBEDIT()` |
-| `INPUT`, `TEXT` ... `ENDTEXT`, `CANCEL`, `RELEASE` | `GET` or `VAL()` after `ACCEPT`; lines with `?`; `QUIT`; not needed |
+| `INPUT`, `CANCEL`, `RELEASE` | `GET` or `VAL()` after `ACCEPT`; `QUIT`; not needed |
 | `FIND` | `SEEK` |
 | `SORT`, `TOTAL`, `JOIN`, `UPDATE ON` | an index with `COPY TO`; a loop with `SUM ... WHILE`; `SET RELATION` |
 | `REPORT FORM`, `LABEL FORM` | write the list yourself: see `samples/orders.prg` and `samples/shop/money.prg` |
@@ -3084,9 +3201,13 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | `FOPEN()`, `FREAD()` and the like, `MEMOEDIT()` | not there |
 | networks: `RLOCK()`, `USE ... EXCLUSIVE` | not there |
 | `RUN` a DOS command | `RUN` starts another Ketch program, and doesn't come back |
-| `&(expression)`, `&condition` | a macro is one name |
+| `&(expression)`, `&condition` | a macro is one name. More than a name in it stops the program |
+| `TYPE()` of an expression, to see if it is right | gives `U` |
+| `FILE("name")` without an ending | looks for NAME.DBF; Clipper for a file without an ending |
+| return value 3 of the function of `DBEDIT()`: append mode | does nothing. Let a key do `APPEND BLANK`, and give 2 |
+| dates MM/DD/YY at the start | DD/MM/YYYY: use `SET DATE AMERICAN`. The year always has four digits |
 | `a - b` for texts, `**` | `TRIM(a) + b`; multiply in a loop |
-| `SET CENTURY`, `EPOCH`, `DECIMALS`, `MARGIN`, `ALTERNATE`, `CONFIRM`, `ESCAPE`, `BELL` | not there. Years always have four digits, and a full field waits for RETURN |
+| `SET EPOCH`, `DECIMALS`, `MARGIN`, `FORMAT`, `FUNCTION`, `ALTERNATE TO`, `CONFIRM OFF`, `ESCAPE OFF` | not there. A full field waits for RETURN. [SET CONFIRM and others](#set-confirm-and-others) tells which settings can stay in a program |
 | `CREATE`, `COPY` over a file that exists | stops with "FILE EXISTS": use `ERASE` first |
 | `DATE()` | is empty until the program sets it: a C64 has no calendar |
 | floating point | exact decimals, at most 10 digits |

@@ -458,7 +458,7 @@ ENDIF
 RETURN
 ```
 
-- `SET KEY 28 TO` switches it off again.
+- `SET KEY 28 TO` switches it off again. For F1 the `SET KEY` can be left out: a `PROCEDURE Help` with three parameters is called by it from the start.
 - The procedure must not have a `READ` or a menu of its own while the user is in one: that would end the first.
 - `KEYBOARD "Smith" + CHR(13)` presses keys as if the user did it. Handy for a demonstration, or in a procedure of `SET KEY`: `KEYBOARD CHR(13)` goes on to the next field.
 - `SET CURSOR OFF` hides the cursor in a form.
@@ -893,7 +893,7 @@ Auckland
        100.00
 ```
 
-`&f` means: the field or variable whose name is in f. It can be used in a value, in `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, and before `=`.
+`&f` means: the field or variable whose name is in f. It can be used in a value, in `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, and before `=`. In a text it is replaced by what is in f: `"The town is &f"`.
 
 With three functions a program finds out by itself what is in a table: `FCOUNT()` is the number of fields, `FIELD(n)` the name of one, and `TYPE()` its kind:
 
@@ -914,7 +914,8 @@ PAID L .F.
 
 `samples/look.prg` does just that: it shows and changes any table, in some 100 lines.
 
-- Only a **name** can be in the variable, not a calculation or a condition. (In Clipper it could be anything; that needs a compiler on the C64.)
+- Only a **name** can be in the variable, not a calculation or a condition: with more in it the program stops. (In Clipper it could be anything; that needs a compiler on the C64.)
+- `&f.1` is the name in f with a 1 behind it, and `&f[2]` an element, if the name is that of an array.
 - A macro is slower than the name itself. In a loop over a big table, choose with `DO CASE` instead.
 - For the name of a file you don't need one: `USE (file)`.
 - `price1`, `price2`, `price3`? Use an array (chapter 5).
@@ -1119,7 +1120,9 @@ The details are in `REFERENCE.md`.
 | `@ line, col [SAY text] GET name [PICTURE p] [RANGE low, high] [VALID condition]` | a field of a form; at most 24 |
 | `@ line, col TO line, col [DOUBLE]` | a box |
 | `@ line, col CLEAR [TO line, col]` | make part of the screen empty |
-| `@ line, col PROMPT text` | a line of a menu |
+| `@ line, col` | the rest of the line empty |
+| `@ t, l, b, r BOX signs` | a box with your own signs |
+| `@ line, col PROMPT text [MESSAGE text]` | a line of a menu |
 | `ACCEPT [text] TO name` | let the user type a line |
 | `APPEND BLANK` | add an empty record |
 | `APPEND FROM table [scope]` | add the records of another table |
@@ -1127,6 +1130,7 @@ The details are in `REFERENCE.md`.
 | `CLEAR` | make the screen empty |
 | `BEGIN SEQUENCE` · `RECOVER` · `END` | catch errors |
 | `BREAK` | go to `RECOVER` or `END` |
+| `CLEAR GETS` | forget the fields of the form; in a procedure of `SET KEY`: end the form |
 | `CLEAR TYPEAHEAD` | forget keys that were pressed already |
 | `CLOSE DATABASES` | save and close all tables |
 | `CLOSE INDEX` | close the index of this table |
@@ -1181,6 +1185,7 @@ The details are in `REFERENCE.md`.
 | `SET FILTER TO [condition]` | only see some of the records |
 | `SET INDEX TO [name]` | open an index |
 | `SET KEY n TO [procedure]` | call a procedure when this key is pressed |
+| `SET MESSAGE TO [line [CENTER]]` | where the messages of a menu come |
 | `SET ORDER TO 0`, `1` | the order of the file, or that of the index |
 | `SET PRINT ON`, `OFF` | print what `?` shows or not |
 | `SET PRINTER TO [name]` | print to a file; without a name to the printer |
@@ -1191,6 +1196,7 @@ The details are in `REFERENCE.md`.
 | `STATIC name [:= value], ...` | private variables that keep their value |
 | `STORE value TO name, name ...` | give more variables the same value |
 | `SUM values TO names [scope]` | add up over all records |
+| `TEXT` · `ENDTEXT` | show the lines between them as they are |
 | `USE name [INDEX name] [ALIAS name]` | open a table; `USE` alone closes it |
 | `WAIT [text] [TO name]` | print a text and wait for a key |
 | `ZAP` | take all records out of the table |
@@ -1240,8 +1246,10 @@ The details are in `REFERENCE.md`.
 | `GLIDE(letters, columns, lines, step, bottom)` | for games: small tiles with letters go down smoothly; see "Graphics and sound" in the reference | |
 | `HIT(a, b)` | do two sprites touch? | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
+| `INDEXEXT()` | the ending of an index file | `INDEXEXT()` is ".64X" |
 | `INKEY([seconds])` | the number of the key pressed, or 0 | |
 | `INT(n)` | without decimals | `INT(-2.7)` is -2 |
+| `ISCOLOR()` | always .T. | `ISCOLOR()` is .T. |
 | `ISPRINTER()` | is there a printer? | |
 | `JOY(port, what)` | the joystick or the keys: `"X"` and `"Y"` give -1, 0 or 1, `"F"` is the button | |
 | `LASTKEY()` | the last key; 27 is RUN/STOP, 13 RETURN | |
@@ -1252,7 +1260,7 @@ The details are in `REFERENCE.md`.
 | `LOWER(text)` | in small letters | |
 | `LTRIM(text)` | without blanks in front | `LTRIM(STR(5))` is "5" |
 | `MAX(a, b)`, `MIN(a, b)` | the bigger, the smaller; dates too | `MAX(3, 7)` is 7 |
-| `MOD(a, b)` | the remainder, as `a % b` | `MOD(17, 5)` is 2 |
+| `MOD(a, b)` | the remainder, with the sign of b (`a % b`: that of a) | `MOD(17, 5)` is 2 |
 | `MESSAGE()` | what was wrong: the error that was caught | |
 | `MONTH(date)` | 1 to 12 | |
 | `MOVESPRITE(x, y, dx, dy [, first])` | for games: moves many sprites in one call; the first four are arrays | |
@@ -1266,8 +1274,9 @@ The details are in `REFERENCE.md`.
 | `RECNO()` | the number of the record | |
 | `REPLICATE(text, n)` | the text n times | `REPLICATE("-", 5)` is "-----" |
 | `RIGHT(text, n)` | the last n characters | `RIGHT("Ketch", 3)` is "tch" |
-| `ROUND(n, decimals)` | rounded | `ROUND(2.345, 2)` is 2.35 |
+| `ROUND(n, decimals)` | rounded; -2: to hundreds | `ROUND(2.345, 2)` is 2.35 |
 | `ROW()` | the line of the cursor | |
+| `SCROLL(top, left, bottom, right, 0)` | makes a part of the screen empty | |
 | `SECONDS()` | seconds, to measure how long something takes | |
 | `SELECT()` | the number of the work area | |
 | `SETPRC(line, col)` | makes these the new `PROW()` and `PCOL()`, without printing | |
@@ -1276,7 +1285,7 @@ The details are in `REFERENCE.md`.
 | `SPACE(n)` | n blanks | |
 | `SPRITE(n [, x, y [, colour [, picture [, size]]]])` | shows or moves a sprite | |
 | `SQRT(n)` | square root | |
-| `STR(n [, width [, decimals]])` | the number as text | `STR(7.5, 6, 2)` is "  7.50" |
+| `STR(n [, width [, decimals]])` | the number as text; with only a width: without decimals | `STR(7.5, 6, 2)` is "  7.50" |
 | `STRTRAN(text, old [, new])` | puts new in the place of every old | |
 | `STUFF(text, from, n, new)` | takes n characters out and puts another text there | |
 | `SUBSTR(text, from [, n])` | a part | `SUBSTR("Ketch", 2, 3)` is "etc" |

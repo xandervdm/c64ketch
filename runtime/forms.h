@@ -276,7 +276,8 @@ static void add_get(byte s, word valid, byte how) {
         g_pic[i] = ptop;
     }
     g_name[i] = s;
-    g_cell[i] = how & 2 ? local(s) : how & 8 ? v0[--sp] : 0;
+    if (how & 8) g_cell[i] = how & 2 ? *bind_of(s) : v0[--sp];       // (both: GET M->x)
+    else g_cell[i] = how & 2 ? local(s) : 0;
     g_base[i] = fbase;
     push_get(i);
     if (stopped) return;
@@ -303,7 +304,7 @@ static void add_get(byte s, word valid, byte how) {
     g_valid[i] = valid;
     get_n++;
     // The name of a LOCAL, for READVAR(). (Not with ? : in one line: Oscar64 left the condition out)
-    if (how & 2) g_name[i] = 255;
+    if ((how & 10) == 2) g_name[i] = 255;
     if (how & 16) { g_name[i] = *ip; ip++; }
     if (how > 1 && calls > get_depth) get_depth = calls;
     Console::colour_rect(g_col[i], g_row[i], width, 1, get_colours);

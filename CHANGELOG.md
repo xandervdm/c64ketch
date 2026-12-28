@@ -1,5 +1,25 @@
 # Changes
 
+## Next version
+
+For programs that were written for Clipper. Compile your programs again to use it; `docs/CLIPPER.md` tells how to bring an old program over.
+
+**Different: look if your program uses these**
+- `&name` with more than a name in it, such as `"city + country"`, stops the program. It used the first name, and forgot the rest without a message
+- `&name` in a text is replaced by the text in that variable: `"&file..dbf"`
+- `MOD()` with negative numbers follows Clipper: the sign is that of the second number. `%` stays as it was
+- F1 calls a `PROCEDURE Help` that has three parameters, without `SET KEY`
+- `TYPE("a + 1")` is refused by the compiler: it wants a name
+- `PUBLIC clipper` begins with `.T.`
+
+**New**
+- `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `SCROLL(..., 0)`, `ISCOLOR()`, `INDEXEXT()`
+- `INKEY(0.5)`, `ROUND(x, -2)`, `SET COLOR TO &name`, `TYPE("M->x")` and `TYPE("a[1]")`
+- `M->name = value`, `GET M->name`, `&name[i]`, `&name.2`, `USE cust&year`, `INDEX ON &key` with `UPPER()` or `DTOS()` in the text
+- `END` for `ENDIF`, `ENDDO` and `ENDCASE`; words behind these
+- source files of DOS (code page 437), and settings such as `SET SCOREBOARD OFF`
+- the reference told that `STR(n)` leaves the decimals out: it doesn't
+
 ## 0.10 - December 2026
 
 Two new functions for games. Programs made with an older version go on working as they are.

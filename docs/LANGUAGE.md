@@ -1,19 +1,20 @@
 # What works in C64 Ketch
 
 The short list, for those who know Clipper. `TUTORIAL.md` is for beginners, `MANUAL.md` explains the language with examples, and
-`REFERENCE.md` has the details of every statement and function.
+`REFERENCE.md` has the details of every statement and function. `CLIPPER.md` tells how to bring a Clipper program to the C64.
 
 Anything not listed here doesn't work yet. The compiler says so, with the line.
 
 **Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
 `STATIC` `DECLARE name[n]` (all four also with `:= value` or as an array `[n]`), `PARAMETERS`,
 `IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
-`EXIT`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `SET PROCEDURE TO name`. Comments: `*`, `NOTE`, `&&`. `;` continues
+`EXIT`, `END` for every block but `FOR`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `SET PROCEDURE TO name`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
 
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
 `@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
-`@ r, c TO r, c [DOUBLE]`, `@ r, c CLEAR [TO r, c]`, `SET COLOR TO`, `@ r, c PROMPT`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
+`@ r, c TO r, c [DOUBLE]`, `@ t, l, b, r BOX signs`, `@ r, c CLEAR [TO r, c]`, `@ r, c`, `CLEAR GETS`, `TEXT ... ENDTEXT`, `SET COLOR TO` (also `&name` and `(value)`),
+`@ r, c PROMPT text [MESSAGE text]`, `SET MESSAGE TO`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
 
 **Keys:** `SET KEY n TO [procedure]`, `KEYBOARD text`, `CLEAR TYPEAHEAD`, `SET CURSOR ON/OFF`.
 
@@ -33,18 +34,20 @@ The scope is one or more of `ALL`, `REST`, `NEXT n`, `RECORD n`, `FOR condition`
 
 **Settings:** `SET DELETED`, `SET EXACT`, `SET SOFTSEEK` (`ON` or `OFF`), `SET FILTER TO [condition]`,
 `SET DATE BRITISH`, `FRENCH`, `AMERICAN` or `ANSI`.
+These are taken but do nothing: `SET SCOREBOARD`, `BELL`, `EXCLUSIVE`, `TYPEAHEAD`, `CONFIRM ON`, `ESCAPE ON`, `INTENSITY ON`, `CENTURY ON`, `WRAP ON`, `DELIMITERS OFF`, `UNIQUE OFF`, `FIXED OFF`, `ALTERNATE OFF`.
 
 **Indexes (one for each table):** `INDEX ON UPPER(textfield) TO name`, `INDEX ON numberfield TO name`,
 `INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
 `SET ORDER TO 0` or `1`, `SEEK value`, `REINDEX`.
 
-**Macros:** `&name`, where the text is the name of a field or variable: in values, `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER` and before `=`.
+**Macros:** `&name`, where the text is the name of a field or variable: in values, `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, `SET COLOR` and before `=`. `&name.2` is a name of parts, `&name[i]` an element.
+In a text (`"&name..dbf"`) and in a file name (`USE cust&year`) it is replaced by what is in the variable. `INDEX ON &key` also takes `UPPER(field)` and `DTOS(field)` in the text.
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
 **Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CDOW CHR CMONTH COL CTOD DATE DAY DBEDIT DELETED DOW DTOC DTOS EMPTY
-EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE HIT IF IIF INKEY INT ISPRINTER JOY LASTKEY LASTREC LEFT LEN LINE LOWER LTRIM MAX MESSAGE MIN MOD MONTH MOVESPRITE PCOL PCOUNT
-PEEK PLOT POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SECONDS SELECT SETPRC SHAPE SOUND SPACE SPRITE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
+EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE HIT IF IIF INDEXEXT INKEY INT ISCOLOR ISPRINTER JOY LASTKEY LASTREC LEFT LEN LINE LOWER LTRIM MAX MESSAGE MIN MOD MONTH MOVESPRITE PCOL PCOUNT
+PEEK PLOT POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SCROLL SECONDS SELECT SETPRC SHAPE SOUND SPACE SPRITE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
 UPDATED UPPER VAL VALTYPE WAITSCREEN YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -199,14 +202,16 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   variables". `b = a` doesn't copy: both are the same array. An array can't be used any more when the procedure that made it has ended. `[text]` as a text doesn't work directly behind
   a name, except after words such as `SAY`, `WITH`, `TO` and `PICTURE`.
 - **`BEGIN SEQUENCE`** also catches errors, not only `BREAK`; `RECOVER` is from Clipper 5. After an error with a table that has an index, open the index again.
-- **`SET COLOR`** takes the letters themselves, no variable, and not `U`, `I` or `*`. Two characters share a pair of colours. Text only gets colours after the first `SET COLOR` in a program.
+- **`SET COLOR`** doesn't know `U`; `*` does nothing, and `I` is black on light grey. Two characters share a pair of colours. Text only gets colours after the first `SET COLOR` in a program.
 - **`DATE()`** is empty until `DATE(day)` sets it.
 - **`RUN`** starts another Ketch program (NAME.KR on the same disk), not a command of DOS, and doesn't come back. `RUN name WITH text` gives it one text, for `PARAMETERS`. `!` isn't there.
 - **`ACHOICE()` and `DBEDIT()`** turn the page at the end of the window instead of scrolling. `+` and `-` are PgDn and PgUp, which the C64 hasn't; HOME and CLR go to the first and last
-  record in `DBEDIT()` too. The name of the function must be there as a text, not in a variable. `DBEDIT()` has eight arguments: no other separators and no footings. A column is the name of a field, or
+  record in `DBEDIT()` too. The name of the function must be there as a text, not in a variable. `DBEDIT()` uses eight arguments: the separators and footings of Clipper may be there, but do nothing. A column is the name of a field, or
   `alias->field`, not an expression. `ACHOICE()` takes `.T.`, `.F.` or an array of those, not conditions as texts. Keys of `SET KEY` don't work in them. If your program has a function or file
   with the same name, that one is used.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
-- `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it, `&f.2` and `alias->&f` don't work. `TYPE()` takes a name
-  too, not an expression.
+- `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it and `alias->&f` don't work. `TYPE()` takes a name
+  too, not an expression: that gives `U`.
+- **`SCROLL()`** can only make a part of the screen empty: its last number must be 0.
+- **F1** calls a `PROCEDURE Help` from the start only if that has three parameters or more.

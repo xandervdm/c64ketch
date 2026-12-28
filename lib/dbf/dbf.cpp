@@ -51,6 +51,8 @@ namespace Dbf {
 // cur_rec when rec_buf holds no record.
 static const word NO_RECORD = 0xFFFF;
 static const word INDEX_MAGIC = 0x5836;        // "6X"
+// (instead of 1 << n: Oscar64 has a table of 56 bytes for that, of which only 8 are used)
+const byte bits[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 static const byte INDEX_VERSION = 1;           // 1: negative numbers sort before the others
 
 // The first 12 bytes of a .64X file (described in dbf.h).
@@ -1142,7 +1144,7 @@ Error Table::write_record() {
         if (rec < disk_count) {               // remember it for an in-place save
             // One bit per record: rec >> 3 (divided by 8) is the byte, rec & 7 (the remainder) the
             // bit.
-            if (rec < DBF_CHANGE_BITS) changed[rec >> 3] |= (byte)(1 << (rec & 7));
+            if (rec < DBF_CHANGE_BITS) changed[rec >> 3] |= bits[rec & 7];
             else change_overflow = true;
         }
     // In a change slot: the record's own if it has one, else a new one.

@@ -10,7 +10,7 @@ word Table::CHANGES(next_change)(word after) {
         // The bitmap is in order already, so the first bit found is the answer.
         word end = disk_count < DBF_CHANGE_BITS ? disk_count : DBF_CHANGE_BITS;
         for (word r = start; r < end; r++)
-            if (changed[r >> 3] & (1 << (r & 7))) return r;
+            if (changed[r >> 3] & bits[r & 7]) return r;
         return 0xFFFF;
     }
     // The slots are in the order the changes were made, so all are looked at for the lowest one.

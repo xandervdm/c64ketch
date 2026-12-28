@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""manual.py - is what the documents say right? docs/MANUAL.md, TUTORIAL.md, REFERENCE.md, CARGO.md and others
+"""manual.py - is what the documents say right? docs/MANUAL.md, TUTORIAL.md, REFERENCE.md, CARGO.md, CLIPPER.md and others
 
     python3 tests/manual.py             -w writes what the programs print into the documents: read it afterwards!
 
@@ -103,7 +103,7 @@ def check(name, screens=()):
 manual = check('MANUAL.md')
 reference = check('REFERENCE.md')
 check('TUTORIAL.md', play())
-for d in 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', '../README.md':
+for d in 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'CLIPPER.md', '../README.md':
     if os.path.exists(os.path.join(DOCS, d)):
         check(d)
 
@@ -116,8 +116,8 @@ for c, g in zip(claims, got):
         wrong('%s is not %s' % c)
 if len(got) != len(claims):
     wrong('not all functions could be tried: %s' % got[-9:])
-for f in list(ketch.FUNCTIONS) + list(ketch.LIBRARY) + ['LEFT', 'RIGHT', 'MOD', 'ALLTRIM', 'IIF', 'WAITSCREEN']:
-    if f[0] != '(':
+for f in list(ketch.FUNCTIONS) + list(ketch.LIBRARY) + ['LEFT', 'RIGHT', 'MOD', 'ALLTRIM', 'IIF', 'WAITSCREEN', 'ISCOLOR', 'INDEXEXT', 'SCROLL']:
+    if f[0] not in '(_':
         if '`%s(' % f not in functions:
             wrong('not in the manual: %s()' % f)
         if '\n### %s(' % f not in reference:
@@ -140,7 +140,7 @@ for n in sorted(os.listdir(os.path.join(run.ROOT, 'samples'))):
 for n in re.findall(r'`(\w+/\w+\.prg)`', samples):
     if not any(os.path.exists(os.path.join(run.ROOT, d, n)) for d in ('samples', '')):
         wrong('SAMPLES.md: there is no ' + n)
-for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'SAMPLES.md':        # links inside a document
+for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'SAMPLES.md', 'CLIPPER.md':        # links inside a document
     t = open(os.path.join(DOCS, d), encoding='utf-8').read()
     plain = re.sub(r'```.*?```', '', t, flags=re.S)
     slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.strip().lower()).replace(' ', '-')      # as GitHub does it

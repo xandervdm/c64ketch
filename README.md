@@ -67,6 +67,7 @@ CLEAR TYPEAHEAD
 | [docs/SAMPLES.md](docs/SAMPLES.md) | all samples: what they are, how to start them, and how to play the games |
 | [docs/CARGO.md](docs/CARGO.md) | how a quick game is made, from one boat to Cargo Cove |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
+| [docs/CLIPPER.md](docs/CLIPPER.md) | how to bring a Clipper program to the C64, and how far the programs that came with Clipper come |
 | [docs/DEVELOPING.md](docs/DEVELOPING.md) | VS Code and VICE: setting up, compiling with one key, finding mistakes |
 | [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC and Ketch |
 | [docs/PCODE.md](docs/PCODE.md) | how it works inside |

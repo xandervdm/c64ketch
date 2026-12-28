@@ -26,7 +26,7 @@
 #include <c64/vic.h>
 using namespace Soft80;
 
-#define VERSION   18
+#define VERSION   19
 #define TEXT_END  0xbd00        // texts end here, the areas below begin
 
 // The program; ketch.py puts the p-code and the font behind it. (Everything that isn't used by a
@@ -89,7 +89,10 @@ using namespace Soft80;
 #pragma region(ghosts, 0xa300, 0xbd00, , 10, {ghost})
 // $0400-$07FF: the C64's text screen, which nobody sees
 #pragma section(low, 0, , , bss)
-#pragma region(low, 0x0400, 0x0800, , , {low})
+#pragma region(low, 0x0400, 0x07f7, , , {low})
+// The settings have a fixed place, for compiler/library/_color.prg, which POKEs them
+#pragma section(sets, 0, , , bss)
+#pragma region(sets, 0x07f7, 0x0800, , , {sets})
 #pragma section(tape, 0, , , bss)
 #pragma region(tape, 0x0334, 0x0400, , , {tape})
 #pragma section(cells, 0, , , bss)
@@ -240,7 +243,9 @@ enum { TO_SCREEN = 1, TO_PRINTER = 2 };
 byte out_set, route;
 // SET: 0 SOFTSEEK, 1 DELETED, 2 EXACT, 3 (DATE is Dbf::date_order), 4 CURSOR OFF. SET COLOR: 5 the colours of all text (foreground * 16 + background),
 // 6 those of a GET, 8 the border, 7 is then 1: only if this isn't 0 a SAY sets colours, so without SET COLOR nothing takes longer
+#pragma bss(sets)
 byte settings[9];
+#pragma bss(low)
 #define soft_seek    settings[0]
 #define hide_deleted settings[1]
 #define exact_on     settings[2]
@@ -1849,21 +1854,21 @@ char wanted[13];                        // that name, from the second character 
 // The number of the name in cell x, or 255. In assembler for its size, with the zero page of the calculations
 __noinline static byte find_name(byte x) {
     if (vT[x] != 'C') { error(ERR_TYPE); return 255; }
-    const char* f = Dbf::fields[0].name;
-    word p = far_at + names_at;
-    byte n = fields_n;
+    *(volatile byte*)0x78 = (byte)(word)Dbf::fields;    // (two bytes: see the pitfalls)
+    *(volatile byte*)0x79 = (byte)((word)Dbf::fields >> 8);
+    __asm volatile {
+        clc
+        lda names_at
+        adc far_at
+        sta $7d
+        lda names_at + 1
+        adc far_at + 1
+        sta $7e
+    };
     char old = mmap_set(MMAP_RAM);                      // (the names can be under the I/O chips)
     byte found = (byte)__asm volatile {
         ldx x
-        lda f
-        sta $78
-        lda f + 1
-        sta $79
-        lda p
-        sta $7d
-        lda p + 1
-        sta $7e
-        lda n
+        lda now + 9                 // fields_n
         sta $7a
         lda v0, x
         sta $76
@@ -1873,22 +1878,36 @@ __noinline static byte find_name(byte x) {
         sta $7b
         ldx #0
         ldy #0
-    w1: cpy $7b                     // wanted[] = the text in capitals, up to its end, a blank or 10 characters
-        bcs w3
-        cpy #10
+    w1: cpy $7b                     // wanted[] = the text in capitals, up to its end or a blank; 10 characters count
         bcs w3
         lda ($76), y
         cmp #32
         beq w3
         cmp #97
         bcc w2
-        cmp #123
-        bcs w2
-        sbc #31
+        and #$df
     w2: iny
-        sta wanted, y
-        bne w1
-    w3: sty $7c                     // its length, and zeros behind it
+        cpy #11
+        bcc w9
+        cmp #48                     // (a longer name: is it still one? "customer_name+1" isn't)
+        bcs w1
+    w16: jmp w18
+    w9: sta wanted, y
+        bcc w1
+    w3: sty $7c
+    w0: cpy $7b                     // only blanks may follow: "city + name" is not a name
+        bcs w14
+        lda ($76), y
+        iny
+        cmp #32
+        beq w0
+        bne w16
+    w14: ldy $7c
+        cpy #11
+        bcc w15
+        ldy #10
+        sty $7c
+    w15:
         lda #0
     w4: iny
         sta wanted, y
@@ -2824,6 +2843,7 @@ __noinline static void do_ORDER() {
 // SETTING: which, value
 __noinline static void do_SETTING() {
     byte w = *ip++, v = *ip++;
+    if (w == 9) { end_gets(); return; }                  // CLEAR GETS
     settings[w] = v;
     if (w == 3) Dbf::date_order = v;
     if (w == 8) vic.color_border = v;

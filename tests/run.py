@@ -87,7 +87,7 @@ def disk_files(source):
 
 def test(name):
     path = os.path.join(ROOT, 'tests', 'prg', name + '.prg')
-    source = open(path, encoding='utf-8').read()
+    source = ketch.load_source(path)
     want_error = re.match(r'\* ERROR: (.*)', source)
     try:
         c = ketch.Compiler(source, ketch.finder(path))
