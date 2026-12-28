@@ -1,8 +1,8 @@
-* CARGO COVE: collect the cargo between the islands, and mind the four pirates. For a joystick in port 2, or the cursor keys, or W, A, S and D.
-* It shows how a quick game is made. In every turn five sprites move, one pirate thinks, and all is done in 40 thousandths of a second:
+* CARGO COVE: collect the cargo between the islands, and mind the pirates: four of them, and five from level 3 on. For a joystick in port 2, or the cursor keys, or W, A, S and D.
+* It shows how a quick game is made. In every turn up to six sprites move, a pirate thinks, and all is done in 40 thousandths of a second:
+* - MOVESPRITE() moves all boats in one call.
 * - The maze is only looked at in the colour memory ($CC00, one byte for 8 x 8 points): PEEK() is much quicker than SUBSTR().
-* - From crossing to crossing is 24 points: 8 turns of 3 points. A pirate only thinks at a crossing, and each one in other turns.
-* - What is done in every turn uses LOCALs without arrays: x1 = x1 + u1 takes 0.6 ms, x[i] = x[i] + u[i] three times as long.
+* - From crossing to crossing is 24 points: 8 turns of 3 points. A pirate only thinks at a crossing, and each one in another turn.
 * - A crate that is collected takes several turns: first its colours, then the sound and the points, and later the score on the screen.
 * Voyage() calls only what is in this file, because the sprites are off while the drive works.
 * HOW TO READ THIS. docs/CARGO.md tells the story of the game, from a small version on. The files, in the best order:
@@ -20,12 +20,13 @@
 *   _crates    how much cargo there still is
 *   _port      2: joystick, 0: the keys
 *   _newsea    .T.: another sea in every level
-*   _steady _wait _line   to wait for the screen: see Compass
+*   _wait _line   to wait for the screen: see Compass
+*   _colour _homex _homey   of the boats: 1 is yours, 2 to 6 the pirates
 *   _h _v      the two directions that a pirate would like: see Order
-*   _look _back _go _mx _my   what the four directions mean: see Compass
+*   _look _back _go _mx _my _aheadx _aheady   what the four directions mean: see Compass
 LOCAL how
-PUBLIC _points, _level, _boats, _best := 0, _crates, _port, _steady, _wait, _line, _newsea := .F., _h, _v
-PUBLIC _look[4], _back[4], _go[4], _mx[4], _my[4], _colour[4]
+PUBLIC _points, _level, _boats, _best := 0, _crates, _port, _wait, _line, _newsea := .F., _h, _v
+PUBLIC _look[4], _back[4], _go[4], _mx[4], _my[4], _aheadx[4], _aheady[4], _colour[6], _homex[6], _homey[6]
 SET CURSOR OFF
 DO CoveShapes                                   && this also loads KETCH.GAME
 DO Compass
@@ -93,65 +94,61 @@ _look[1] = -40                                  && from a crossing to the place 
 _look[2] = -1
 _look[3] = 80
 _look[4] = 2
-_colour[1] = 4                                  && of the pirates. Not red: that is for the bombs
-_colour[2] = 3
-_colour[3] = 13
-_colour[4] = 8
-* Where to see that the picture is ready. 678 is 0 on an American C64 (NTSC): that has only 7 lines from 256 on, so there it is line 232
+FOR i = 1 TO 4
+   _aheadx[i] = _mx[i] * 16                     && two crossings further
+   _aheady[i] = _my[i] * 16
+NEXT
+* Where to see that the picture is ready: line 256 and further, then the number in 53265 is 128 or more. 678 is 0 on an American C64 (NTSC):
+* that has only 7 lines from 256 on, so there it is line 232, which is in 53266
 _wait = IIF(PEEK(678) = 0, 53266, 53265)
 _line = IIF(PEEK(678) = 0, 232, 128)
-* Does that ever come? If not, the game doesn't wait: better too quick than standing still
-i = 0
-DO WHILE PEEK(_wait) < _line .AND. i < 200
-   i = i + 1
-ENDDO
-_steady = i < 200
+* Your boat is white. The pirates: purple, cyan, light green, orange and yellow. Not red, that is for the bombs. And where each begins
+FOR i = 1 TO 6
+   _colour[i] = VAL(SUBSTR(" 1 4 313 8 7", i * 2 - 1, 2))
+   _homex[i] = VAL(SUBSTR("152  8296  8296152", i * 3 - 2, 3))
+   _homey[i] = VAL(SUBSTR(" 88 16 16160160 16", i * 3 - 2, 3))
+NEXT
 RETURN
 
 * One boat sails until something happens. 1: a pirate has it, 2: all cargo is on board, 3: RUN/STOP
-* For pirate 1: x1, y1 is its place in points, u1, v1 how it moves, d1 its direction, a1 the crossing it goes to (an address), c1 its colour
-* The boat has bx, by, ux, uy, bd and bp for the same
 FUNCTION Voyage
-* It is one long loop, and that is on purpose: calling a procedure takes 1 ms, and there are only 40 for a turn. For the same reason
-* every pirate has variables of its own (x1, x2, x3, x4) in place of an array x[4].
-*
-* In every turn, in this order:
-*   1  one pirate thinks                        some 10 ms
-*   2  wait for the screen
-*   3  four pirates move                        11 ms
-*   4  the helmsman: joystick or keys            2 ms
-*   5  the boat: turn, go on, or stop            6 ms
-*   6  cargo: is there a crate?                  2 ms
-*   7  who touches whom?                         2 ms
+* It is one long loop. In every turn, in this order:
+*   1  the helmsman: joystick or keys
+*   2  the boat: turn, go on, or stop
+*   3  wait for the screen, and move everybody
+*   4  cargo: is there a crate?
+*   5  who touches whom?
+*   6  a pirate thinks
 * Eight turns are a round: in that time everybody sails from one crossing to the next. n counts them.
 *
-*   wish     the direction that the player wants. bd: the one that the boat has. bo: the opposite of that
-*   left     how many turns to the next crossing. 0: the boat is at one
-*   hunt     .T.: the pirates hunt. clock: after how many rounds that changes
-*   power    how many rounds the pirates are still afraid. bonus: the points for the next one that sinks
-*   job, at  a crate that is being taken away, and where it was
-*   shown    the score that is on the screen
-LOCAL x1, y1, u1, v1, a1, d1 := 1, c1 := 4
-LOCAL x2, y2, u2, v2, a2, d2 := 1, c2 := 3
-LOCAL x3, y3, u3, v3, a3, d3 := 1, c3 := 13
-LOCAL x4, y4, u4, v4, a4, d4 := 1, c4 := 8
-LOCAL bx := 152, by := 88, ux := 0, uy := 0, bp := 52683, bd := 4, bo := 2
-LOCAL n, i, j := 64, k, wish := 4, left := 0, was := -1, oldx := 0, oldy := 0, from, how := 0
+* All boats are in arrays. The number of an element is that of the sprite: 1 is yours, and 2 to 6 are the pirates
+*   x y dx dy  where it is, in points, and how it moves: these four are for MOVESPRITE()
+*   a d        the crossing that it goes to (an address), and its direction
+*   c          its colour. A pirate with another one than in _colour[] is afraid
+* And the rest
+*   wish       the direction that the player wants. bd: the one that the boat has. bo: the opposite of that
+*   left       how many turns to the next crossing. 0: the boat is at one
+*   hunt       .T.: the pirates hunt. clock: after how many rounds that changes
+*   power      how many rounds the pirates are still afraid. bonus: the points for the next one that sinks
+*   job, at    a crate that is being taken away, and where it was
+*   p q goes   the pirate that thinks, and the one that goes: see 6. last: the last one, 5 or 6
+*   shown      the score that is on the screen
+LOCAL x[6], y[6], dx[6], dy[6], a[6], d[6], c[6]
+LOCAL n, i, j, k, p := 2, goes := .T., q, behind, last, from, how := 0, wish := 4, bd := 4, bo := 2, left := 0, was := -1, oldx := 0, oldy := 0
 LOCAL hunt := .F., clock, power := 0, bonus, job := 0, at, shown, tone := 440
 from = IIF(_port = 2, 56320, 203)               && where the joystick, or the key that is down, can be seen
 clock = MAX(18 - _level * 3, 6)                 && rounds of 8 turns: first the pirates stay near their corners, then they hunt
+last = IIF(_level < 3, 5, 6)                    && from level 3 on there are five pirates
 shown = _points
-DO Home WITH x1, y1, u1, v1, a1, 1
-DO Home WITH x2, y2, u2, v2, a2, 2
-DO Home WITH x3, y3, u3, v3, a3, 3
-DO Home WITH x4, y4, u4, v4, a4, 4
-* sprite, x, y, colour, picture, size. Later only the first three are needed: the rest stays as it is
-SPRITE(1, bx, by, 1, 1, 1)
-SPRITE(2, x1, y1, c1, 2, 1)
-SPRITE(3, x2, y2, c2, 2, 1)
-SPRITE(4, x3, y3, c3, 2, 1)
-SPRITE(5, x4, y4, c4, 2, 1)
-DO Message WITH "Level " + LTRIM(STR(_level)) + ". Ready?"
+FOR i = 1 TO 6
+   d[i] = 1
+   c[i] = _colour[i]
+   DO Home WITH i, x, y, dx, dy, a
+   IF i <= last
+      SPRITE(i, x[i], y[i], c[i], IIF(i = 1, 1, 2), 1)         && sprite, x, y, colour, picture, size
+   ENDIF
+NEXT
+DO Message WITH "Level " + LTRIM(STR(_level)) + ". " + IIF(_level = 3, "Now there are five pirates. ", "") + "Ready?"
 FOR i = 1 TO 5                                  && a short tune: C, E, G, E, high C
    SOUND(VAL(SUBSTR("262330392330523", i * 3 - 2, 3)), 6, "P", 2)
    DO Pause WITH 0.3
@@ -160,103 +157,11 @@ DO Message WITH ""
 PEEK(53278)                                     && forget what has touched before
 DO WHILE how = 0
    FOR n = 1 TO 8
-      * 1 THINKING
-      * A pirate only has to choose once in 8 turns, at a crossing. There are four of them, so there are two turns for each: in the
-      * first Order() or Anywhere() puts two directions in _h and _v, in the second Choose() takes the one that is free.
-      * n = 1 and 2 are for pirate 1, 3 and 4 for pirate 2, and so on. That is why the pirates are never at a crossing at the same time,
-      * and why every turn takes about as long: a game that waits now and then looks worse than one that is a bit slower.
-      * IF n < 5 first: then it takes three questions at most to find the right place, and not seven
-      IF n < 5
-         IF n = 1
-            IF c1 <> 4
-               DO Anywhere
-            ELSEIF hunt                         && the first goes to the boat
-               DO Order WITH bx - x1, by - y1
-            ELSE
-               DO Order WITH 8 - x1, 16 - y1
-            ENDIF
-         ELSEIF n = 2
-            d1 = Choose(a1, _back[d1])
-            a1 = a1 + _go[d1]
-            u1 = _mx[d1]
-            v1 = _my[d1]
-         ELSEIF n = 3
-            IF c2 <> 3
-               DO Anywhere
-            ELSEIF hunt                         && the second to a place in front of it
-               DO Order WITH bx + ux * 16 - x2, by + uy * 16 - y2
-            ELSE
-               DO Order WITH 296 - x2, 16 - y2
-            ENDIF
-         ELSE
-            IF j < 64
-               was = -1
-            ENDIF
-            d2 = Choose(a2, _back[d2])
-            a2 = a2 + _go[d2]
-            u2 = _mx[d2]
-            v2 = _my[d2]
-         ENDIF
-      ELSEIF n = 5
-         IF c3 <> 13
-            DO Anywhere
-         ELSEIF hunt                            && the third to a place behind it
-            DO Order WITH bx - ux * 16 - x3, by - uy * 16 - y3
-         ELSE
-            DO Order WITH 8 - x3, 160 - y3
-         ENDIF
-      ELSEIF n = 6
-         d3 = Choose(a3, _back[d3])
-         a3 = a3 + _go[d3]
-         u3 = _mx[d3]
-         v3 = _my[d3]
-      ELSEIF n = 7
-         IF c4 = 8 .AND. _level > 1 .AND. hunt .AND. RANDOM(3) > 1
-            DO Order WITH bx - x4, by - y4      && the fourth only hunts from level 2 on, and not always
-         ELSE
-            DO Anywhere
-         ENDIF
-         IF shown <> _points                    && the score, at most once in 8 turns: that takes 6 ms
-            shown = _points
-            @ 0, 7 SAY shown
-         ENDIF
-      ELSE
-         IF j < 64
-            was = -1
-         ENDIF
-         d4 = Choose(a4, _back[d4])
-         a4 = a4 + _go[d4]
-         u4 = _mx[d4]
-         v4 = _my[d4]
-      ENDIF
-      * (An American C64 has 60 pictures a second. See Compass)
-      * 2 WAITING
-      * The screen is drawn 50 times a second, from the top down. If a sprite moves while it is drawn, it can be torn in two. So wait
-      * until the last line of the picture is ready: address 53265 is 128 or more from line 256 on.
-      * The work of one turn is more than one picture and less than two. So every turn takes two: 25 in a second, always the same
-      IF _steady
-         DO WHILE PEEK(_wait) < _line
-         ENDDO
-      ENDIF
-      * 3 THE PIRATES MOVE
-      * Each has a place (x, y) and a step (u, v), which is -3, 0 or 3. No question is needed here
-      x1 = x1 + u1
-      y1 = y1 + v1
-      SPRITE(2, x1, y1)
-      x2 = x2 + u2
-      y2 = y2 + v2
-      SPRITE(3, x2, y2)
-      x3 = x3 + u3
-      y3 = y3 + v3
-      SPRITE(4, x3, y3)
-      x4 = x4 + u4
-      y4 = y4 + v4
-      SPRITE(5, x4, y4)
-      * 4 THE HELMSMAN
+      * 1 THE HELMSMAN
       * PEEK(from) is quick and tells if something has changed. Only then JOY() must tell what, because that takes 3 ms.
       * wish is remembered until the next crossing: so the player can steer a little too early, and that feels good.
-      * The number of a key doesn't tell all: with two keys down it is one of them, and up is down with SHIFT. So as long as a key is
-      * down (below 64), "was = -1" above lets it look again, at n = 4 and 8. In every turn it would take too long
+      * The number of a key doesn't tell all: with two keys down it is one of them, and up is down with SHIFT. So "was = -1" in 6 lets it
+      * look again in every second turn, also if nothing seems to have changed. In all turns that would take too long
       j = PEEK(from)
       IF j <> was
          was = j
@@ -272,60 +177,64 @@ DO WHILE how = 0
             oldy = k
          ENDIF
       ENDIF
-      * 5 THE BOAT
-      * Between two crossings it can only go on or back. At a crossing (left = 0) it looks if there is water where the player wants to go;
-      * if not, it goes on; and if there is an island in front of it, it stops
-      IF left = 0                               && the boat is at a crossing: turn, or go on, or stop at an island
-         IF PEEK(bp + _look[wish]) = 22         && 22 is the colour of the sea: white on blue
-            bd = wish
-            left = 8
-         ELSEIF PEEK(bp + _look[bd]) = 22
-            left = 8
+      * 2 THE BOAT
+      * Nearly always it just sails on: one question is enough to see that. Only at a crossing (left = 0), or if the player wants another
+      * way, there is something to do. k is the crossing where it is or was, and i the direction that it takes there
+      IF left = 0 .OR. wish <> bd
+         i = 0                                  && 0: nothing changes
+         IF left = 0
+            k = a[1]
+            left = 1                            && if it can't go anywhere: then it is 0 again below
+            IF PEEK(k + _look[wish]) = 22       && 22 is the colour of the sea: white on blue
+               i = wish
+               left = 8
+            ELSEIF PEEK(k + _look[bd]) = 22
+               i = bd                           && not there, but straight on
+               left = 8
+            ELSE
+               dx[1] = 0                        && an island: stop
+               dy[1] = 0
+            ENDIF
+         ELSEIF wish = bo                       && turning back can be done anywhere
+            k = a[1]
+            i = wish
+            left = 8 - left
+         ELSEIF left > 5                        && 3 or 6 points too late: go back to the crossing, if the way is free there
+            k = a[1] - _go[bd]
+            IF PEEK(k + _look[wish]) = 22
+               i = wish
+               x[1] = x[1] - dx[1] * (8 - left)
+               y[1] = y[1] - dy[1] * (8 - left)
+               left = 8
+            ENDIF
          ENDIF
-         IF left > 0
-            bo = _back[bd]
-            bp = bp + _go[bd]
-            ux = _mx[bd]
-            uy = _my[bd]
-         ENDIF
-      ELSEIF wish = bo                          && turning back can be done anywhere
-         bo = bd
-         bd = wish
-         left = 8 - left
-         bp = bp + _go[bd]
-         ux = -ux
-         uy = -uy
-      ELSEIF left > 5 .AND. wish <> bd          && 3 or 6 points too late: go back to the crossing, if the way is free there
-         k = bp - _go[bd]
-         IF PEEK(k + _look[wish]) = 22
-            i = 8 - left
-            bx = bx - ux * i
-            by = by - uy * i
-            bd = wish
-            bo = _back[bd]
-            bp = k + _go[bd]
-            ux = _mx[bd]
-            uy = _my[bd]
-            left = 8
+         IF i > 0
+            bd = i
+            bo = _back[i]
+            a[1] = k + _go[i]
+            dx[1] = _mx[i]
+            dy[1] = _my[i]
          ENDIF
       ENDIF
-      * Here the boat moves, whatever was decided above
-      IF left > 0
-         bx = bx + ux
-         by = by + uy
-         left = left - 1
-         SPRITE(1, bx, by)
-      ENDIF
-      * 6 CARGO
+      left = left - 1
+      * 3 EVERYBODY MOVES
+      * The screen is drawn 50 times a second, from the top down. If a sprite moves while it is drawn, it can be torn in two. So wait until
+      * the picture is ready. The work of a turn is more than one picture and less than two: so a turn takes two, and there are 25 in a second.
+      * (WAITSCREEN() does the same, but if you come 2 ms too late it waits for a whole picture more. This loop forgives that. Compass has
+      * the numbers: an American C64 has other ones, and 60 pictures a second)
+      DO WHILE PEEK(_wait) < _line
+      ENDDO
+      MOVESPRITE(x, y, dx, dy)                  && all six in one call
+      * 4 CARGO
       * There is no list of the crates: the colour of a crossing tells what lies there. 118 is yellow on blue (7 * 16 + 6): a crate.
       * 166 is red on blue: a bomb. To take it away it gets the colour 102, blue on blue: it is still there, but nobody sees it.
       * That is 4 blocks, the sound and the points: too much for one turn. So job counts the steps, one in each turn:
       * 0 nothing, 1 a crate and 2 a bomb of which the upper half is gone, 3 and 4 the same without the lower half
       IF job = 0
          IF left = 3
-            k = PEEK(bp)
+            k = PEEK(a[1])
             IF k > 102
-               at = bp
+               at = a[1]
                POKE(at, 102)
                POKE(at + 1, 102)
                job = IIF(k = 166, 2, 1)
@@ -346,11 +255,10 @@ DO WHILE how = 0
             SOUND(200, 9, "N")
             power = MAX(23 - _level * 3, 8)
             bonus = 200
-            c1 = 14
-            c2 = 14
-            c3 = 14
-            c4 = 14
-            DO Paint WITH c1, c2, c3, c4
+            FOR i = 2 TO last
+               c[i] = 14
+               POKE(53286 + i, 14)              && here the C64 keeps the colours of the sprites
+            NEXT
          ENDIF
          job = 0
          IF _crates = 0
@@ -358,78 +266,136 @@ DO WHILE how = 0
             EXIT
          ENDIF
       ENDIF
-      * 7 WHO TOUCHES WHOM?
-      * The C64 notes which sprites have touched: 1 is the boat, 2, 4, 8 and 16 are the pirates. So with the boat the number is odd.
+      * 5 WHO TOUCHES WHOM?
+      * The C64 notes which sprites have touched: 1 is the boat, 2, 4, 8, 16 and 32 are the pirates. So with the boat the number is odd.
       * Only touching isn't enough to lose the boat: the two must be less than 10 points from each other, across and down together.
       * They are 16 wide, so then they are nearly half over each other. A pirate that is afraid sinks as soon as it is touched.
-      * To see who it was the number is taken apart, the biggest first: 21 is 16 + 4 + 1, so pirate 4, pirate 2 and the boat
+      * To see who it was the number is taken apart, the biggest first: 21 is 16 + 4 + 1, so sprites 5, 3 and 1
       k = PEEK(53278)
       IF k > 0
          IF k % 2 = 1
             i = 0
+            IF k > 31
+               k = k - 32
+               IF ABS(x[1] - x[6]) + ABS(y[1] - y[6]) < IIF(c[6] = _colour[6], 10, 22)
+                  i = 6
+               ENDIF
+            ENDIF
             IF k > 15
                k = k - 16
-               IF ABS(bx - x4) + ABS(by - y4) < IIF(c4 = 8, 10, 22)
-                  i = 4
+               IF ABS(x[1] - x[5]) + ABS(y[1] - y[5]) < IIF(c[5] = _colour[5], 10, 22)
+                  i = 5
                ENDIF
             ENDIF
             IF k > 7
                k = k - 8
-               IF ABS(bx - x3) + ABS(by - y3) < IIF(c3 = 13, 10, 22)
-                  i = 3
+               IF ABS(x[1] - x[4]) + ABS(y[1] - y[4]) < IIF(c[4] = _colour[4], 10, 22)
+                  i = 4
                ENDIF
             ENDIF
             IF k > 3
                k = k - 4
-               IF ABS(bx - x2) + ABS(by - y2) < IIF(c2 = 3, 10, 22)
-                  i = 2
+               IF ABS(x[1] - x[3]) + ABS(y[1] - y[3]) < IIF(c[3] = _colour[3], 10, 22)
+                  i = 3
                ENDIF
             ENDIF
             IF k > 1
-               k = k - 2
-               IF ABS(bx - x1) + ABS(by - y1) < IIF(c1 = 4, 10, 22)
-                  i = 1
+               IF ABS(x[1] - x[2]) + ABS(y[1] - y[2]) < IIF(c[2] = _colour[2], 10, 22)
+                  i = 2
                ENDIF
             ENDIF
             IF i > 0
-               IF IIF(i = 1, c1, IIF(i = 2, c2, IIF(i = 3, c3, c4))) = _colour[i]
+               IF c[i] = _colour[i]
                   how = 1
                   EXIT
                ENDIF
                _points = _points + bonus        && sunk: it begins again in its corner, and isn't afraid any more
                bonus = bonus * 2
                SOUND(700, 13, "S", 2)
-               IF i = 1
-                  DO Home WITH x1, y1, u1, v1, a1, 1
-                  c1 = 4
-               ELSEIF i = 2
-                  DO Home WITH x2, y2, u2, v2, a2, 2
-                  c2 = 3
-               ELSEIF i = 3
-                  DO Home WITH x3, y3, u3, v3, a3, 3
-                  c3 = 13
-               ELSE
-                  DO Home WITH x4, y4, u4, v4, a4, 4
-                  c4 = 8
+               DO Home WITH i, x, y, dx, dy, a
+               c[i] = _colour[i]
+               POKE(53286 + i, c[i])
+            ENDIF
+         ENDIF
+      ENDIF
+      * 6 A PIRATE THINKS
+      * It only has to choose once in 8 turns, at a crossing. There are four of them, so each gets two turns: in the first Order() or
+      * Anywhere() puts two directions in _h and _v, in the second it goes the way that is free. All at once would take too long.
+      * So the pirates are never at a crossing at the same time, and every turn takes about as long: that looks smooth
+      goes = .NOT. goes
+      q = 0                                     && the pirate that goes in this turn
+      IF goes
+         q = p
+         p = IIF(p = 5, 2, p + 1)               && who is next?
+         IF p = 4
+            IF shown <> _points                 && the score, at most once in 8 turns: that takes 6 ms
+               shown = _points
+               @ 0, 7 SAY shown
+            ENDIF
+         ENDIF
+      ELSE
+         IF p = 5 .AND. last = 6
+            q = 6                               && for the fourth is no time left: it takes what is in _h and _v, and sails about without a plan
+         ELSE
+            was = -1                            && look at the joystick again: see 1
+            IF .NOT. hunt .AND. c[p] = _colour[p]               && they go to their own corners now and then
+               DO Order WITH _homex[p] - x[p], _homey[p] - y[p]
+            ELSEIF c[p] <> _colour[p] .OR. (p = 5 .AND. (_level = 1 .OR. RANDOM(3) = 1))
+               * Afraid, or the fourth: that one only hunts in level 2, and not always. This is so little work that the turn would be over
+               * in one picture: so wait for the other one here
+               DO Anywhere
+               DO WHILE PEEK(_wait) < _line
+               ENDDO
+            ELSEIF p = 3                        && the second goes to a place in front of the boat
+               DO Order WITH x[1] + _aheadx[bd] - x[3], y[1] + _aheady[bd] - y[3]
+            ELSEIF p = 4                        && the third to a place behind it
+               DO Order WITH x[1] - _aheadx[bd] - x[4], y[1] - _aheady[bd] - y[4]
+            ELSE                                && and the others to the boat itself
+               DO Order WITH x[1] - x[p], y[1] - y[p]
+            ENDIF
+         ENDIF
+      ENDIF
+      IF q > 0
+         * Pirate q is at its crossing k: _h or _v if there is no island, else another way. Never back to where it comes from: else it could
+         * sail to and fro between two crossings for ever. There are no dead ends, so the last way is free if the others aren't
+         k = a[q]
+         behind = _back[d[q]]
+         i = _h
+         IF i = behind .OR. PEEK(k + _look[i]) <> 22
+            i = _v
+            IF i = behind .OR. PEEK(k + _look[i]) <> 22
+               i = _back[_v]
+               IF i = behind .OR. PEEK(k + _look[i]) <> 22
+                  i = _back[_h]
                ENDIF
-               DO Paint WITH c1, c2, c3, c4
+            ENDIF
+         ENDIF
+         d[q] = i
+         a[q] = k + _go[i]                      && the next crossing
+         dx[q] = _mx[i]
+         dy[q] = _my[i]
+         IF q = 4 .AND. last = 6                && the fifth pirate has no turns of its own: it uses the end of this one, and the next
+            IF power > 0
+               DO Anywhere
+            ELSE
+               DO Order WITH x[1] - x[6], y[1] - y[6]           && it goes straight to the boat, and never rests
             ENDIF
          ENDIF
       ENDIF
    NEXT
-   * After every round of 8 turns: is the time of the bomb over? Do they begin to hunt, or stop with it?
+   * After every round of 8 turns: does the player want to stop? Do the pirates begin to hunt, or stop with it?
    IF PEEK(203) = 63                            && RUN/STOP is down
       how = 3
    ENDIF
    IF power > 0
       power = power - 1
       IF power < 5                              && nearly over: they blink
-         k = IIF(power % 2 = 0, 14, 1)
-         c1 = IIF(c1 = 4 .OR. power = 0, 4, k)
-         c2 = IIF(c2 = 3 .OR. power = 0, 3, k)
-         c3 = IIF(c3 = 13 .OR. power = 0, 13, k)
-         c4 = IIF(c4 = 8 .OR. power = 0, 8, k)
-         DO Paint WITH c1, c2, c3, c4
+         FOR i = 2 TO last
+            IF c[i] <> _colour[i]
+               c[i] = IIF(power = 0, _colour[i], IIF(power % 2 = 0, 14, 1))
+               POKE(53286 + i, c[i])
+            ENDIF
+         NEXT
       ENDIF
    ELSE
       clock = clock - 1
@@ -442,7 +408,7 @@ ENDDO
 * The end of the voyage
 IF how = 1                                      && the boat goes down
    FOR i = 1 TO 12
-      SPRITE(1, bx, by, IIF(i % 2 = 0, 1, 2))
+      SPRITE(1, x[1], y[1], IIF(i % 2 = 0, 1, 2))
       SOUND(640 - i * 45, 3, "S")
       DO Pause WITH 0.1
    NEXT
@@ -451,22 +417,15 @@ SPRITE(0)
 CLEAR TYPEAHEAD
 RETURN how
 
-* The colours of the pirates. SPRITE() can do it too, but these four are the places in the C64 where it writes them: that is quicker
-PROCEDURE Paint(a, b, c, d)
-POKE(53288, a)
-POKE(53289, b)
-POKE(53290, c)
-POKE(53291, d)
+* Boat i goes to where it begins. An array that is handed to a procedure is the array itself, not a copy: so this changes those of Voyage()
+PROCEDURE Home(i, x, y, dx, dy, a)
+x[i] = _homex[i]
+y[i] = _homey[i]
+dx[i] = 0
+dy[i] = 0
+a[i] = 52224 + y[i] * 5 + INT(x[i] / 8)         && INT(), or it would have decimals, and calculating with it would be slow
 RETURN
 
-* Pirate i goes to its corner. The first five are changed here, so DO ... WITH gives the variables themselves
-PROCEDURE Home(x, y, u, v, a, i)
-x = IIF(i % 2 = 1, 8, 296)
-y = IIF(i < 3, 16, 160)
-u = 0
-v = 0
-a = 52224 + y * 5 + IIF(i % 2 = 1, 1, 37)
-RETURN
 
 * The two directions that lead to a place a points to the right and b down, in _h and _v: the longest way first.
 * This is all that the pirates know. They don't look for the shortest way round the islands, and that gives the player a chance.
@@ -496,27 +455,6 @@ PROCEDURE Anywhere
 _h = RANDOM(4)
 _v = IIF(_h = 4, 1, _h + 1)
 RETURN
-
-* Where a pirate goes at crossing p: _h or _v if there is no island, else another way. Never back to where it comes from (from):
-* else it could sail to and fro between two crossings for ever. This must be quick, so it asks as little as possible
-FUNCTION Choose(p, from)
-IF _h <> from
-   IF PEEK(p + _look[_h]) = 22
-      RETURN _h
-   ENDIF
-ENDIF
-IF _v <> from
-   IF PEEK(p + _look[_v]) = 22
-      RETURN _v
-   ENDIF
-ENDIF
-_v = IIF(_v > 2, _v - 2, _v + 2)
-IF _v <> from
-   IF PEEK(p + _look[_v]) = 22
-      RETURN _v
-   ENDIF
-ENDIF
-RETURN IIF(_h > 2, _h - 2, _h + 2)              && there are no dead ends, so this one is free
 
 * The line above the sea
 PROCEDURE Status

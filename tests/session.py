@@ -769,6 +769,24 @@ m = open(os.path.join(run.OUT, 'bounce.mem'), 'rb').read()
 at = [(m[65536 + i * 2] + (m[65552] >> i & 1) * 256 - 24, m[65537 + i * 2] - 50) for i in range(5)]
 check('the balls', m[65536 + 0x15] == 31 and all(0 <= x <= 312 and 0 <= y <= 193 for x, y in at) and at != [(i * 50, i * 30) for i in range(1, 6)], at)
 
+# ---- WAITSCREEN(): 100 times is 100 pictures, 2 seconds. A function of the program with that name goes first ----
+s, f = play('waitscreen', """LOCAL t, i
+t = SECONDS()
+FOR i = 1 TO 100
+   WAITSCREEN()
+   x = SECONDS()
+   DO WHILE SECONDS() = x
+   ENDDO
+NEXT
+@ 0, 0 SAY SECONDS() - t
+@ 1, 0 SAY WAITSCREEN()
+WAIT ""
+""", '{SNAP}  ', disk)
+got = s[0].split('\n')
+check('WAITSCREEN()', 1.95 < float(got[0]) < 2.1 and got[1].strip() == '0', s[0])
+s, f = play('waitown', '? WAITSCREEN(4)\nWAIT ""\nRETURN\nFUNCTION WaitScreen(n)\nRETURN n * 2\n', '{SNAP}  ', disk)
+check('a WAITSCREEN() of the program itself', '8' in s[0], s[0])
+
 # ---- Cargo Cove. (In the simulator sprites never touch: so nobody is caught here) ----
 COVE = os.path.join(ROOT, 'samples/cargo/cargo.prg')
 s, f = play('cargo', open(COVE).read(), '{SNAP} {SNAP}{RET}{SNAP}q ', None, more=('-held', '63'), find=ketch.finder(COVE))

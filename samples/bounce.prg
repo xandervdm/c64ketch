@@ -1,5 +1,5 @@
 * Five balls that bounce over the screen until you press a key
-* It shows: MOVESPRITE(), which moves many sprites in one call. It wants four arrays: where each sprite is (x and y),
+* It shows: WAITSCREEN(), and MOVESPRITE(), which moves many sprites in one call. It wants four arrays: where each sprite is (x and y),
 * and how far it goes in every step (dx and dy). It adds the steps to the places, and shows the sprites there
 LOCAL x[5], y[5], dx[5], dy[5], i
 CLEAR
@@ -23,10 +23,8 @@ FOR i = 1 TO 5
 NEXT
 i = 0
 DO WHILE INKEY() = 0
-   * Wait until the C64 has drawn the picture down to line 232. So every picture shows one step, not two or none: that is what
-   * makes it smooth. PEEK(53266) is the line that is drawn now
-   DO WHILE PEEK(53266) < 232
-   ENDDO
+   * Wait until the C64 has drawn the picture. So every picture shows one step, not two or none: that is what makes it smooth
+   WAITSCREEN()
    MOVESPRITE(x, y, dx, dy)                     && all five, in one call
    * Look at one ball in every step: for all five there is no time between two pictures. At an edge it must go the other way
    i = IIF(i = 5, 1, i + 1)

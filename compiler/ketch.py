@@ -19,7 +19,7 @@ docs/LANGUAGE.md tells what it understands.
 import os, re, sys, zlib
 import squeeze
 
-RELEASE = '0.9.1'       # of Ketch as a whole; the names of the zip and docs come from it
+RELEASE = '0.10'        # of Ketch as a whole; the names of the zip and docs come from it
 VERSION = 18            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
@@ -514,6 +514,17 @@ class Compiler:
             if name != 'MOD':
                 self.emit('FUNC', FUNCTION_NO['SUBSTR'], 3)
             return self.expect(')')
+        if name == 'WAITSCREEN' and name not in self.own:               # the loop itself, so nothing is called or loaded:
+            self.expect(')')                                            # DO WHILE PEEK(53266) < 232
+            at = len(self.code)
+            self.emit('NUM', 0, *(53266).to_bytes(4, 'little'))
+            self.emit('FUNC', FUNCTION_NO['PEEK'], 1)
+            self.emit('INT', 232)
+            self.emit('LT')
+            out = self.emit_jump('JF')
+            self.emit_jump('JMP', at)
+            self.patch(out)
+            return self.emit('INT', 0)
         name = SAME_FUNCTION.get(name, name)
         if name in FUNCTIONS and name not in self.own:
             start = len(self.code)

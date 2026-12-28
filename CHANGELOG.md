@@ -1,8 +1,12 @@
 # Changes
 
-## Not released yet
+## 0.10 - December 2026
+
+Two new functions for games. Programs made with an older version go on working as they are.
 
 - `MOVESPRITE()`: moves many sprites in one call, much quicker than one by one. `samples/bounce.prg` shows it
+- `WAITSCREEN()`: waits until the picture is drawn, for smooth movement
+- Cargo Cove: a fifth pirate from level 3 on, and a simpler program with `MOVESPRITE()`
 
 ## 0.9.1 - December 2026
 

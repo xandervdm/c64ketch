@@ -116,13 +116,14 @@ ARRAYS. A cell of type A: v0 is the first element, D how many. Elements are ordi
 the rest need to know nothing about them. The functions for them are in KETCH.PRINT, because there is room and a list can use them while it prints.
 
 GRAPHICS (game.h, KETCH.GAME). SPRITE, MOVESPRITE, SHAPE, HIT, JOY, SOUND, PLOT, LINE and GLIDE. MOVESPRITE, LINE and a part of HIT are in assembler and use $76-$8F, as the calculations do.
-A new function gets a name that tells what it works on (MOVESPRITE, not MOVE). The screen has 320 x 200 points (a character is 4 wide). do_FUNC() calls game() for every function from F_GLIDE on, so new ones for this part go at
+A new function gets a name that tells what it works on (MOVESPRITE, not MOVE). WAITSCREEN() is no function: the compiler writes the loop (call() in ketch.py), so nothing is loaded and it takes no room in KETCH.GAME. The screen has 320 x 200 points (a character is 4 wide). do_FUNC() calls game() for every function from F_GLIDE on, so new ones for this part go at
 the end of the list. The part is full (2 bytes free); KETCH.PRINT has room. Compiler.game tells if the disk needs it. The two pictures are at $FF40 and $FF80, the line of the printer (bank 3, pointers at $CFF8). Sprites disturb the
 KERNAL's bus routines: serial_read(), serial_write(), open_file() and read_file() switch them off. The simulator has -stick N ($DC00), -stick1 N ($DC01), -held N and -held2 N (keys that are down: $CB and the keyboard matrix); it draws no sprites,
 but the registers are in the memory dump. Falling Letters does 16 to 21 turns a second.
 
-CARGO COVE (samples/cargo; bench/cove.prg is the speed test before it). A steady 25 turns a second: a turn waits for line 256 of the screen (NTSC: 232), and has 40 ms. 24.5 in VICE for the speed test. Four pirates is
-the most: a fifth makes 17% of the turns late. The maze is only in m[]: MazeText() in covemaze.prg, or a random one from covenew.prg (4 seconds; every crossing needs two ways out). Reading two JOY() takes 3 ms: with a key held only at n = 4 and 8. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
+CARGO COVE (samples/cargo; bench/cove.prg is the speed test before it). A steady 25 turns a second: a turn waits for line 256 of the screen (NTSC: 232), and has 40 ms. About 6% of the turns come late in level 1, 11% with five pirates
+(tests/c64 with stolen cycles added). What each turn does is balanced: a pirate "likes" in one turn and "goes" in the next. With less than 20 ms of work a turn would take one picture, so measure after a change. The maze is only in m[]: MazeText() in
+covemaze.prg, or a random one from covenew.prg (4 seconds; every crossing needs two ways out). Two JOY() take 3 ms: so only in every second turn. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
 VIC's register 53278, which tests/c64 doesn't have. A SAY of 80 characters on line 24 scrolls the screen: use CLEAR TO.
 
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and

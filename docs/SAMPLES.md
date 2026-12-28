@@ -19,7 +19,7 @@ Without Oscar64, use the disks of the zip: drop one on VICE, or type `LOAD "NAME
 
 | Name | Disk | What it is |
 |---|---|---|
-| `cargo` | `cargo.d64` | Cargo Cove: a maze chase game with a boat and four pirates |
+| `cargo` | `cargo.d64` | Cargo Cove: a maze chase game with a boat, and four or five pirates |
 | `trader` | `trader.d64` | Seven Harbours: buy, sail and sell |
 | `letters` | `letters.d64` | Falling Letters: shoot the letters of a word, alone or with two |
 | `guess` | `games.d64` | guess the number |
@@ -41,7 +41,7 @@ Without Oscar64, use the disks of the zip: drop one on VICE, or type `LOAD "NAME
 
 ## Cargo Cove
 
-Sail between the islands and collect all the cargo. Four pirates want your boat. (`samples/cargo`)
+Sail between the islands and collect all the cargo. Four pirates want your boat, and from level 3 on five. (`samples/cargo`)
 
 | Key | |
 |---|---|
@@ -57,7 +57,7 @@ The boat sails on by itself until it meets an island. It turns at the crossings:
 |---|---|
 | a crate | 10 |
 | a bomb | 50 |
-| the first, second, third and fourth pirate that you sink with one bomb | 200, 400, 800, 1,600 |
+| the first, second, third, fourth and fifth pirate that you sink with one bomb | 200, 400, 800, 1,600, 3,200 |
 
 **A bomb** makes the pirates blue and afraid. They sail anywhere, and sink when you touch them. When they blink it is nearly over. A pirate that has sunk is back in its corner at once, and is not afraid any more.
 
@@ -68,7 +68,8 @@ The boat sails on by itself until it meets an island. It turns at the crossings:
 | purple | comes straight to you |
 | cyan | wants to be in front of you |
 | green | wants to be behind you |
-| orange | sails anywhere; from level 2 on it mostly hunts too |
+| orange | sails anywhere; in level 2 it mostly hunts too |
+| yellow | there from level 3 on: comes straight to you, and never goes back to its corner |
 
 **You have three boats.** If a pirate catches one, the cargo that you have stays collected. A pirate has you when the two boats are nearly half over each other: if only the corners touch, you get away.
 
@@ -76,10 +77,10 @@ The boat sails on by itself until it meets an island. It turns at the crossings:
 
 **Tips**
 - Keep moving. The boat is as fast as the pirates, so one behind you can't catch you.
-- Wait with a bomb until all four are near. One bomb with four pirates gives 3,000 points; all the crates of a sea give some 800.
+- Wait with a bomb until all four are near. One bomb with four pirates gives 3,000 points, with five 6,200; all the crates of a sea give some 800.
 - The pirates go for the nearest way across or down, and don't think about the islands. Put an island between you.
 
-**To learn from:** how five sprites move at a steady speed, how to use the colours of the screen as a map, and how to make a maze by chance. [CARGO.md](CARGO.md) builds the game up step by step.
+**To learn from:** how six sprites move at a steady speed, how to use the colours of the screen as a map, and how to make a maze by chance. [CARGO.md](CARGO.md) builds the game up step by step.
 
 ## Seven Harbours
 
@@ -112,7 +113,7 @@ Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the
 - **`guess.prg`**: guess the number. It shows a loop in a loop, a form with one field, and F1 for a hint with `SET KEY`.
 - **`catch.prg`**: catch what falls. In one page of source: sprites, joystick, sound and `HIT()`. The best one to begin with if you want to make a game. The [reference](REFERENCE.md#a-small-game) has it too.
 
-Not a game, but good to look at: **`bounce.prg`**, five balls that bounce over the screen. It shows `MOVESPRITE()`, which moves many sprites in one call, and how to wait for the screen: that makes it smooth.
+Not a game, but good to look at: **`bounce.prg`**, five balls that bounce over the screen. It shows `MOVESPRITE()`, which moves many sprites in one call, and `WAITSCREEN()`, which makes it smooth.
 
 # The programs for work
 
@@ -182,7 +183,7 @@ Named after the tool that came with Clipper. Open any table, change it in a list
 | making a table | `shop/makeall.prg` |
 | a program in more parts | `menu.prg`, `shop/shop.prg` |
 | sprites and a joystick | `catch.prg`, then `cargo/cargo.prg` |
-| many sprites at once | `bounce.prg` |
+| many sprites at once, and smooth movement | `bounce.prg` |
 | big letters on a title screen | `cargo/covetitle.prg`, `letters/letintro.prg` |
 | drawing | `cargo/covemaze.prg`, `trader/voyage.prg` |
 | sound | `guess.prg`, `letters/letround.prg` |

@@ -2649,6 +2649,33 @@ What kind of value this is: `C`, `N`, `D`, `L`, `A` for an array, `U` for nothin
 C N
 ```
 
+### WAITSCREEN()
+
+For games: waits until the C64 has nearly finished drawing its picture. (Not in Clipper.)
+
+The C64 draws the screen 50 times a second, from the top down. (An American one 60 times.) Put `WAITSCREEN()` in the loop, just before what moves:
+
+- Every picture then shows one step, not two or none. That is what makes a movement **smooth**.
+- Nothing moves while it is drawn, so a sprite isn't torn in two.
+- The game goes at the same speed on every C64 of the same kind.
+
+What the loop does must be ready within one picture: 20 thousandths of a second. If it takes a little longer, `WAITSCREEN()` waits for the next picture, and the game does 25 steps a second. If it takes less than 2, there can be two steps in one picture.
+
+```ketch
+LOCAL x := 0
+SHAPE(1)
+SHAPE(1, 1, "########################")
+SPRITE(1, 0, 100, 7)
+DO WHILE x < 296
+   x = x + 2
+   WAITSCREEN()
+   SPRITE(1, x, 100)
+ENDDO
+SPRITE(0)
+```
+
+It isn't a real function: the compiler puts a small loop in your program. So nothing is loaded for it. `samples/bounce.prg` is an example with five sprites.
+
 ### YEAR(date)
 
 The year, with four digits.
@@ -2737,6 +2764,7 @@ The screen is a picture of **320 by 200 points**. Point 0, 0 is at the top left.
 | blocks, shades, bars | the characters below, with `SAY` and [REPLICATE()](#replicatetext-n) |
 | colours | [SET COLOR](#set-color), and `@ ... CLEAR TO` for a coloured block |
 | sprites: pictures that move over the screen | [SHAPE()](#shapepicture--line-text), [SPRITE()](#spriten--x-y--colour--picture--size), [MOVESPRITE()](#movespritex-y-dx-dy--first) for more of them at once, [HIT()](#hita-b) |
+| wait for the screen, for smooth movement | [WAITSCREEN()](#waitscreen) |
 | letters that move smoothly | [GLIDE()](#glideletters-columns-lines-step-bottom) |
 | joystick, keys that are held | [JOY()](#joyport-what) |
 | sound | [SOUND()](#soundfrequency-ticks--wave--voice) goes on by itself, [TONE()](#tonefrequency-ticks) waits until it is over |
@@ -2889,7 +2917,7 @@ CLEAR TYPEAHEAD
 @ 12, 30 SAY "You have " + LTRIM(STR(points)) + " points"
 ```
 
-Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/cargo` (a maze with five sprites that move all the time, and how to keep that quick), `samples/trader` (a map, a ship of two sprites, sounds) and `samples/guess.prg`. [CARGO.md](CARGO.md) builds a game step by step.
+Complete games to look at: `samples/letters` (letters, sprites, joystick, two players), `samples/cargo` (a maze with up to six sprites that move all the time, and how to keep that quick), `samples/trader` (a map, a ship of two sprites, sounds) and `samples/guess.prg`. [CARGO.md](CARGO.md) builds a game step by step.
 
 **The colours of the C64**, for `SPRITE()`: 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey.
 
@@ -3064,4 +3092,4 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | floating point | exact decimals, at most 10 digits |
 | PgUp, PgDn, Esc, Home, End | `-`, `+`, RUN/STOP, CLR/HOME, SHIFT + CLR/HOME |
 
-New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `LINE()`, `PLOT()`, `SPRITE()`, `MOVESPRITE()`, `SHAPE()`, `HIT()`, `GLIDE()`, `JOY()`, `SOUND()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.
+New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `LINE()`, `PLOT()`, `SPRITE()`, `MOVESPRITE()`, `WAITSCREEN()`, `SHAPE()`, `HIT()`, `GLIDE()`, `JOY()`, `SOUND()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.

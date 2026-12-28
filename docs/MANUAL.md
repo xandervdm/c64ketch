@@ -1288,4 +1288,5 @@ The details are in `REFERENCE.md`.
 | `UPPER(text)` | in capitals | |
 | `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |
 | `VALTYPE(value)` | what kind of value: `C`, `N`, `D`, `L`, `A`, `U` | |
+| `WAITSCREEN()` | for games: wait until the picture is drawn, so that things move smoothly | |
 | `YEAR(date)` | | |

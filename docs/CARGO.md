@@ -1,12 +1,12 @@
 # How a quick game is made: Cargo Cove
 
-Cargo Cove is a maze chase game: a boat collects crates between islands, and four pirates hunt it. [SAMPLES.md](SAMPLES.md#cargo-cove) tells how to play it.
+Cargo Cove is a maze chase game: a boat collects crates between islands, and pirates hunt it: four at first, five from level 3 on. [SAMPLES.md](SAMPLES.md#cargo-cove) tells how to play it.
 This document tells how it is made. First you write a small version yourself, with one boat and one pirate. Then you see what the real one does more, and why.
 
 You need no experience with games. You should know the first half of the [tutorial](TUTORIAL.md): variables, loops and procedures.
 
 **The steps:** [1 A sea](#1-a-sea) · [2 A boat](#2-a-boat) · [3 A pirate](#3-a-pirate) · [4 From small to real](#4-from-small-to-real) · [5 The time of a turn](#5-the-time-of-a-turn) ·
-[6 Four pirates](#6-four-pirates) · [7 Steering that feels good](#7-steering-that-feels-good) · [8 Cargo](#8-cargo) · [9 Who touches whom](#9-who-touches-whom) · [10 A sea by chance](#10-a-sea-by-chance) ·
+[6 Many pirates](#6-many-pirates) · [7 Steering that feels good](#7-steering-that-feels-good) · [8 Cargo](#8-cargo) · [9 Who touches whom](#9-who-touches-whom) · [10 A sea by chance](#10-a-sea-by-chance) ·
 [11 Change it yourself](#11-change-it-yourself)
 
 ---
@@ -237,7 +237,7 @@ The real one is in `samples/cargo`. Its files, in the best order to read them:
 | `covenew.prg` | another sea, made by chance |
 | `coveend.prg` | "game over" |
 
-You will know much of it from the small version: the arrays `_look`, `_go`, `_mx` and `_my`, the 8 turns of 3 points, and a pirate that goes the longest way first. What is new has one reason: **four pirates take more time than there is.**
+You will know much of it from the small version: the arrays `_look`, `_go`, `_mx` and `_my`, the 8 turns of 3 points, and a pirate that goes the longest way first. What is new has one reason: **so many pirates take more time than there is.**
 
 **Everything for the game is in one file.** Loading takes time, and the sprites are gone meanwhile, as you saw in step 3. So `Voyage()` only calls what is in `cargo.prg`.
 
@@ -247,64 +247,77 @@ You will know much of it from the small version: the arrays `_look`, `_go`, `_mx
 
 The screen is drawn 50 times a second. A turn takes two of these pictures: 40 thousandths of a second (ms). What takes longer comes a picture late, and you see that as a small jerk.
 
-The first try of this game had arrays for the pirates and took 68 ms: 15 turns in a second. This is what a turn takes now:
+The first try of this game, with four pirates, took 68 ms: 15 turns in a second. This is about what a turn takes now, with up to five:
 
 | | ms |
 |---|---|
-| four pirates move | 11 |
-| one pirate thinks | 10 |
-| the helmsman and the boat | 8 |
-| cargo | 2 |
-| who touches whom | 2 |
-| the C64 draws its screen and sprites meanwhile | some 2 to 3 |
-| **together** | **some 35 to 36** |
+| all boats move | 4 |
+| a pirate thinks | 7 to 17 |
+| the helmsman | 1, or 5 if he turns |
+| the boat | 2, or 8 at a crossing |
+| cargo, and who touches whom | 2 to 10 |
+| the C64 draws its screen and sprites meanwhile | some 3 |
 
-These things made it twice as quick:
+These things made the difference:
 
-1. **No arrays in what is done all the time.** `x[i] = x[i] + v[i]` takes three times as long as `x1 = x1 + u1`. So every pirate has variables of its own. It isn't pretty, but it is quick.
+1. **One call for all sprites.** [MOVESPRITE()](REFERENCE.md#movespritex-y-dx-dy--first) adds the steps to the places, and shows the sprites there:
+
+```part cargo.prg
+MOVESPRITE(x, y, dx, dy)                  && all six in one call
+```
+
+   For six sprites that takes 4 ms. With arrays and `SPRITE()` it would be more than 40.
 2. **Not everybody thinks at the same time.** See the next step.
-3. **`PEEK()`** in place of `SUBSTR()`, as in step 1.
-4. **Whole numbers.** The address of a crossing was once calculated with `x / 8`. That gives a number with decimals, and adding whole numbers to it is slow. `INT()` around it, or a calculation without `/`, helps.
+3. **`PEEK()`** in place of `SUBSTR()`, as in step 1. It is four times as quick.
+4. **A variable where it matters.** An element of an array takes three times as long as a variable. For the pirates that is all right: only one of them thinks. But the direction of the boat is used in every turn, so it is in `bd`, and not in an array.
+5. **No calls in the busiest place.** Calling a procedure with five values takes 3 ms. So the thinking stands in the loop itself.
+6. **Whole numbers.** `x / 8` gives a number with decimals, and all calculating with it is slow. Put `INT()` around it.
 
-**Measure, don't guess.** `bench/cove.prg` was written before the game, only to see if this could work. It counts its turns, and tells how many there were in a second.
+**Measure, don't guess.** `bench/cove.prg` was written before the game, only to see if this could work. It counts its turns, and tells how many there were in a second. (It is from before `MOVESPRITE()`, and has four pirates without arrays.)
 
-**Waiting for the screen.** The small version waits with `SECONDS()`. The real one waits until the picture is ready, so that no sprite moves while it is drawn:
+**Waiting for the screen.** The small version waits with `SECONDS()`. That is easy, but the clock doesn't know when a picture begins. For a simple game [WAITSCREEN()](REFERENCE.md#waitscreen) is best: one line, and everything moves smoothly. `samples/bounce.prg` shows it. Cargo Cove has a loop of its own:
 
 ```part cargo.prg
 DO WHILE PEEK(_wait) < _line
 ENDDO
 ```
 
-`_wait` is the address 53265, and `_line` is 128: from line 256 on, the number there is 128 or more. (On an American C64 they are others: see `Compass`.)
+`_wait` is the address 53265, and `_line` is 128: from line 256 on, the number there is 128 or more. It does the same as `WAITSCREEN()`, but who comes 2 ms late needn't wait for a whole picture more. For a game that uses nearly all the time there is, that makes the difference between 9% and 5% of late turns.
 
 ---
 
-## 6 Four pirates
+## 6 Many pirates
 
 A pirate only has to think once in 8 turns, at a crossing. There are four, so each gets two turns: in the first it decides where it would like to go, in the second where it can go.
 
 | Turn | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
 | Pirate | 1 likes | 1 goes | 2 likes | 2 goes | 3 likes | 3 goes | 4 likes | 4 goes |
+| from level 3 on | | | | | | 5 likes | 5 goes | |
 
 So every turn takes about as long, and the pirates are never at a crossing at the same time. You don't see that. You would see it if one turn in eight took twice as long.
 
-**Four characters with one rule.** They all do the same as the one in step 3. Only the place that they want to go to is different:
+**The fifth has no turns of its own.** It uses what is left of turn 6, and the turn of the fourth pirate, which then just takes the directions that lie there. So the orange one has no plan any more from level 3 on. A trick to save time became a part of the game.
+
+**A turn can also be too short.** If the work is done within one picture, the next step comes too soon. In the few turns where that can happen the game waits for one picture more.
+
+**They all follow one rule**, the one of step 3. Only the place that they want to go to is different:
 
 | Pirate | Goes to |
 |---|---|
-| 1 | the boat |
-| 2 | a place in front of it: two crossings further in the direction that it sails |
-| 3 | a place behind it, just as far |
-| 4 | anywhere; from level 2 on mostly to the boat |
+| 1 purple | the boat |
+| 2 cyan | a place in front of it: two crossings further in the direction that it sails |
+| 3 green | a place behind it, just as far |
+| 4 orange | anywhere; in level 2 mostly to the boat |
+| 5 yellow | the boat, and it never rests |
 
-That is enough to make them come from different sides. This is all that pirate 2 needs for it:
+That is enough to make them come from different sides. This is all that the second one needs for it (in the arrays the boat is 1, so the second pirate is 3):
 
 ```part cargo.prg
-DO Order WITH bx + ux * 16 - x2, by + uy * 16 - y2
+DO Order WITH x[1] + _aheadx[bd] - x[3], y[1] + _aheady[bd] - y[3]
 ```
 
-`Order` puts the two directions in `_h` and `_v`, the best one first. If they don't hunt, each goes to its own corner. They do that every now and then: it gives the player some rest, and makes the hunt more exciting.
+`Order` puts the two directions in `_h` and `_v`, the best one first. If the first four don't hunt, each goes to its own corner. They do that every now and then: it gives the player some rest, and makes the hunt more exciting.
 
 ---
 
@@ -329,17 +342,12 @@ ENDIF
 **And they press late.** The boat has just passed the crossing. A game that says "too late" is right, but it isn't nice. So for two turns the boat steps back to the crossing, and turns:
 
 ```part cargo.prg
-ELSEIF left > 5 .AND. wish <> bd          && 3 or 6 points too late: go back to the crossing, if the way is free there
-   k = bp - _go[bd]
+ELSEIF left > 5                        && 3 or 6 points too late: go back to the crossing, if the way is free there
+   k = a[1] - _go[bd]
    IF PEEK(k + _look[wish]) = 22
-      i = 8 - left
-      bx = bx - ux * i
-      by = by - uy * i
-      bd = wish
-      bo = _back[bd]
-      bp = k + _go[bd]
-      ux = _mx[bd]
-      uy = _my[bd]
+      i = wish
+      x[1] = x[1] - dx[1] * (8 - left)
+      y[1] = y[1] - dy[1] * (8 - left)
       left = 8
    ENDIF
 ```
@@ -409,8 +417,8 @@ the boat
 **But touching isn't fair.** One point is enough for the C64, and two boats that pass at a corner do touch. The player says: "it didn't even hit me!" So the game also measures the distance. Across and down together it must be less than 10 points; the boats are 16 wide:
 
 ```part cargo.prg
-IF ABS(bx - x2) + ABS(by - y2) < IIF(c2 = 3, 10, 22)
-   i = 2
+IF ABS(x[1] - x[3]) + ABS(y[1] - y[3]) < IIF(c[3] = _colour[3], 10, 22)
+   i = 3
 ENDIF
 ```
 
@@ -454,7 +462,7 @@ Make a copy of the folder `samples/cargo` first. Easy things to begin with:
 | other boats | `coveshapes.prg` |
 | more boats | `_boats = 3` in `cargo.prg` |
 | a longer time for the bombs | `power = MAX(23 - _level * 3, 8)` in `Voyage()`: rounds of a third of a second |
-| milder or stricter collisions | the 10 in the four lines with `ABS()` |
+| milder or stricter collisions | the 10 in the five lines with `ABS()` |
 | other sounds | `SOUND()`: how high, how long, which kind, which voice |
 
 And harder ones:
@@ -462,6 +470,6 @@ And harder ones:
 1. A boat with treasure that comes now and then, for extra points.
 2. A tunnel: who leaves the sea at the left comes back at the right.
 3. The best scores in a table on the disk. `samples/trader/best.prg` shows how.
-4. A fifth pirate. Look at the time that you have left before you begin!
+4. A sixth pirate. Look at the time that you have left before you begin! The C64 has 8 sprites, so that isn't the limit.
 
 **What doesn't fit:** there are only two pictures for sprites, so the boat can't look to the left or to the right. And nobody can go faster than 3 points in a turn, unless a crossing still is a whole number of turns away: 6 turns of 4 points is possible, but then the pirates have only 6 turns to think in.

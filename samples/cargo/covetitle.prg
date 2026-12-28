@@ -52,7 +52,7 @@ DO WHILE go = 0
    * The boat is in front, or behind the four others. What is outside of the screen isn't shown
    SPRITE(1, IIF(chase, x, x - 120), 60, 1, 1, 1)
    FOR i = 1 TO 4
-      SPRITE(i + 1, x - i * 22 - IIF(chase, 20, -22), 60, IIF(chase, _colour[i], 14), 2, 1)
+      SPRITE(i + 1, x - i * 22 - IIF(chase, 20, -22), 60, IIF(chase, _colour[i + 1], 14), 2, 1)
    NEXT
    k = INKEY()
    IF JOY(2, "F")
