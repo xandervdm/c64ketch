@@ -100,7 +100,7 @@ _colour[4] = 8
 * Where to see that the picture is ready. 678 is 0 on an American C64 (NTSC): that has only 7 lines from 256 on, so there it is line 232
 _wait = IIF(PEEK(678) = 0, 53266, 53265)
 _line = IIF(PEEK(678) = 0, 232, 128)
-* Does that ever come? The simulator in tests/c64 draws no lines: then the game doesn't wait
+* Does that ever come? If not, the game doesn't wait: better too quick than standing still
 i = 0
 DO WHILE PEEK(_wait) < _line .AND. i < 200
    i = i + 1

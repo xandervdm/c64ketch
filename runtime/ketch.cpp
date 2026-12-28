@@ -1964,7 +1964,7 @@ enum { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F
        F_TRANSFORM, F_RANGE, F_SELECT, F_YEAR, F_MONTH, F_DAY, F_DOW, F_MAX, F_MIN, F_ROUND, F_FILE, F_PROW, F_PCOL, F_SETPRC, F_ISPRINTER, F_AFILL,
        F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE,
        F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE,
-       F_GLIDE, F_SPRITE, F_SHAPE, F_HIT, F_JOY, F_SOUND, F_PLOT, F_LINE };        // from F_GLIDE on: KETCH.GAME
+       F_GLIDE, F_SPRITE, F_SHAPE, F_HIT, F_JOY, F_SOUND, F_PLOT, F_LINE, F_MOVESPRITE };        // from F_GLIDE on: KETCH.GAME
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);

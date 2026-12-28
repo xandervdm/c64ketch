@@ -39,7 +39,7 @@ FUNCTIONS = {
     'TYPE': (1, 1), 'UPDATED': (0, 0), 'READVAR': (0, 0), 'RANDOM': (1, 1), 'ADIR': (1, 2), 'VALTYPE': (1, 1),
     'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1),
     'POKE': (2, 2), 'GLIDE': (5, 5),
-    'SPRITE': (1, 6), 'SHAPE': (1, 3), 'HIT': (2, 2), 'JOY': (2, 2), 'SOUND': (2, 4), 'PLOT': (2, 3), 'LINE': (4, 5),
+    'SPRITE': (1, 6), 'SHAPE': (1, 3), 'HIT': (2, 2), 'JOY': (2, 2), 'SOUND': (2, 4), 'PLOT': (2, 3), 'LINE': (4, 5), 'MOVESPRITE': (4, 5),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}

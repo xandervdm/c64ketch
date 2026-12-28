@@ -1255,6 +1255,7 @@ The details are in `REFERENCE.md`.
 | `MOD(a, b)` | the remainder, as `a % b` | `MOD(17, 5)` is 2 |
 | `MESSAGE()` | what was wrong: the error that was caught | |
 | `MONTH(date)` | 1 to 12 | |
+| `MOVESPRITE(x, y, dx, dy [, first])` | for games: moves many sprites in one call; the first four are arrays | |
 | `PCOUNT()` | how many values the caller gave | |
 | `PEEK(address)`, `POKE(address, value)` | read or write the memory of the C64 | |
 | `PLOT(x, y [, how])` | a point | |

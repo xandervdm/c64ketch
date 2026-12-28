@@ -24,6 +24,7 @@ Without Oscar64, use the disks of the zip: drop one on VICE, or type `LOAD "NAME
 | `letters` | `letters.d64` | Falling Letters: shoot the letters of a word, alone or with two |
 | `guess` | `games.d64` | guess the number |
 | `catch` | `games.d64` | catch what falls |
+| `bounce` | `games.d64` | five balls that bounce |
 | `customer` | `ketch.d64` | customers, orders, invoices and payments |
 | `shop` | `shop.d64` | a complete program for a small business |
 | `dbu` | `dbu.d64` | look at any table, change it, make a new one |
@@ -111,6 +112,8 @@ Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the
 - **`guess.prg`**: guess the number. It shows a loop in a loop, a form with one field, and F1 for a hint with `SET KEY`.
 - **`catch.prg`**: catch what falls. In one page of source: sprites, joystick, sound and `HIT()`. The best one to begin with if you want to make a game. The [reference](REFERENCE.md#a-small-game) has it too.
 
+Not a game, but good to look at: **`bounce.prg`**, five balls that bounce over the screen. It shows `MOVESPRITE()`, which moves many sprites in one call, and how to wait for the screen: that makes it smooth.
+
 # The programs for work
 
 ## Customers and orders
@@ -179,6 +182,7 @@ Named after the tool that came with Clipper. Open any table, change it in a list
 | making a table | `shop/makeall.prg` |
 | a program in more parts | `menu.prg`, `shop/shop.prg` |
 | sprites and a joystick | `catch.prg`, then `cargo/cargo.prg` |
+| many sprites at once | `bounce.prg` |
 | big letters on a title screen | `cargo/covetitle.prg`, `letters/letintro.prg` |
 | drawing | `cargo/covemaze.prg`, `trader/voyage.prg` |
 | sound | `guess.prg`, `letters/letround.prg` |

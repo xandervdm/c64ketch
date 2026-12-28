@@ -1,7 +1,7 @@
 #!/bin/sh
 #   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, shop.d64, trader.d64, letters.d64, cargo.d64, cove.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
-#   ./build.sh run hello    ... or shop, trader, letters and cargo (games), dbu, hello, guess, catch, look, menu, orders, bench, big, cove (a speed test)
+#   ./build.sh run hello    ... or shop, trader, letters and cargo (games), dbu, hello, guess, catch, bounce, look, menu, orders, bench, big, cove (a speed test)
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 #   ./build.sh release      pack build/c64ketch-VERSION.zip, for people without Oscar64
@@ -24,7 +24,7 @@ python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
 GAME=ketch.game=build/ketchgame.prg       # only for programs with sprites, lines and the like
-for p in samples/customer samples/look samples/guess samples/catch samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods samples/shop/invoice samples/shop/money samples/trader/trader samples/letters/letters bench/bench; do
+for p in samples/customer samples/look samples/guess samples/catch samples/bounce samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods samples/shop/invoice samples/shop/money samples/trader/trader samples/letters/letters bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
@@ -36,7 +36,7 @@ python3 tools/disk.py build/ketch.d64 customer=build/customer.c64.prg customer.d
 python3 tools/shorten.py samples/customer.dbf build/cust20.dbf 20
 python3 tools/disk.py build/orders.d64 orders=build/orders.c64.prg orders.dbf=samples/orders.dbf \
     customer.dbf=build/cust20.dbf look=build/look.c64.prg look.kl=build/look.kl look-ac.kp=build/look-ac.kp look-db.kp=build/look-db.kp $PARTS || exit 1
-python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg guess.kl=build/guess.kl guess-to.kp=build/guess-to.kp hello=build/hello.c64.prg catch=build/catch.c64.prg $PARTS $GAME || exit 1
+python3 tools/disk.py build/games.d64 guess=build/guess.c64.prg guess.kl=build/guess.kl guess-to.kp=build/guess-to.kp hello=build/hello.c64.prg catch=build/catch.c64.prg bounce=build/bounce.c64.prg $PARTS $GAME || exit 1
 # (without the parts for printing and copying: the index needs the room)
 BIGPARTS=${PARTS%% ketch.print*}
 python3 tools/disk.py build/big.d64 big=build/big.c64.prg big.dbf=build/big.dbf $BIGPARTS || exit 1
@@ -68,7 +68,7 @@ if [ "$1" = "run" ]; then
     [ "$P" = "big" ] && DISK=big
     [ "$P" = "orders" ] || [ "$P" = "look" ] && DISK=orders
     [ "$P" = "menu" ] || [ "$P" = "dbu" ] || [ "$P" = "shop" ] || [ "$P" = "trader" ] || [ "$P" = "letters" ] || [ "$P" = "cove" ] || [ "$P" = "cargo" ] && DISK=$P
-    [ "$P" = "guess" ] || [ "$P" = "hello" ] || [ "$P" = "catch" ] && DISK=games
+    [ "$P" = "guess" ] || [ "$P" = "hello" ] || [ "$P" = "catch" ] || [ "$P" = "bounce" ] && DISK=games
     X64SC=x64sc
     for d in /Applications/vice-*/bin; do [ -x "$d/x64sc" ] && X64SC="$d/x64sc"; done
     # (-joydev2 0: else VICE can use keys such as the space bar as a joystick)

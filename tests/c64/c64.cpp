@@ -5,8 +5,8 @@
 // Runs the program from its SYS line. Simulated: a 6502 with its cycles and the
 // interrupt 60 times a second, the memory switched by
 // address 1, the KERNAL's calls for the keyboard, the screen and files, and drive 8 with a .d64 in
-// it, including the block commands lib/dbf saves with. Not simulated: the VIC and its stolen
-// cycles (some 6%), sound, and the time a drive needs, unless -1541 is given: then every byte
+// it, including the block commands lib/dbf saves with. Of the VIC only the line that it draws ($D012).
+// Not simulated: its stolen cycles (some 6%), sprites that touch, sound, and the time a drive needs, unless -1541 is given: then every byte
 // costs what it does on a stock 1541, roughly. -again: RUN a second time when it ends.
 // -sd: a drive like an SD2IEC: no block commands, so tables are saved as new files; P works.
 // -folder: like a folder of the PC in VICE: that neither.
@@ -47,6 +47,10 @@ static u8 rd(u16 a) {
         return v;
     }
     if (a == 0xcb) return held;
+    if ((a == 0xd011 || a == 0xd012) && io_in()) {  // the line of the screen that is drawn now: 312 of 63 cycles
+        int line = cycles / 63 % 312;
+        return a == 0xd012 ? line : (io[0x11] & 0x7f) | (line > 255 ? 0x80 : 0);
+    }
     if (a >= 0xd000 && a < 0xe000 && io_in()) return io[a - 0xd000];
     if (a >= 0xfffa && kernal_in()) { static const u8 v[6] = { 0x43, 0xfe, 0xe2, 0xfc, 0x48, 0xff }; return v[a - 0xfffa]; }
     if (a >= 0xe000 && kernal_in()) return 0xea;    // the ROM: nobody may read the picture now

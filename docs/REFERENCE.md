@@ -268,7 +268,7 @@ All files of a program belong together: after compiling, use the new ones of all
 | work with texts | [SUBSTR()](#substrtext-from--n), [LEFT()](#lefttext-n), [RIGHT()](#righttext-n), [TRIM()](#trimtext), [ALLTRIM()](#alltrimtext), [UPPER()](#uppertext), [AT()](#atwhat-text), [STRTRAN()](#strtrantext-old--new), [LEN()](#lentext-or-array), [REPLICATE()](#replicatetext-n) |
 | work with numbers | [ROUND()](#roundnumber-decimals), [INT()](#intnumber), [ABS()](#absnumber), [MOD()](#moda-b), [MAX()](#maxa-b), [MIN()](#mina-b), [SQRT()](#sqrtnumber), [STR()](#strnumber--width--decimals), [VAL()](#valtext) |
 | work with dates | [DATE()](#datedate), [CTOD()](#ctodtext), [DTOC()](#dtocdate), [DAY()](#daydate), [MONTH()](#monthdate), [YEAR()](#yeardate), [DOW()](#dowdate), [CMONTH()](#cmonthdate) |
-| draw, or make a game | [Graphics and sound](#graphics-and-sound), [RANDOM()](#randomn), [TONE()](#tonefrequency-ticks), [GLIDE()](#glideletters-columns-lines-step-bottom), [PEEK()](#peekaddress), [POKE()](#pokeaddress-value), [SECONDS()](#seconds) |
+| draw, or make a game | [Graphics and sound](#graphics-and-sound), [RANDOM()](#randomn), [TONE()](#tonefrequency-ticks), [MOVESPRITE()](#movespritex-y-dx-dy--first), [GLIDE()](#glideletters-columns-lines-step-bottom), [PEEK()](#peekaddress), [POKE()](#pokeaddress-value), [SECONDS()](#seconds) |
 
 ---
 
@@ -2181,7 +2181,7 @@ Draws a line between two points of the screen, x 0 to 319 and y 0 to 199. What i
 
 *how*: 1 draws, as without it; 0 takes the line away; 2 turns every point round, so that the same line once more takes it away again.
 
-After a `SET COLOR` the line gets its colours. The C64 has two colours for each block of 8 by 8 points, so what else is in such a block changes with it. A line over the whole screen takes 60 thousandths of a second.
+After a `SET COLOR` the line gets its colours. The C64 has two colours for each block of 8 by 8 points, so what else is in such a block changes with it. A line over the whole screen takes 70 thousandths of a second.
 
 ```ketch
 CLEAR
@@ -2257,6 +2257,38 @@ The month, 1 to 12.
 ```
 ```output
         12
+```
+
+### MOVESPRITE(x, y, dx, dy [, first])
+
+For games: moves a number of sprites, all in one call. The first four are arrays of the same length. (Not in Clipper.)
+
+- **x, y**: where the sprites are, as for [SPRITE()](#spriten--x-y--colour--picture--size). `MOVESPRITE()` changes them.
+- **dx, dy**: how far each goes, in points: negative numbers to the left or up, 0 to stay.
+- **first**: which sprite the first element is; without it 1. The next elements are the sprites behind it, up to 8.
+
+It adds *dx* to *x* and *dy* to *y*, and puts the sprites there. That is `x[i] = x[i] + dx[i]`, the same for y, and `SPRITE(i, x[i], y[i])` for all of them, but much quicker: four sprites take 3 thousandths of a second in place of some 28.
+
+Whole numbers only; for half points use `SPRITE()`. It doesn't switch sprites on: show them with `SPRITE()` first, with their colours and pictures. After the drive has worked, do that again. `samples/bounce.prg` is an example.
+
+```ketch
+LOCAL x[3], y[3], dx[3], dy[3], i
+SHAPE(1)
+SHAPE(1, 1, "########")
+FOR i = 1 TO 3
+   x[i] = i * 50
+   y[i] = 20
+   dx[i] = i - 2                        && one to the left, one stays there, one to the right
+   dy[i] = 1
+   SPRITE(i, x[i], y[i], i)
+NEXT
+FOR i = 1 TO 40
+   MOVESPRITE(x, y, dx, dy)
+NEXT
+? x[1], x[2], x[3], y[1]
+```
+```output
+        10        100        190         60
 ```
 
 ### PCOL()
@@ -2459,7 +2491,7 @@ Shows sprite n, 1 to 8, or moves it. `SPRITE(n)` alone switches it off, `SPRITE(
 - **picture**: 1 or 2, made with `SHAPE()`. Without it the one that it has, at first 1.
 - **size**: 2 is twice as wide and high, 1 is normal. A sprite that was off gets size 1.
 
-Where sprites overlap, the one with the lowest number is in front. A move takes 2 thousandths of a second.
+Where sprites overlap, the one with the lowest number is in front. A move takes 2 thousandths of a second; [MOVESPRITE()](#movespritex-y-dx-dy--first) is quicker for more of them.
 
 ```ketch
 SHAPE(1)
@@ -2704,13 +2736,13 @@ The screen is a picture of **320 by 200 points**. Point 0, 0 is at the top left.
 | boxes | [@ ... TO](#--to) |
 | blocks, shades, bars | the characters below, with `SAY` and [REPLICATE()](#replicatetext-n) |
 | colours | [SET COLOR](#set-color), and `@ ... CLEAR TO` for a coloured block |
-| sprites: pictures that move over the screen | [SHAPE()](#shapepicture--line-text), [SPRITE()](#spriten--x-y--colour--picture--size), [HIT()](#hita-b) |
+| sprites: pictures that move over the screen | [SHAPE()](#shapepicture--line-text), [SPRITE()](#spriten--x-y--colour--picture--size), [MOVESPRITE()](#movespritex-y-dx-dy--first) for more of them at once, [HIT()](#hita-b) |
 | letters that move smoothly | [GLIDE()](#glideletters-columns-lines-step-bottom) |
 | joystick, keys that are held | [JOY()](#joyport-what) |
 | sound | [SOUND()](#soundfrequency-ticks--wave--voice) goes on by itself, [TONE()](#tonefrequency-ticks) waits until it is over |
 | chance, time | [RANDOM()](#randomn), [SECONDS()](#seconds) |
 
-The functions `LINE`, `PLOT`, `SHAPE`, `SPRITE`, `HIT`, `GLIDE`, `JOY` and `SOUND` are in a part of Ketch of their own, `KETCH.GAME`. The compiler only puts it on the disk of a program that uses one of them, and it is loaded at the first one.
+The functions `LINE`, `PLOT`, `SHAPE`, `SPRITE`, `MOVESPRITE`, `HIT`, `GLIDE`, `JOY` and `SOUND` are in a part of Ketch of their own, `KETCH.GAME`. The compiler only puts it on the disk of a program that uses one of them, and it is loaded at the first one.
 On a stock 1541 that takes 8 seconds: do it before the game begins, for example with `SPRITE(0)`. None of them are in Clipper.
 
 ## Characters to draw with
@@ -2966,7 +2998,8 @@ Thousandths of a second on a C64, measured. They help to choose between two ways
 | `a[i]` | 0.7 | `@ ... SAY`, 5 or 40 characters | 3, 9 |
 | `LEN()`, `EOF()`, `PEEK()` | 0.5 | `@ ... SAY` of a number, with a picture | 6, 10 |
 | most other functions | 1 to 2 | `CLEAR` | 50 |
-| `SPRITE()`, `HIT()`, `JOY()`, `PLOT()` | 2 | `LINE()` over the whole screen | 60 |
+| `SPRITE()`, `HIT()`, `JOY()`, `PLOT()` | 2 | `LINE()` over the whole screen | 70 |
+| `MOVESPRITE()` of 1, 4 or 8 sprites | 1.7, 3, 4.5 | `LINE()` of 8 points | 4 |
 | `SKIP` in a table in memory | 2 | `?` at the bottom: the screen scrolls | 95 |
 | using a number field | 2 | reading 1,000 characters on a 1541, on a fast drive | 2,500, 200 |
 
@@ -3031,4 +3064,4 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | floating point | exact decimals, at most 10 digits |
 | PgUp, PgDn, Esc, Home, End | `-`, `+`, RUN/STOP, CLR/HOME, SHIFT + CLR/HOME |
 
-New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `LINE()`, `PLOT()`, `SPRITE()`, `SHAPE()`, `HIT()`, `GLIDE()`, `JOY()`, `SOUND()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.
+New in Ketch, and not in Clipper: `CREATE TABLE` with a list of fields, `@ ... INVERT`, `RANDOM()`, `PEEK()`, `POKE()`, `LINE()`, `PLOT()`, `SPRITE()`, `MOVESPRITE()`, `SHAPE()`, `HIT()`, `GLIDE()`, `JOY()`, `SOUND()`, `FIELDSIZE()`, `FIELDDECI()`, and `DATE(day)` to set the date.

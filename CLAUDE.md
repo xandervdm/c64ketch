@@ -115,8 +115,9 @@ chips are switched off.
 ARRAYS. A cell of type A: v0 is the first element, D how many. Elements are ordinary cells behind the private ones (vtop) or before the public ones (ptop), so collect(), leave() and
 the rest need to know nothing about them. The functions for them are in KETCH.PRINT, because there is room and a list can use them while it prints.
 
-GRAPHICS (game.h, KETCH.GAME). SPRITE, SHAPE, HIT, JOY, SOUND, PLOT, LINE and GLIDE. The screen has 320 x 200 points (a character is 4 wide). do_FUNC() calls game() for every function from F_GLIDE on, so new ones for this part go at
-the end of the list. The part is full (8 bytes free); KETCH.PRINT has room. Compiler.game tells if the disk needs it. The two pictures are at $FF40 and $FF80, the line of the printer (bank 3, pointers at $CFF8). Sprites disturb the
+GRAPHICS (game.h, KETCH.GAME). SPRITE, MOVESPRITE, SHAPE, HIT, JOY, SOUND, PLOT, LINE and GLIDE. MOVESPRITE, LINE and a part of HIT are in assembler and use $76-$8F, as the calculations do.
+A new function gets a name that tells what it works on (MOVESPRITE, not MOVE). The screen has 320 x 200 points (a character is 4 wide). do_FUNC() calls game() for every function from F_GLIDE on, so new ones for this part go at
+the end of the list. The part is full (2 bytes free); KETCH.PRINT has room. Compiler.game tells if the disk needs it. The two pictures are at $FF40 and $FF80, the line of the printer (bank 3, pointers at $CFF8). Sprites disturb the
 KERNAL's bus routines: serial_read(), serial_write(), open_file() and read_file() switch them off. The simulator has -stick N ($DC00), -stick1 N ($DC01), -held N and -held2 N (keys that are down: $CB and the keyboard matrix); it draws no sprites,
 but the registers are in the memory dump. Falling Letters does 16 to 21 turns a second.
 
@@ -131,7 +132,7 @@ A drive answers for a printer that isn't there until a character is sent; then `
 ## Before you finish a change
 
 `./build.sh test`: must say `all passed` twice, `0 wrong` and `all right` four times. It runs the real program file in
-`tests/c64/c64.cpp`, a small simulator with interrupts, but no VIC and no ROMs. `-sd` makes its drive
+`tests/c64/c64.cpp`, a small simulator with interrupts, but no ROMs, and of the VIC only the line that is drawn ($D011, $D012). `-sd` makes its drive
 one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.
 A new function needs the same place in `FUNCTIONS` (ketch.py) and the `F_` list (ketch.cpp), and a line in docs/MANUAL.md and docs/REFERENCE.md:
@@ -186,6 +187,9 @@ The workarounds for the bugs below stay: not all of those were reported or tried
   the address from a volatile pointer, and put what comes before and after in functions of their own (`select_area()`).
 - `#pragma align(x, n)` must come after the declaration of x.
 - `return a = f(x);` isn't understood: two statements. `gets` is taken by stdio.h.
+
+- Four copies in C to one place after another (`*(volatile int*)0x76 = px; *(volatile int*)0x78 = py;`) became a loop with a jump to one byte before it (f7bd3d5, sprite()): a crash. Copy in `__asm`.
+  `checkcalls.py` now looks if every branch goes to the begin of an instruction.
 
 ## Working with the author
 

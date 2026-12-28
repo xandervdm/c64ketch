@@ -37,8 +37,69 @@ __noinline static byte sprite_no(byte x) {
     return (byte)k;
 }
 
+// Sprite x goes to the point in $76 and $78. One that is outside of the screen goes to line 0, behind the border: hit() knows that
+__asm put_sprite {
+        clc
+        lda $78                     // -41 < y < 200?
+        adc #41
+        tay
+        lda $79
+        adc #0
+        bne w1
+        cpy #241
+        bcs w1
+        clc
+        lda $76                     // -47 <= x < 320?
+        adc #47
+        tay
+        lda $77
+        adc #0
+        beq w2
+        cmp #1
+        bne w1
+        cpy #111
+        bcc w2
+    w1: lda #206                    // -50
+        sta $78
+    w2: clc
+        lda $76
+        adc #24
+        sta $76
+        lda $77
+        adc #0
+        bpl w3
+        lda $76                     // (a line of the VIC has 504 points)
+        clc
+        adc #$f8
+        sta $76
+        lda #1
+    w3: sta $77
+        txa
+        asl
+        tay
+        clc
+        lda $78
+        adc #50
+        sta $d001, y
+        lda $76
+        sta $d000, y
+        lsr $77
+        lda BIT, x
+        bcs w4
+        eor #$ff
+        and $d010
+        bcc w5
+    w4: ora $d010
+    w5: sta $d010
+        rts
+}
 // SPRITE(n, x, y [, colour [, picture [, size]]]); SPRITE(n) switches it off, SPRITE(0) all.
 // One that is outside of the screen goes to line 0, behind the border: hit() knows that
+__noinline static byte one_or_two(byte x) {
+    int k = int_of(x);
+    if (k < 1 || k > 2) error(ERR_ARGS);
+    return (byte)k;
+}
 __noinline static void sprite(byte x, byte n) {
     if (n == 2) { error(ERR_ARGS); return; }
     if (n == 1 && !int_of(x)) { if (!stopped) VIC_REG[0x15] = 0; return; }
@@ -47,36 +108,137 @@ __noinline static void sprite(byte x, byte n) {
     byte bit = BIT[s];
     if (n == 1) { vic_bit(0x15, bit, false); return; }
     int px = int_of(x + 1), py = int_of(x + 2);
-    byte colour = n > 3 ? int_of(x + 3) : 0;
-    int shape = n > 4 ? int_of(x + 4) : 1, size = n > 5 ? int_of(x + 5) : 1;
+    byte shape = n > 4 ? one_or_two(x + 4) : 1, size = n > 5 ? one_or_two(x + 5) : 1;
     if (stopped) return;
-    if (shape < 1 || shape > 2 || size < 1 || size > 2) { error(ERR_ARGS); return; }
-    if (n > 3) VIC_REG[0x27 + s] = colour;
-    if (n > 4 || (byte)(SHAPES[s] - 253) > 1) SHAPES[s] = 252 + (byte)shape;
+    if (n > 3) VIC_REG[0x27 + s] = int_of(x + 3);
+    if (n > 4 || (byte)(SHAPES[s] - 253) > 1) SHAPES[s] = 252 + shape;
     bool on = (VIC_REG[0x15] & bit) != 0;
     if (n > 5 || !on) {
         vic_bit(0x17, bit, size == 2);
         vic_bit(0x1d, bit, size == 2);
     }
-    if ((word)(px + 47) >= 367 || (word)(py + 41) >= 241) py = -50;
-    px += 24;
-    if (px < 0) px += 504;                              // (a line of the VIC has 504 points)
-    byte r = s * 2;
-    VIC_REG[r + 1] = (byte)py + 50;
-    VIC_REG[r] = (byte)px;
-    vic_bit(0x10, bit, (px >> 8) != 0);
+    // (not in C: Oscar64 f7bd3d5 makes a loop of these four copies, with a jump to one byte before it)
+    __asm volatile {
+        lda px
+        sta $76
+        lda px + 1
+        sta $77
+        lda py
+        sta $78
+        lda py + 1
+        sta $79
+        ldx s
+        jsr put_sprite
+    }
     if (!on) vic_bit(0x15, bit, true);
 }
+
+// Cell x = cell x + cell y, both whole numbers. The sum is also in $76, and what was there goes to $78. Carry: they are something else
+__asm step_on {
+        lda vT, x
+        cmp #78                     // 'N'
+        bne w9
+        cmp vT, y
+        bne w9
+        lda vD, x
+        ora vD, y
+        bne w9
+        lda $76
+        sta $78
+        lda $77
+        sta $79
+        clc
+        lda v0, x
+        adc v0, y
+        sta v0, x
+        sta $76
+        lda v1, x
+        adc v1, y
+        sta v1, x
+        sta $77
+        ldy #0
+        asl
+        bcc w1
+        dey
+    w1: tya
+        sta v2, x
+        sta v3, x
+        clc
+        rts
+    w9: sec
+        rts
+}
+// The arrays in cells x to x + 3; $7E the first sprite, $7F how many elements. Carry: something is wrong
+__asm move_them {
+        ldy #0
+    w1: lda vT, x
+        cmp #65                     // 'A'
+        bne w9
+        lda vD, x
+        cmp $7F
+        bne w9
+        lda v0, x
+        sta $7A, y
+        inx
+        iny
+        cpy #4
+        bne w1
+        clc
+        lda $7E
+        adc $7F
+        cmp #9
+        bcs w3
+    w2: ldx $7B
+        ldy $7D
+        jsr step_on
+        bcs w3
+        ldx $7A
+        ldy $7C
+        jsr step_on
+        bcs w3
+        ldx $7E
+        jsr put_sprite
+        inc $7A
+        inc $7B
+        inc $7C
+        inc $7D
+        inc $7E
+        dec $7F
+        bne w2
+        clc
+        rts
+    w9: sec
+    w3: rts
+}
+// MOVESPRITE(x, y, dx, dy [, first]): four arrays of the same length. Adds the steps dx and dy to the places x and y, and shows the
+// sprites there: number first and the ones behind it. Whole numbers only
+__noinline static void move_all(byte x, byte n) {
+    byte s = n > 4 ? sprite_no(x + 4) : 0;
+    if (stopped) return;
+    if ((byte)__asm volatile {
+        lda s
+        sta $7E
+        ldx x
+        lda vD, x
+        sta $7F
+        jsr move_them
+        lda #0
+        rol
+        sta accu
+    }) error(ERR_ARGS);
+}
+
 
 // SHAPE(picture, line, text): a character that isn't a blank or a . is a point, 24 on a line. A longer text goes on
 // in the next lines. SHAPE(picture) makes it empty
 __noinline static void shape(byte x, byte n) {
-    int k = int_of(x);
+    byte at = one_or_two(x);
+    if (n == 2) error(ERR_ARGS);
     if (stopped) return;
-    if (k < 1 || k > 2 || n == 2) { error(ERR_ARGS); return; }
-    byte at = (byte)k << 6, end = at + 63;              // (writing goes to the RAM below the KERNAL)
+    at <<= 6;
+    byte end = at + 63;              // (writing goes to the RAM below the KERNAL)
     if (n == 1) { do PICTURES[at++] = 0; while (at != end); return; }
-    k = int_of(x + 1);
+    int k = int_of(x + 1);
     if (stopped) return;
     if (vT[x + 2] != 'C') { error(ERR_TYPE); return; }
     const char* s = text_of(x + 2);
@@ -107,39 +269,97 @@ __noinline static bool hit_get(byte i, byte s) {
     hit_x[i] = px;
     byte y = VIC_REG[s * 2 + 1];
     hit_y[i] = y;
-    hit_big[i] = VIC_REG[0x1d] & bit ? 2 : 1;
+    hit_big[i] = VIC_REG[0x1d] & bit;
     hit_at[i] = SHAPES[s] << 6;
     return (VIC_REG[0x15] & bit) && y;
 }
+// Have the two pictures a full point in the same place? $7A how many points, $7B and whole bytes, the left one is further to the
+// left; $7C and $7D their first lines in the page of the pictures; $7E how many lines. A: 1 is yes
+__asm hit_rows {
+    w1: ldy #0                      // a line of the left one to $76, moved to the place of the right one
+        sty $77
+        sty $78
+        clc
+        lda $7C
+        adc $7B
+        tay
+        ldx $7B
+        stx $88
+        ldx #0
+    w2: lda $ff00, y
+        sta $76, x
+        iny
+        inx
+        inc $88
+        lda $88
+        cmp #3
+        bcc w2
+        ldx $7A
+        beq w4
+    w3: asl $78
+        rol $77
+        rol $76
+        dex
+        bne w3
+    w4: ldy $7D
+        lda $ff00, y
+        and $76
+        bne w5
+        lda $ff01, y
+        and $77
+        bne w5
+        lda $ff02, y
+        and $78
+        bne w5
+        clc
+        lda $7C
+        adc #3
+        sta $7C
+        lda $7D
+        adc #3
+        sta $7D
+        dec $7E
+        bne w1
+        lda #0
+        rts
+    w5: lda #1
+        rts
+}
 // HIT(a, b): do two sprites have a point in the same place? If one of them is big: do their rectangles touch
 __noinline static bool hit(byte a, byte b) {
-    if (!hit_get(0, a) || !hit_get(1, b)) return false;
-    byte l = hit_x[0] > hit_x[1], r = l ^ 1;            // l is the left one
-    word far_off = hit_x[r] - hit_x[l];
+    int far_off;
+    for (;;) {                                          // a must be the left one
+        if (!hit_get(0, a) || !hit_get(1, b)) return false;
+        far_off = hit_x[1] - hit_x[0];
+        if (far_off >= 0) break;
+        byte t = a; a = b; b = t;
+    }
     if (far_off >= 48) return false;
     byte dx = far_off;
-    if (dx >= 24 && hit_big[l] == 1) return false;
-    byte t = hit_y[0] > hit_y[1], u = t ^ 1;            // t is the top one
-    byte dy = hit_y[u] - hit_y[t];
-    if (dy >= 42 || (dy >= 21 && hit_big[t] == 1)) return false;
-    if (hit_big[0] + hit_big[1] > 2) return true;
+    if (dx >= 24 && !hit_big[0]) return false;
+    byte t = hit_y[0] > hit_y[1];                       // the top one
+    byte dy = hit_y[t ^ 1] - hit_y[t];
+    if (dy >= 42 || (dy >= 21 && !hit_big[t])) return false;
+    if (hit_big[0] | hit_big[1]) return true;
     hit_at[t] += dy * 3;
-    byte pl = hit_at[l], pr = hit_at[r], skip = dx >> 3;
-    dx &= 7;
-    bool yes = false;
+    byte pl = hit_at[0], pr = hit_at[1], skip = dx >> 3, bits = dx & 7, high = 21 - dy, yes;
     char old = mmap_set(MMAP_RAM);                      // the pictures are under the KERNAL
-    for (byte line = 21 - dy; line && !yes; line--) {
-        for (byte i = skip; i < 3; i++) {
-            word w = PICTURES[(byte)(pl + i)] << 8;
-            if (i < 2) w |= PICTURES[(byte)(pl + i + 1)];
-            w <<= dx;
-            if ((byte)(w >> 8) & PICTURES[(byte)(pr + i - skip)]) yes = true;
-        }
-        pl += 3;
-        pr += 3;
-    }
+    yes = (byte)__asm volatile {
+        lda bits
+        sta $7A
+        lda skip
+        sta $7B
+        lda pl
+        sta $7C
+        lda pr
+        sta $7D
+        lda high
+        sta $7E
+        jsr hit_rows
+        sta accu
+    };
     mmap_set(old);
-    return yes;
+    return yes != 0;
 }
 
 // One line of the keyboard: a bit is 0 if its key is down. row 255: none, then only the joystick in port 1 is seen
@@ -206,50 +426,247 @@ __noinline static void sound(byte x, byte n) {
 }
 
 // PLOT(x, y [, how]) and LINE(x1, y1, x2, y2 [, how]): the screen has 320 x 200 points. how: 1 draws, 0 takes away,
-// 2 turns round. What is outside of the screen isn't drawn
-__noinline static int spot(byte x) {
-    int v = int_of(x);
-    if ((byte)((v >> 8) + 16) >= 32) error(ERR_PLACE);  // (-4096 to 4095)
-    return v;
+// 2 turns round. What is outside of the screen isn't drawn.
+// In assembler, on the places for calculating: $76 x, $78 y, $7A the longest way (across or down) and $7C the other, $7E the byte
+// of the point, $80 its bit, $81 how, $82 the sum, $84 how many points still, $86 to the left, $87 across is the longest,
+// $88 for a moment, $8E both ways in this step. $7E is also right for a point outside of the screen: it counts on
+__asm draw_points {                 // from the point in cells x, x + 1 to that in y, y + 1. A: how
+        sta $81
+        lda v0 + 1, y               // always down: else begin at the other end
+        cmp v0 + 1, x
+        lda v1 + 1, y
+        sbc v1 + 1, x
+        bpl w1
+        stx $88
+        tya
+        tax
+        ldy $88
+    w1: lda v0, x
+        sta $76
+        lda v1, x
+        sta $77
+        lda v0 + 1, x
+        sta $78
+        lda v1 + 1, x
+        sta $79
+        sec
+        lda v0, y
+        sbc $76
+        sta $7A
+        lda v1, y
+        sbc $77
+        sta $7B
+        sta $86
+        bpl w2
+        sty $88
+        ldx #$7a
+        jsr num_neg                 // (it does four bytes: $7C comes after it)
+        ldy $88
+    w2: sec
+        lda v0 + 1, y
+        sbc $78
+        sta $7C
+        lda v1 + 1, y
+        sbc $79
+        sta $7D
+        lda $7A
+        cmp $7C
+        lda $7B
+        sbc $7D
+        ror $87
+        bmi w4
+        ldx #1
+    w3: lda $7A, x
+        ldy $7C, x
+        sta $7C, x
+        sty $7A, x
+        dex
+        bpl w3
+    w4: lda $7A
+        sta $84
+        lda $7B
+        sta $85
+        lsr
+        sta $83
+        lda $7A
+        ror
+        sta $82
+        lda $79                     // $7E = $E000 + y / 8 * 320 + x / 8 * 8 + y % 8
+        sta $89
+        lda $78
+        and #$f8
+        sta $88
+        asl
+        rol $89
+        asl
+        rol $89
+        clc
+        adc $88
+        sta $7E
+        lda $89
+        adc $79
+        ldx #3
+    w5: asl $7E
+        rol
+        dex
+        bne w5
+        sta $7F
+        lda $76
+        and #$f8
+        clc
+        adc $7E
+        sta $7E
+        lda $77
+        adc $7F
+        clc
+        adc #$e0
+        sta $7F
+        lda $78
+        and #7
+        ora $7E
+        sta $7E
+        lda $76
+        and #7
+        tax
+        lda #0
+        sec
+    w6: ror
+        dex
+        bpl w6
+        sta $80
+
+    n1: ldx $77                     // is it on the screen?
+        beq n2
+        dex
+        bne n6
+        lda $76
+        cmp #64
+        bcs n6
+    n2: lda $79
+        bne n6
+        lda $78
+        cmp #200
+        bcs n6
+        ldy #0
+        lda ($7E), y
+        ldx $81
+        cpx #2
+        beq n3
+        ora $80
+        dex
+        beq n4
+    n3: eor $80
+    n4: sta ($7E), y
+        lda settings + 7            // use_colours
+        beq n6
+        lda $7F
+        sta $89
+        lda $7E
+        ldx #3
+    n5: lsr $89
+        ror
+        dex
+        bne n5
+        sta $88
+        clc
+        lda $89
+        adc #$b0
+        sta $89
+        lda settings + 5            // colours
+        sta ($88), y
+    n6: lda $84
+        bne n7
+        lda $85
+        bne n8
+        rts
+    n8: dec $85
+    n7: dec $84
+        ldx #0
+        sec
+        lda $82
+        sbc $7C
+        sta $82
+        lda $83
+        sbc $7D
+        sta $83
+        bpl n9
+        ldx #$80
+        clc
+        lda $82
+        adc $7A
+        sta $82
+        lda $83
+        adc $7B
+        sta $83
+    n9: stx $8E
+        txa
+        ora $87
+        bpl s4
+        bit $86
+        bmi s2
+        inc $76                     // to the right
+        bne s1
+        inc $77
+    s1: lsr $80
+        bcc s4
+        ror $80
+        lda $7E
+        adc #8
+        sta $7E
+        bcc s4
+        inc $7F
+        bne s4
+    s2: lda $76                     // to the left
+        bne s3
+        dec $77
+    s3: dec $76
+        asl $80
+        bcc s4
+        rol $80
+        lda $7E
+        sbc #7
+        sta $7E
+        bcs s4
+        dec $7F
+    s4: lda $87
+        eor #$80
+        ora $8E
+        bpl s7
+        inc $78                     // down
+        bne s5
+        inc $79
+    s5: inc $7E
+        bne s6
+        inc $7F
+    s6: lda $78
+        and #7
+        bne s7
+        lda $7E
+        clc
+        adc #$38
+        sta $7E
+        lda $7F
+        adc #1
+        sta $7F
+    s7: jmp n1
 }
 __noinline static void draw(byte x, byte n, bool line) {
-    int x1 = spot(x), y1 = spot(x + 1), x2 = x1, y2 = y1;
-    if (line) { x2 = spot(x + 2); y2 = spot(x + 3); }
-    byte k = line ? 4 : 2, how = n > k ? int_of(x + k) : 1;
+    byte k = line ? 4 : 2, how = 1;
+    for (byte i = 0; i < n; i++) {
+        int v = int_of(x + i);
+        if (i == k) { how = v; if ((word)v > 2) error(ERR_ARGS); }
+        if ((byte)((v >> 8) + 16) >= 32) error(ERR_PLACE);      // (-4096 to 4095)
+        v0[x + i] = (byte)v;
+        v1[x + i] = v >> 8;
+    }
     if (stopped) return;
-    if (how > 2) { error(ERR_ARGS); return; }
-    if (y2 < y1) { int t = y1; y1 = y2; y2 = t; t = x1; x1 = x2; x2 = t; }      // always down
-    int dx = x2 - x1, dy = y2 - y1;
-    bool left = dx < 0;
-    if (left) dx = -dx;
-    // p: the byte of the point. It is also right for a point outside of the screen: it counts on
-    byte* p = (byte*)(SOFT80_BITMAP + (word)(y1 & ~7) * 40 + (x1 & ~7) + (y1 & 7));
-    byte mask = BIT[~x1 & 7];
-    bool flat = dx >= dy;
-    int most = flat ? dx : dy, least = flat ? dy : dx, sum = most >> 1;
-    word left_over = most + 1;
-    bool coloured = use_colours;
-    byte cell = colours;
+    byte end = line ? x + 2 : x;
     char old = mmap_set(MMAP_RAM);
-    for (;;) {
-        if ((word)x1 < 320 && (word)y1 < 200) {
-            byte b = *p;
-            if (how == 1) b |= mask; else if (how) b ^= mask; else b &= ~mask;
-            *p = b;
-            if (coloured) ((byte*)SOFT80_SCREEN)[(word)((word)p - SOFT80_BITMAP) >> 3] = cell;
-        }
-        if (!--left_over) break;
-        bool both = false;
-        sum -= least;
-        if (sum < 0) { sum += most; both = true; }
-        if (flat || both) {
-            if (left) { x1--; mask <<= 1; if (!mask) { mask = 1; p -= 8; } }
-            else { x1++; mask >>= 1; if (!mask) { mask = 128; p += 8; } }
-        }
-        if (!flat || both) {
-            p++;
-            if (!(++y1 & 7)) p += 312;
-        }
+    __asm volatile {
+        ldx x
+        ldy end
+        lda how
+        jsr draw_points
     }
     mmap_set(old);
 }
@@ -302,6 +719,7 @@ __noinline static void game() {
     }
     case F_JOY: joy(x); gives = true; break;
     case F_SOUND: sound(x, n); break;
+    case F_MOVESPRITE: move_all(x, n); break;
     default: draw(x, n, f == F_LINE);
     }
     if (stopped) return;

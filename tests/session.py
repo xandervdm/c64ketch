@@ -726,7 +726,50 @@ for g in GAME, FALL:
     c.compile()
     check('all files of the game on its disk', c.game and all(' %s ' % n.lower() in on_disk for n, _ in c.parts), [n for n, _ in c.parts])
 
-# ---- Cargo Cove. (The simulator has no screen lines and sprites never touch: so nobody is caught here) ----
+# ---- MOVESPRITE(): the same places as SPRITE(), in the arrays and in the VIC ----
+s, f = play('movesprite', """LOCAL x[2], y[2], u[2], v[2], e[3], i, k, t, r[5], bad := 0, n := 0
+CLEAR
+SHAPE(1)
+SHAPE(1, 1, "###")
+FOR i = -62 TO 330 STEP 14
+   FOR k = -46 TO 214 STEP 20
+      SPRITE(3, i, k, 5)
+      SPRITE(4, 330 - i, k + 1, 5)
+      FOR t = 1 TO 5
+         r[t] = PEEK(IIF(t < 5, 53251 + t, 53264))
+      NEXT
+      SPRITE(3, 77, 77)
+      SPRITE(4, 277, 77)
+      x[1] = i - 5
+      u[1] = 5
+      y[1] = k + 3
+      v[1] = -3
+      x[2] = 630 - i
+      u[2] = -300
+      y[2] = k + 1
+      v[2] = 0
+      MOVESPRITE(x, y, u, v, 3)
+      n = n + 1
+      FOR t = 1 TO 5
+         bad = bad + IIF(r[t] = PEEK(IIF(t < 5, 53251 + t, 53264)), 0, 1)
+      NEXT
+      bad = bad + IIF(x[1] = i .AND. y[1] = k .AND. x[2] = 330 - i .AND. y[2] = k + 1, 0, 1)
+   NEXT
+NEXT
+? n, bad, x[1] / 2
+""" + ''.join('BEGIN SEQUENCE\n   %s\n   ? "fine"\nRECOVER\n   ? MESSAGE()\nEND\n' % c for c in ('MOVESPRITE(x, y, u, v, 7)', 'MOVESPRITE(x, y, u, v, 8)', 'MOVESPRITE(x, y, u, e)', 'MOVESPRITE(x, y, u, 5)',
+            'u[1] = 0.5\n   MOVESPRITE(x, y, u, v)', 'u[1] = "a"\n   MOVESPRITE(x, y, u, v)')) + 'WAIT ""\n', '{SNAP}  ', disk)
+got = s[0].split('\n')
+check('MOVESPRITE() and SPRITE()', got[1].split() == ['406', '0', '165.00'], s[0])
+check('mistakes with MOVESPRITE()', [l.strip() for l in got[2:8]] == ['fine'] + ['wrong arguments'] * 5, s[0])
+
+# ---- The balls: after a while all five are still on the screen, and not where they began ----
+s, f = play('bounce', open(os.path.join(ROOT, 'samples/bounce.prg')).read(), '', disk, 'too long', ('-max', '30'))
+m = open(os.path.join(run.OUT, 'bounce.mem'), 'rb').read()
+at = [(m[65536 + i * 2] + (m[65552] >> i & 1) * 256 - 24, m[65537 + i * 2] - 50) for i in range(5)]
+check('the balls', m[65536 + 0x15] == 31 and all(0 <= x <= 312 and 0 <= y <= 193 for x, y in at) and at != [(i * 50, i * 30) for i in range(1, 6)], at)
+
+# ---- Cargo Cove. (In the simulator sprites never touch: so nobody is caught here) ----
 COVE = os.path.join(ROOT, 'samples/cargo/cargo.prg')
 s, f = play('cargo', open(COVE).read(), '{SNAP} {SNAP}{RET}{SNAP}q ', None, more=('-held', '63'), find=ketch.finder(COVE))
 check('the title of the cargo', 'a bomb: 50 points' in s[0] and 'Best of today' not in s[0], s[0])

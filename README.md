@@ -86,7 +86,7 @@ You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) c
 
     ./build.sh            build the runtime, the samples and seven disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
-    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: shop (a complete business program), trader, letters, cargo and catch (games), orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
+    ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: shop (a complete business program), trader, letters, cargo and catch (games), bounce (sprites), orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
     ./build.sh test       test everything

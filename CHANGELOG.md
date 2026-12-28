@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- `MOVESPRITE()`: moves many sprites in one call, much quicker than one by one. `samples/bounce.prg` shows it
+
 ## 0.9.1 - December 2026
 
 A new game and two documents. The language, the compiler and the runtime are the same as in 0.9: programs don't have to be compiled again.

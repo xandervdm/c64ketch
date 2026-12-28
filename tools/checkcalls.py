@@ -79,5 +79,24 @@ for l in lines:
     if m and name != 'Dbf::Index::build_big':
         bad += 1
         print('%s uses $%s, where the calculations are' % (name, m[1]))
-print('%d calls, %d bad calls' % (n, bad))
+# Does every branch go to the begin of an instruction? Oscar64 f7bd3d5 once made a loop that jumped one byte too far back
+begins, branches, name = set(), [], ''
+for l in lines:
+    m = re.match(r'(\S+): ; ', l)
+    if m:
+        name = m[1]
+    m = re.match(r'(\w+|--):([0-9a-f]{4}) : \w\w (\w\w|__) \S\S (\w{3})', l)
+    if m:
+        begins.add((m[1], int(m[2], 16)))
+        if m[4] in ('BNE', 'BEQ', 'BCC', 'BCS', 'BMI', 'BPL', 'BVC', 'BVS'):
+            d = int(m[3], 16)
+            branches.append((name, m[1], int(m[2], 16) + 2 + (d - 256 if d > 127 else d)))
+for name, part, to in branches:
+    if (part, to) not in begins:
+        bad += 1
+        print('%s jumps to $%04x, where no instruction begins' % (name, to))
+if len(branches) < 1000:
+    bad += 1
+    print('no branches found: does the listing look different?')
+print('%d calls, %d branches, %d bad' % (n, len(branches), bad))
 sys.exit(bad != 0)
