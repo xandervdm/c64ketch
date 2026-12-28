@@ -21,15 +21,17 @@ SUM balance TO total FOR country = "Canada"
 ```ketch
 LOCAL x := 150, fx := 160, fy := 0, points := 0
 CLEAR
-SHAPE(1)                                        && the plate
+* SHAPE() draws a picture for a sprite, right here in the source: # is a point, a dot is empty
+SHAPE(1)                                        && picture 1: the plate
 SHAPE(1, 1, "##....................##")
 SHAPE(1, 2, ".##..................##.")
 SHAPE(1, 3, "..####################..")
-SHAPE(2)                                        && what falls
+SHAPE(2)                                        && picture 2: what falls
 SHAPE(2, 1, "..##..")
 SHAPE(2, 2, ".####.")
 SHAPE(2, 3, "######")
 SHAPE(2, 4, ".####.")
+* SPRITE() puts it on the screen: number, x, y, colour, picture. What is behind it stays as it is
 DO WHILE fy < 190
    x = MIN(MAX(x + JOY(0, "X") * 5, 0), 296)    && the arrow keys; JOY(2, "X") is the joystick
    fy = fy + 2 + points / 5                     && faster and faster
