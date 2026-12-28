@@ -103,7 +103,7 @@ def check(name, screens=()):
 manual = check('MANUAL.md')
 reference = check('REFERENCE.md')
 check('TUTORIAL.md', play())
-for d in 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md':
+for d in 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', '../README.md':
     if os.path.exists(os.path.join(DOCS, d)):
         check(d)
 

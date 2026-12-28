@@ -1,6 +1,6 @@
 # C64 Ketch
 
-**Write business programs for the Commodore 64, in a language made for them.** Ketch is in the style of dBASE III and Clipper Summer '87, which
+**Write business programs and games for the Commodore 64, in one simple language.** Ketch is in the style of dBASE III and Clipper Summer '87, which
 ran many small businesses in the eighties. You write on a PC or Mac; the program runs on a stock C64 with a disk drive.
 
 ```
@@ -16,20 +16,54 @@ SUM balance TO total FOR country = "Canada"
 ? "Together", total
 ```
 
+**And games.** This is a whole one: catch what falls, faster and faster, until you miss.
+
+```ketch
+LOCAL x := 150, fx := 160, fy := 0, points := 0
+CLEAR
+SHAPE(1)                                        && the plate
+SHAPE(1, 1, "##....................##")
+SHAPE(1, 2, ".##..................##.")
+SHAPE(1, 3, "..####################..")
+SHAPE(2)                                        && what falls
+SHAPE(2, 1, "..##..")
+SHAPE(2, 2, ".####.")
+SHAPE(2, 3, "######")
+SHAPE(2, 4, ".####.")
+DO WHILE fy < 190
+   x = MIN(MAX(x + JOY(0, "X") * 5, 0), 296)    && the arrow keys; JOY(2, "X") is the joystick
+   fy = fy + 2 + points / 5                     && faster and faster
+   SPRITE(1, x, 180, 3, 1)
+   SPRITE(2, fx, fy, 7, 2)
+   IF HIT(1, 2)
+      points = points + 1
+      SOUND(880, 4)
+      fx = RANDOM(300)
+      fy = 0
+   ENDIF
+ENDDO
+SPRITE(0)
+CLEAR TYPEAHEAD
+@ 12, 30 SAY "You have " + LTRIM(STR(points)) + " points"
+```
+
 - **Tables** in real `.DBF` files, which Excel and LibreOffice can read, with an index to find things quickly
 - **Making tables** on the C64 itself, copying them, and adding one to another
 - **Forms** with checked input, **menus**, and **80 columns** on the screen
 - **Exact decimals**: amounts are always right to the cent
 - **Dates**, arrays, macros, up to six tables at a time, and printing to a printer or a text file
+- **Games**: sprites that you draw in the source, joystick, sound, lines and points
 - **Big programs**: parts are loaded from the disk when they are needed, up to some 4,000 lines
 
-**New here? Begin with [docs/TUTORIAL.md](docs/TUTORIAL.md):** in an evening you make a program for the stock of a small shop.
+**New here? Begin with [docs/TUTORIAL.md](docs/TUTORIAL.md):** in an evening you make a program for the stock of a small shop. **For games:** [docs/CARGO.md](docs/CARGO.md) builds one step by step.
 
 | | |
 |---|---|
 | [docs/TUTORIAL.md](docs/TUTORIAL.md) | getting started, step by step |
 | [docs/MANUAL.md](docs/MANUAL.md) | the whole language explained, with examples |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | the whole language: how it works, every statement and function with examples, graphics and sound for games, all messages, what takes how long |
+| [docs/SAMPLES.md](docs/SAMPLES.md) | all samples: what they are, how to start them, and how to play the games |
+| [docs/CARGO.md](docs/CARGO.md) | how a quick game is made, from one boat to Cargo Cove |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
 | [docs/DEVELOPING.md](docs/DEVELOPING.md) | VS Code and VICE: setting up, compiling with one key, finding mistakes |
 | [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC and Ketch |
