@@ -21,8 +21,8 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
 APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others;
-23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... Agreed for later: SAVE SCREEN for small windows (first), ALIAS(), INDEXKEY(), NEXTKEY(), FOPEN() and the rest in a new part,
-whole conditions in a macro, scrolling SCROLL(), append mode of DBEDIT(), SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
+23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... 24. windows: SAVESCREEN(), SCROLL(), ALIAS() ... in KETCH.EXTRA. Agreed for later: append mode of DBEDIT(), FOPEN() and the rest (in KETCH.EXTRA: 1700 bytes free),
+whole conditions in a macro, SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
 The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. Both games use KETCH.GAME (below). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
@@ -31,7 +31,7 @@ so a number is found without a second index. On a 1541 every part of the runtime
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (51 bytes free; cleared by start_up(), so not for what main() sets before that); $07F7-$07FF settings[], a fixed place because compiler/library/_color.prg POKEs there
     $0880-$964F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
-    $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY or GAME (tools/pack.py tells what is free)
+    $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY, GAME or EXTRA (tools/pack.py tells what is free)
     $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
     $BD00-$C3FF  cells, bind[]   $C400-$C52F  state of the selected table (dbf_state)   $C530-$CBFF  variables, stack
@@ -129,6 +129,10 @@ CARGO COVE (samples/cargo; bench/cove.prg is the speed test before it). A steady
 covemaze.prg, or a random one from covenew.prg (4 seconds; every crossing needs two ways out). Two JOY() take 3 ms: so only in every second turn. All that Voyage() calls must stay in cargo.prg. The boat is caught by the
 VIC's register 53278, which tests/c64 doesn't have. A SAY of 80 characters on line 24 scrolls the screen: use CLEAR TO.
 
+THE SCREEN AS TEXT (extra.h, KETCH.EXTRA, for every function from F_GETLINE on; Compiler.extra tells if the disk needs it). `_GETLINE()` finds the characters again by comparing the points with the font, 2 ms each; `_PUTLINE()` puts them back;
+compiler/library/_screen.prg does the rest. SAVESCREEN() gives an array: a nameless LOCAL for each place in the source (window_array()). The part can't call new_text(), so the compiler makes a text of 204 blanks first (`_ROOM()`), and text_ready() gives the end back:
+only possible because that text is the last one in memory. `-buffer` in the simulator puts keys in the KERNAL's buffer (NEXTKEY(), and moments without a key).
+
 PRINTING (printer.h, KETCH.PRINT). `route` tells where the output goes, `to_printer()` puts it in a line behind the picture, the part sends whole lines. `put()` and
 `print()` are for the screen only: error() uses them, and must not lead to printing, or everything calls itself in Oscar64's eyes (that cost 900 bytes).
 A drive answers for a printer that isn't there until a character is sent; then `$90` must be cleared, or the drive seems gone too. The simulator's printer: `OUT.prn`, `-noprinter`.
@@ -191,6 +195,7 @@ The workarounds for the bugs below stay: not all of those were reported or tried
 - It doesn't see that `memcpy()`/`memset()` to a section changes the variables in it, and moves their loads and stores across the call. Take
   the address from a volatile pointer, and put what comes before and after in functions of their own (`select_area()`).
 - `#pragma align(x, n)` must come after the declaration of x.
+- A macro with brackets in it is read as an indirect address: `lda NAME(4), y` became `lda ($00), y`, without a message.
 - `return a = f(x);` isn't understood: two statements. `gets` is taken by stdio.h.
 
 - Four copies in C to one place after another (`*(volatile int*)0x76 = px; *(volatile int*)0x78 = py;`) became a loop with a jump to one byte before it (f7bd3d5, sprite()): a crash. Copy in `__asm`.

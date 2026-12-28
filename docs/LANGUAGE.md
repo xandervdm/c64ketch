@@ -14,7 +14,7 @@ a line. Four letters of a statement are enough; names count to 10 characters.
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,
 `@ r, c [SAY ...] GET name [PICTURE p] [RANGE low, high] [VALID condition]`, `READ`,
 `@ r, c TO r, c [DOUBLE]`, `@ t, l, b, r BOX signs`, `@ r, c CLEAR [TO r, c]`, `@ r, c`, `CLEAR GETS`, `TEXT ... ENDTEXT`, `SET COLOR TO` (also `&name` and `(value)`),
-`@ r, c PROMPT text [MESSAGE text]`, `SET MESSAGE TO`, `MENU TO`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
+`@ r, c PROMPT text [MESSAGE text]`, `SET MESSAGE TO`, `MENU TO`, `SAVE SCREEN [TO name]`, `RESTORE SCREEN [FROM name]`, `WAIT [text] [TO name]`, `ACCEPT [text] TO name`.
 
 **Keys:** `SET KEY n TO [procedure]`, `KEYBOARD text`, `CLEAR TYPEAHEAD`, `SET CURSOR ON/OFF`.
 
@@ -45,9 +45,9 @@ In a text (`"&name..dbf"`) and in a file name (`USE cust&year`) it is replaced b
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
 
-**Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALLTRIM ASC ASCAN ASORT AT BOF CDOW CHR CMONTH COL CTOD DATE DAY DBEDIT DELETED DOW DTOC DTOS EMPTY
-EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE HIT IF IIF INDEXEXT INKEY INT ISCOLOR ISPRINTER JOY LASTKEY LASTREC LEFT LEN LINE LOWER LTRIM MAX MESSAGE MIN MOD MONTH MOVESPRITE PCOL PCOUNT
-PEEK PLOT POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RIGHT ROUND ROW RTRIM SCROLL SECONDS SELECT SETPRC SHAPE SOUND SPACE SPRITE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
+**Functions:** `ABS ACHOICE ACOPY ADEL ADIR AFIELDS AFILL AINS ALIAS ALLTRIM ASC ASCAN ASORT AT BOF CDOW CHR CMONTH COL CTOD DATE DAY DBEDIT DELETED DOW DTOC DTOS EMPTY
+EOF ERROR FCOUNT FIELD FIELDDECI FIELDNAME FIELDSIZE FILE FOUND GLIDE HIT IF IIF INDEXEXT INDEXKEY INKEY INT ISCOLOR ISPRINTER JOY LASTKEY LASTREC LEFT LEN LINE LOWER LTRIM MAX MESSAGE MIN MOD MONTH MOVESPRITE NEXTKEY PCOL PCOUNT
+PEEK PLOT POKE PROW RANDOM RAT READVAR RECCOUNT RECNO REPLICATE RESTSCREEN RIGHT ROUND ROW RTRIM SAVESCREEN SCROLL SECONDS SELECT SETPRC SHAPE SOUND SPACE SPRITE SQRT STR STRTRAN STUFF SUBSTR TONE TRANSFORM TRIM TYPE
 UPDATED UPPER VAL VALTYPE WAITSCREEN YEAR`.
 
 **Dates:** `date + n`, `n + date`, `date - n` (at most 32,767 days), `date - date` (days). An empty date stays empty, and counts as 0 days.
@@ -172,7 +172,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
-- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from, and KETCH.GAME if it uses LINE, PLOT, SHAPE, SPRITE, MOVESPRITE, HIT, GLIDE, JOY or SOUND. Parts of the runtime are
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from, and KETCH.GAME if it uses LINE, PLOT, SHAPE, SPRITE, MOVESPRITE, HIT, GLIDE, JOY or SOUND, and KETCH.EXTRA for SAVE SCREEN, SAVESCREEN, SCROLL, ALIAS, INDEXKEY and NEXTKEY. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX`, KETCH.FILES for `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
@@ -213,5 +213,5 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
 - `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it and `alias->&f` don't work. `TYPE()` takes a name
   too, not an expression: that gives `U`.
-- **`SCROLL()`** can only make a part of the screen empty: its last number must be 0.
+- **`SAVE SCREEN`** and `SAVESCREEN()` keep the screen as characters: up to 2.5 KB for all of it, so with a table open only a window fits. `SAVESCREEN()` gives an array and not a text, which is gone when the procedure ends.
 - **F1** calls a `PROCEDURE Help` from the start only if that has three parameters or more.

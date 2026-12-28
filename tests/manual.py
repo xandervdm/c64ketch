@@ -116,7 +116,7 @@ for c, g in zip(claims, got):
         wrong('%s is not %s' % c)
 if len(got) != len(claims):
     wrong('not all functions could be tried: %s' % got[-9:])
-for f in list(ketch.FUNCTIONS) + list(ketch.LIBRARY) + ['LEFT', 'RIGHT', 'MOD', 'ALLTRIM', 'IIF', 'WAITSCREEN', 'ISCOLOR', 'INDEXEXT', 'SCROLL']:
+for f in list(ketch.FUNCTIONS) + list(ketch.LIBRARY) + ['LEFT', 'RIGHT', 'MOD', 'ALLTRIM', 'IIF', 'WAITSCREEN', 'ISCOLOR', 'INDEXEXT', 'SCROLL', 'SAVESCREEN', 'RESTSCREEN', 'ALIAS', 'INDEXKEY']:
     if f[0] not in '(_':
         if '`%s(' % f not in functions:
             wrong('not in the manual: %s()' % f)

@@ -326,9 +326,20 @@ static void clear_channels() {
 }
 
 static vector<int> keys; static size_t key_at; static int idle;
+static bool buffered;                           // -buffer: the keys come in the KERNAL's buffer ($0277, $C6 of them), one each jiffy, and not when somebody asks
+static void type_key() {
+    if (buffered && ram[0xc6] < 10 && key_at < keys.size() && keys[key_at] >= 0) ram[0x277 + ram[0xc6]++] = keys[key_at++];
+}
 static u8 getin() {
+    if (ram[0xc6]) {
+        u8 k = ram[0x277];
+        ram[0xc6]--;
+        memmove(&ram[0x277], &ram[0x278], 9);
+        idle = 0;
+        return k;
+    }
     while (key_at < keys.size() && keys[key_at] < 0) { dump(out_name + "." + std::to_string(++snaps)); key_at++; }
-    if (key_at < keys.size()) { idle = 0; return keys[key_at++]; }
+    if (key_at < keys.size() && !buffered) { idle = 0; return keys[key_at++]; }
     if (++idle > 3000) finish("waits for a key");
     cycles += 100;
     return 0;
@@ -517,12 +528,13 @@ int main(int n, char** v) {
     }
     read_keys(v[3]);
     out_name = v[4];
-    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-noprinter")) no_printer = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-stick")) stick = atoi(v[++i]); if (!strcmp(v[i], "-held")) held = atoi(v[++i]); if (!strcmp(v[i], "-stick1")) stick1 = atoi(v[++i]); if (!strcmp(v[i], "-held2")) held2 = atoi(v[++i]); if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
+    for (int i = 5; i < n; i++) { if (!strcmp(v[i], "-1541")) slow_drive = true; if (!strcmp(v[i], "-buffer")) buffered = true; if (!strcmp(v[i], "-again")) again = true; if (!strcmp(v[i], "-noprinter")) no_printer = true; if (!strcmp(v[i], "-sd")) sd_drive = true; if (!strcmp(v[i], "-folder")) sd_drive = folder = true; if (!strcmp(v[i], "-stick")) stick = atoi(v[++i]); if (!strcmp(v[i], "-held")) held = atoi(v[++i]); if (!strcmp(v[i], "-stick1")) stick1 = atoi(v[++i]); if (!strcmp(v[i], "-held2")) held2 = atoi(v[++i]); if (!strcmp(v[i], "-max")) max_cycles = 985248ull * atoi(v[++i]); }
     if (slow_drive) printf("LOAD about %d seconds\n", (int)(size / 400));
     pc = 2061; push(0xe3); push(0x85);              // (RTS goes back to BASIC)
     for (;;) {
         if (cycles >= next_jiffy && !(P & 4)) {      // the CIA's interrupt. ROM out: the vector in RAM
             next_jiffy += 16421;
+            type_key();
             if (next_jiffy < cycles) {              // (the clock doesn't stand still while the drive works)
                 if (!++ram[0xa2] && !++ram[0xa1]) ram[0xa0]++;
                 continue;

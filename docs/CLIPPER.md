@@ -39,6 +39,8 @@ Besides the language itself, tables, forms and menus:
 | `PROMPT ... MESSAGE`, `SET MESSAGE` | |
 | `TEXT` ... `ENDTEXT` | |
 | `CLEAR GETS` | also to end a form from a key |
+| `SAVESCREEN()`, `RESTSCREEN()`, `SCROLL()` | for windows |
+| `ALIAS()`, `INDEXKEY()`, `NEXTKEY()` | |
 | `SET COLOR TO &c`, `SET COLOR TO I` | |
 | `PROCEDURE Help` with three parameters | F1 calls it |
 | `SET SCOREBOARD OFF`, `SET BELL ON` ... | they do nothing: see [SET CONFIRM and others](REFERENCE.md#set-confirm-and-others) |
@@ -48,7 +50,7 @@ Besides the language itself, tables, forms and menus:
 
 | In Clipper | On the C64 |
 |---|---|
-| `SAVE SCREEN`, `RESTORE SCREEN` | draw the screen again with a procedure |
+| `SAVE SCREEN` | it is there, but takes up to 2.5 KB. With a table open, use `SAVESCREEN()` for the window only |
 | `SET FILTER TO &condition`, `LOCATE FOR &condition` | write the conditions in the program, and choose with `DO CASE` |
 | `INDEX ON lastname + city` | one field. Make an extra one with both in it |
 | `INDEX ON lastname` | `INDEX ON UPPER(lastname)`, and `SEEK` with capitals |
@@ -57,7 +59,6 @@ Besides the language itself, tables, forms and menus:
 | `FOPEN()`, `FREAD()`, `COPY TO ... SDF` | a table |
 | `RUN` a DOS command | not possible; `RUN` starts another Ketch program |
 | `SET CONFIRM OFF` | leave it out: a full field waits for RETURN |
-| `ALIAS()`, `INDEXKEY()` | keep the name in a variable |
 | networks | leave it out: nobody else is using the disk |
 
 **Size.** A program has at most 248 names of variables, 207 variables and array elements at the same time, and 6 tables. A text has at most 255 characters. With `SET PROCEDURE` all is in memory; procedures in files of their own are loaded
@@ -74,7 +75,7 @@ These compile and run, but not in the same way:
 - **`DATE()`** is empty until the program sets it.
 - **`TYPE()`** of an expression in a variable gives `U`. A program that tests with it if the user typed a good condition will always say no.
 - **`FILE("name")`** without an ending looks for NAME.DBF.
-- **`DBEDIT()`** has no append mode: a 3 from your function does nothing.
+- **`DBEDIT()`** has no append mode: a 3 from your function does nothing. A program that counts on it then changes the last record instead of a new one.
 - **`INKEY(t)`** with 0.5 in t waits for ever; `INKEY(0.5)` is right.
 - **`STR(field)`** is as wide as `?` shows a number, not as wide as the field. With `LTRIM()` around it there is no difference.
 - **Numbers** are exact decimals: `1 / 3 * 3` is 0.999999. Use `ROUND()`.
@@ -89,9 +90,9 @@ Clipper Summer '87 came with 23 source files. They are copyright Nantucket and n
 | **Runs** | |
 | `MENU.PRG` | a menu with messages, a menu in a menu, and cursor keys that go to the next one |
 | `INDEX.PRG` | makes an index with a key that you type. Start it as above. The key must be one field: `UPPER(lastname)` |
-| **Most of it works, if you take the rest out** | |
-| `APNDXJ.PRG` | functions for time, texts and numbers. Take out `Dbf`, `Err_msg`, `Dup_chk` and `Multi_form`: they need `ALIAS()`, `SAVE SCREEN` and `SET FORMAT` |
-| `EXAMPLEP.PRG` | nearly the same functions, and a `BROWSE()`. Take out `Browse`, `xbrowse` and `Dbf`: they need `SAVE SCREEN`, `INDEXKEY()`, the append mode of `DBEDIT()` and `ALIAS()` |
+| `EXAMPLEP.PRG` | functions, and a `BROWSE()` for any table, in a window. It has no program of its own: put `SET PROCEDURE TO examplep` in yours. Going down past the last record doesn't add one, so don't use it for that; and with an index on a text, RETURN on a field stops the program (`&` with `UPPER()` in it) |
+| **Runs, with one function taken out** | |
+| `APNDXJ.PRG` | functions for time, texts and numbers. Take out `Multi_form`: it needs `SET FORMAT` |
 | **Understood, but of no use here** | |
 | `ERRORSYS.PRG`, `ALTERROR.PRG` | what Clipper calls after an error. Only `NETERR()`, `DOSERROR()` and `ALTD()` are not there, but Ketch has [BEGIN SEQUENCE](REFERENCE.md#begin-sequence) for this |
 | **They need files or long texts** | |

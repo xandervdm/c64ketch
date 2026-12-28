@@ -1,0 +1,6 @@
+[] []
+CUSTOMER UPPER(LASTNAME) UPPER(LASTNAME) []
+BILLS CUSTOMER [] DAY
+[] DAY
+Andersson
+        97         97         97         98         98

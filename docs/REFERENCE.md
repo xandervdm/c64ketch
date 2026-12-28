@@ -256,7 +256,7 @@ A name has at most 16 characters with its ending. Capitals make no difference. W
 | `NAME.KR` | the same program for `RUN` from another Ketch program |
 | `*.KP` | procedures from other files, loaded when they are called. They belong to one program |
 | `NAME.KL` | the line numbers, for messages. Without it the message has a "place" instead of a line |
-| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk, and `KETCH.GAME` for a program with [graphics](#graphics-and-sound) |
+| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk, `KETCH.GAME` for a program with [graphics](#graphics-and-sound), and `KETCH.EXTRA` for one with `SAVE SCREEN`, `SAVESCREEN()`, `SCROLL()`, `ALIAS()`, `INDEXKEY()` or `NEXTKEY()`. The compiler sees which |
 | `*.DBF`, `*.64X` | tables and indexes |
 | `*.PRN` | what was printed to a file |
 
@@ -268,7 +268,7 @@ All files of a program belong together: after compiling, use the new ones of all
 
 | I want to ... | |
 |---|---|
-| show something | [?](#-and-), [@ ... SAY](#--say), [@ ... TO](#--to) (boxes), [CLEAR](#clear), [SET COLOR](#set-color), [TEXT](#text), [TRANSFORM()](#transformvalue-picture), [Picture](#picture) |
+| show something | [?](#-and-), [@ ... SAY](#--say), [@ ... TO](#--to) (boxes), [CLEAR](#clear), [SET COLOR](#set-color), [TEXT](#text), [SAVESCREEN()](#savescreentop-left-bottom-right), [SCROLL()](#scrolltop-left-bottom-right-lines), [TRANSFORM()](#transformvalue-picture), [Picture](#picture) |
 | let the user type | [@ ... GET](#--get) and [READ](#read), [ACCEPT](#accept), [WAIT](#wait), [INKEY()](#inkeyseconds), [CLEAR GETS](#clear-gets), [Keys](#keys), [LASTKEY()](#lastkey), [UPDATED()](#updated) |
 | let the user choose | [@ ... PROMPT](#--prompt) and [MENU TO](#menu-to), [ACHOICE()](#achoicetop-left-bottom-right-array--can--function--first--line), [DBEDIT()](#dbedittop-left-bottom-right--columns--function--pictures--headings), [SET KEY](#set-key), [KEYBOARD](#keyboard) |
 | choose and repeat | [IF](#if), [DO CASE](#do-case), [IIF()](#iifcondition-a-b), [DO WHILE](#do-while), [FOR](#for), [LOOP](#loop), [EXIT](#exit) |
@@ -1124,6 +1124,12 @@ SUM balance TO total FOR country = "Canada"
        411.40
 ```
 
+### RESTORE SCREEN
+
+    RESTORE SCREEN [FROM name]
+
+Puts back what [SAVE SCREEN](#save-screen) has kept. It can be done more than once.
+
 ### RETURN
 
     RETURN [value]
@@ -1160,6 +1166,27 @@ RUN guess WITH "menu"
 
 The other program must be there as `guess.kr`. The compiler makes that file. With all programs behind `-d` they come on one disk: `ketch.py menu.prg -d guess.prg customer.dbf`. In Clipper `RUN`
 gives a command to DOS, and does come back.
+
+### SAVE SCREEN
+
+    SAVE SCREEN [TO name]
+
+Keeps what is on the screen, with its colours, until `RESTORE SCREEN`. Without a name there is one place for the whole program. With `TO name` the variable gets it, until the procedure ends that did `SAVE SCREEN`: more screens can be
+kept that way.
+
+**It takes memory.** A screen is kept as characters: some 1 KB if it has few words, up to 2.5 KB if it is full. So with a table open there is often no room, and the program stops with "out of memory". For a window, use
+[SAVESCREEN()](#savescreentop-left-bottom-right), which only keeps that part. It takes about 3 seconds for a full screen, and 1.6 to put it back.
+
+Only characters are kept: lines and points of `LINE()` and `PLOT()` become blanks.
+
+```ketch
+@ 10, 10 SAY "The first screen"
+SAVE SCREEN
+CLEAR
+@ 12, 20 SAY "Some help"
+WAIT ""
+RESTORE SCREEN
+```
 
 ### SEEK
 
@@ -1753,6 +1780,24 @@ a[2] = "new"
 old new old
 ```
 
+### ALIAS([area])
+
+The alias of the table in this work area, 1 to 6, or in the selected one. An empty text if there is none, also after `USE (name)` without `ALIAS`.
+
+```ketch
+USE customer
+SELECT 2
+USE orders ALIAS bills
+? ALIAS(), ALIAS(1)
+old = ALIAS(1)
+SELECT &old
+? lastname
+```
+```output
+BILLS CUSTOMER
+Smith
+```
+
 ### ALLTRIM(text)
 
 Without the blanks in front and at the end.
@@ -2185,6 +2230,22 @@ a if the condition is true, else b. Only that one is calculated. `IF()` is the s
 yes
 ```
 
+### INDEXKEY(n)
+
+The key of the index as a text, as `INDEX ON` has it. 0 is the index that gives the order, 1 the open one, also after `SET ORDER TO 0`. An empty text if there is none.
+
+```ketch
+USE customer
+INDEX ON UPPER(lastname) TO custname
+? INDEXKEY(0)
+SET ORDER TO 0
+? "[" + INDEXKEY(0) + "]", INDEXKEY(1)
+```
+```output
+UPPER(LASTNAME)
+[] UPPER(LASTNAME)
+```
+
 ### INKEY([seconds])
 
 The number of a key that is pressed, or 0. `INKEY(0)` waits for one, `INKEY(5)` at most 5 seconds, `INKEY(0.5)` half a second. A part of a second must be written as a number: from a variable only the whole seconds
@@ -2403,6 +2464,10 @@ NEXT
         10        100        190         60
 ```
 
+### NEXTKEY()
+
+The number of the key that `INKEY()` will give, or 0. The key stays where it is.
+
 ### PCOL()
 
 The column on the printed page.
@@ -2492,6 +2557,10 @@ The text n times.
 -=-=-=-=-=
 ```
 
+### RESTSCREEN(top, left, bottom, right, window)
+
+Puts back what [SAVESCREEN()](#savescreentop-left-bottom-right) has kept. Use the same numbers.
+
 ### RIGHT(text, n)
 
 The last n characters.
@@ -2533,9 +2602,31 @@ Here
         10          5
 ```
 
-### SCROLL(top, left, bottom, right, 0)
+### SAVESCREEN(top, left, bottom, right)
 
-Makes a part of the screen empty, as `@ top, left CLEAR TO bottom, right`. (In Clipper another number than 0 scrolls that part; that is not there yet.)
+Keeps a part of the screen, with its colours: for a window over what is there. It gives an array, for [RESTSCREEN()](#restscreentop-left-bottom-right-window). That is good until the procedure ends in which `SAVESCREEN()` stands; in a loop it is
+the same one each time.
+
+```ketch
+@ 6, 10 SAY "What is behind the window"
+DO Message WITH "Saved"
+@ 20, 0 SAY "Ready"
+
+PROCEDURE Message(text)
+LOCAL behind := SAVESCREEN(5, 9, 9, 40)
+@ 5, 9 CLEAR TO 9, 40
+@ 5, 9 TO 9, 40
+@ 7, 11 SAY text
+WAIT ""
+RESTSCREEN(5, 9, 9, 40, behind)
+RETURN
+```
+
+A window of 34 by 7 takes half a second, and up to half a KB. A colour is that of two characters: begin at an even column and end at an odd one if the colours differ. Each line counts as one of the 207 variables, and there is one more.
+
+### SCROLL(top, left, bottom, right, lines)
+
+Moves what is in that part of the screen up by so many lines, or down if the number is below 0. The lines that come free are empty. With 0 all of it becomes empty: that is quick. The others take some tenths of a second.
 
 ### SECONDS()
 
@@ -3196,7 +3287,7 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | `SORT`, `TOTAL`, `JOIN`, `UPDATE ON` | an index with `COPY TO`; a loop with `SUM ... WHILE`; `SET RELATION` |
 | `REPORT FORM`, `LABEL FORM` | write the list yourself: see `samples/orders.prg` and `samples/shop/money.prg` |
 | `COPY TO` and `APPEND FROM` with `SDF`, `DELIMITED` | only tables. A PC program can turn those into a `.DBF` |
-| `SAVE SCREEN`, `RESTORE SCREEN` | draw the screen again with a procedure |
+| `SAVE SCREEN` with a table open | takes up to 2.5 KB: use `SAVESCREEN()` for the window only |
 | `SAVE TO`, `RESTORE FROM` (variables) | a table with one record |
 | `FOPEN()`, `FREAD()` and the like, `MEMOEDIT()` | not there |
 | networks: `RLOCK()`, `USE ... EXCLUSIVE` | not there |

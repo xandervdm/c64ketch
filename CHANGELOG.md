@@ -13,9 +13,11 @@ For programs that were written for Clipper. Compile your programs again to use i
 - `PUBLIC clipper` begins with `.T.`
 
 **New**
-- `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `SCROLL(..., 0)`, `ISCOLOR()`, `INDEXEXT()`
+- `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `ISCOLOR()`, `INDEXEXT()`
 - `INKEY(0.5)`, `ROUND(x, -2)`, `SET COLOR TO &name`, `TYPE("M->x")` and `TYPE("a[1]")`
 - `M->name = value`, `GET M->name`, `&name[i]`, `&name.2`, `USE cust&year`, `INDEX ON &key` with `UPPER()` or `DTOS()` in the text
+- `SAVE SCREEN`, `RESTORE SCREEN`, `SAVESCREEN()`, `RESTSCREEN()` and `SCROLL()`: windows over what is there
+- `ALIAS()`, `INDEXKEY()`, `NEXTKEY()`
 - `END` for `ENDIF`, `ENDDO` and `ENDCASE`; words behind these
 - source files of DOS (code page 437), and settings such as `SET SCOREBOARD OFF`
 - the reference told that `STR(n)` leaves the decimals out: it doesn't

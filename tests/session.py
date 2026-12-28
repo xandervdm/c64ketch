@@ -30,7 +30,7 @@ def play(name, source, keys, disk, end='back to BASIC', more=(), find=lambda nam
         path = os.path.join(run.OUT, '%s.%d' % (name, i))
         if os.path.exists(path):
             open(path, 'wb').close()
-    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts, game=c.game)
+    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts, game=c.game, extra=c.extra)
     check(name + ' ends', how.startswith(end), how)
     shots = []
     for i in range(1, keys.count('{SNAP}') + 1):
@@ -1413,6 +1413,71 @@ l = s[1].split('\n')
 check('GET M->', l[20][40:].startswith('JoureAuckland'), s[1])
 check('CLEAR GETS', l[21][40:49] == 'xb cd   5' and l[22][40:47] == 'no form', s[1])
 check('the field is the same', table(f['CUSTOMER.DBF']) == old)
+
+# ---- SAVE SCREEN and what belongs to it: the picture and the colours must be the same again, bit for bit ----
+s, f = play('windows', """LOCAL whole
+SET COLOR TO W+/B
+CLEAR
+FOR i = 0 TO 23
+   @ i, i SAY CHR(65 + i) + " some words \u00e9\u00df\u2592\u2588 {}~"
+NEXT
+@ 24, 64 SAY "the last corner!"
+SET COLOR TO GR+/R
+@ 5, 10 SAY "yellow on red"
+SET COLOR TO W+/B
+@ 7, 11 TO 7, 20 INVERT
+WAIT ""
+SAVE SCREEN
+FOR n = 1 TO 3
+   DO Popup WITH n
+NEXT
+WAIT ""
+CLEAR
+RESTORE SCREEN
+SAVE SCREEN TO whole
+CLEAR
+WAIT ""
+RESTORE SCREEN FROM whole
+WAIT ""
+SCROLL(2, 10, 8, 40, 2)
+SCROLL(12, 11, 18, 41, -1)
+SCROLL(20, 10, 21, 50, 9)
+WAIT ""
+
+PROCEDURE Popup(n)
+LOCAL old, i
+FOR i = 1 TO 5
+   old = SAVESCREEN(n, 7, n + 6, 40 - n)
+   SET COLOR TO N/W
+   @ n, 7 CLEAR TO n + 6, 40 - n
+   SET COLOR TO W+/B
+   RESTSCREEN(n, 7, n + 6, 40 - n, old)
+NEXT
+RETURN
+""", '{SNAP} {SNAP} {SNAP} {SNAP} {SNAP}  ', None)
+m = [open(os.path.join(run.OUT, 'windows.%d' % i), 'rb').read() for i in range(1, 6)]
+seen = [x[0xe000:0xff40] + x[0xcc00:0xcfe8] for x in m]
+check('SAVESCREEN and RESTSCREEN', seen[1] == seen[0] and seen[2] != seen[0], s[1])
+check('SAVE SCREEN and RESTORE SCREEN', seen[3] == seen[0], s[3])
+a, b = [x.split('\n') for x in (s[3], s[4])]
+a, b = [[l.ljust(80) for l in x] for x in (a, b)]
+check('SCROLL up', all(b[y][10:41] == a[y + 2][10:41] for y in range(2, 7)) and not b[7][10:41].strip() and not b[8][10:41].strip() and all(b[y][:10] + b[y][41:] == a[y][:10] + a[y][41:] for y in range(2, 9)), s[4])
+check('SCROLL down', all(b[y][11:42] == a[y - 1][11:42] for y in range(13, 19)) and not b[12][11:42].strip(), s[4])
+check('SCROLL away', not b[20][10:51].strip() and not b[21][10:51].strip() and b[22] == a[22], s[4])
+s, f = play('nextkey', """t = SECONDS()
+DO WHILE SECONDS() - t < 1
+ENDDO
+@ 0, 0 SAY NEXTKEY()
+@ 1, 0 SAY NEXTKEY()
+@ 2, 0 SAY INKEY()
+@ 3, 0 SAY NEXTKEY()
+@ 4, 0 SAY INKEY() + INKEY()
+@ 5, 0 SAY NEXTKEY()
+KEYBOARD CHR(13)
+WAIT ""
+""", 'xy{UP}', disk, end='waits for a key', more=('-buffer',))
+m = open(os.path.join(run.OUT, 'nextkey.mem'), 'rb').read()
+check('NEXTKEY', [l.strip() for l in screen.text(m).split('\n')[:6]] == ['120', '120', '120', '121', '126', '0'], screen.text(m))
 
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30

@@ -20,7 +20,7 @@ import os, re, sys, zlib
 import squeeze
 
 RELEASE = '0.10'        # of Ketch as a whole; the names of the zip and docs come from it
-VERSION = 19            # of the p-code
+VERSION = 20            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
@@ -40,6 +40,7 @@ FUNCTIONS = {
     'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1),
     'POKE': (2, 2), 'GLIDE': (5, 5),
     'SPRITE': (1, 6), 'SHAPE': (1, 3), 'HIT': (2, 2), 'JOY': (2, 2), 'SOUND': (2, 4), 'PLOT': (2, 3), 'LINE': (4, 5), 'MOVESPRITE': (4, 5),
+    '_GETLINE': (4, 4), '_PUTLINE': (4, 4), '(ALIAS)': (2, 2), '(INDEXKEY)': (2, 2), 'NEXTKEY': (0, 0),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -48,7 +49,7 @@ SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOU
 # Least and most arguments, which of them is the name of a function of the program (or 0), and what the file is called on the
 # disk: the name of the program, and this. (The offsets in it are those of one program, so two programs can't share it)
 LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 12, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF'),
-           '_MENU': (1, 4, 0, '-MN'), '_BOX': (5, 5, 0, '-BX'), '_COLOR': (1, 1, 0, '-CO'),
+           '_MENU': (1, 4, 0, '-MN'), '_BOX': (5, 5, 0, '-BX'), '_COLOR': (1, 1, 0, '-CO'), '_SCREEN': (6, 6, 0, '-SS'),
            'TONE': (2, 2, 0, '-TO'), 'CMONTH': (1, 1, 0, '-CM'), 'CDOW': (1, 1, 0, '-CW'), 'STUFF': (4, 4, 0, '-SF'), 'STRTRAN': (2, 3, 0, '-SN'), 'SQRT': (1, 1, 0, '-SQ')}
 # SET COLOR: the letters of Clipper, and the colours of the C64 that come nearest; the second with + behind it
 COLOURS = {'N': (0, 11), 'B': (6, 14), 'G': (5, 13), 'BG': (3, 3), 'R': (2, 10), 'RB': (4, 4), 'GR': (9, 7), 'W': (15, 1)}
@@ -77,11 +78,11 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''CALL CANCEL
 DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
-RELEASE REPORT RESTORE SAVE SORT TOTAL TYPE
+RELEASE REPORT SORT TOTAL TYPE
 UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE TEXT'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE TEXT SAVE RESTORE'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -206,8 +207,10 @@ class Compiler:
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
+        self.windows = 0                        # how many SAVESCREEN()s
         self.messages = False                   # does this file have PROMPT ... MESSAGE? Then its menus are those of compiler/library/_menu.prg
         self.head_end = 0                       # where the code ends that the compiler puts before the program
+        self.extra = False                      # ... or KETCH.EXTRA (SAVE SCREEN, ALIAS() ...)?
         self.game = False                       # does it need KETCH.GAME (sprites, lines ...) on the disk?
         self.begin_proc('')
 
@@ -628,15 +631,44 @@ class Compiler:
         if name in ('ISCOLOR', 'INDEXEXT') and name not in self.own:
             self.expect(')')
             return self.emit('TRUE') if name == 'ISCOLOR' else self.text('.64X')
-        if name == 'SCROLL' and name not in self.own:   # 0 lines: only make it empty
+        if name == 'SCROLL' and name not in self.own:
+            start = len(self.code)
+            self.emit('INT', 3)
             for _ in range(4):
                 self.expr()
                 self.expect(',')
-            if self.take() != ('num', '0') or not self.is_op(')'):
-                raise Error('SCROLL() can only make a part of the screen empty: its last number must be 0')
-            self.i += 1
-            self.emit('CLEARBOX')
-            return self.emit('INT', 0)
+            if self.peek() == ('num', '0') and self.peek(1) == ('op', ')'):
+                self.i += 2
+                self.emit('CLEARBOX')                   # 0 lines: only make it empty. The 3 is what it gives
+                return
+            self.expr()
+            self.expect(')')
+            return self.library('_SCREEN', 6)
+        if name in ('SAVESCREEN', 'RESTSCREEN') and name not in self.own:
+            save, at = name == 'SAVESCREEN', self.i
+            array = self.window_array(at) if save else 0
+            self.emit('INT', 1 if save else 2)
+            self.i = at
+            for k in range(4):
+                self.expr()
+                if k < 3 or not save:
+                    self.expect(',')
+            self.load(array) if save else self.expr()
+            self.expect(')')
+            self.library('_SCREEN', 6)
+            if save:
+                self.emit('POP')
+                self.load(array)
+            return
+        if name in ('ALIAS', 'INDEXKEY') and name not in self.own:
+            self.room_for_text()
+            if self.is_op(')') and name == 'ALIAS':
+                self.emit('INT', 0)
+            else:
+                self.expr()
+            self.expect(')')
+            self.extra = True
+            return self.emit('FUNC', FUNCTION_NO['(%s)' % name], 2)
         if name == 'INKEY' and name not in self.own and self.peek()[0] == 'num' and '.' in self.peek()[1] and self.peek(1) == ('op', ')'):
             return self.short_wait()
         if name == 'TYPE' and name not in self.own and self.peek()[0] == 'text' and self.peek(1) == ('op', ')') and '&' not in self.peek()[1]:
@@ -663,6 +695,9 @@ class Compiler:
             self.patch(out)
             return self.emit('INT', 0)
         name = SAME_FUNCTION.get(name, name)
+        if name == '_ROOM':                             # for the library
+            self.expect(')')
+            return self.room_for_text()
         if name in FUNCTIONS and name not in self.own:
             start = len(self.code)
             if self.is_op('@'):
@@ -684,7 +719,8 @@ class Compiler:
                 return self.emit('MUL')
             self.emit('FUNC', FUNCTION_NO[name], n)
             self.readvar |= name == 'READVAR'
-            self.game |= FUNCTION_NO[name] >= FUNCTION_NO['GLIDE']
+            self.game |= FUNCTION_NO['GLIDE'] <= FUNCTION_NO[name] < FUNCTION_NO['_GETLINE']
+            self.extra |= FUNCTION_NO[name] >= FUNCTION_NO['_GETLINE']
             return
         if name == '_CALL':                             # for the library: _CALL(values, number of the function)
             n = self.arguments(paren_end)
@@ -711,6 +747,71 @@ class Compiler:
         """Call a function of compiler/library that has no name for the user. Its values are on the stack"""
         self.functions.add(name)
         self.emit('CALL', self.proc_no(name), n)
+
+    def room_for_text(self):
+        """A new text of 204 blanks, that a function of KETCH.EXTRA fills and makes shorter"""
+        self.emit('INT', 204)
+        self.emit('FUNC', FUNCTION_NO['SPACE'], 1)
+
+    def window_array(self, at):
+        """SAVESCREEN(t, l, b, r) gives an array with a text for each line, and one in front. The array is a LOCAL of this procedure without a name,
+        one for each place where SAVESCREEN() stands. So it is gone when the procedure ends, and in a loop it is the same one"""
+        if self.outside:
+            raise Error('SAVESCREEN() cannot be used in ' + self.outside)
+        self.windows += 1
+        array = self.hidden(1000 + self.windows)
+        self.local_uses += 1
+        ends = []
+        self.i = at
+        for k in range(3):                              # b - t + 2
+            ends.append(self.i)
+            self.skip_expr()
+            self.expect(',')
+        self.i = ends[2]
+        self.expr()
+        self.i = ends[0]
+        self.expr()
+        self.emit('SUB')
+        self.emit('INT', 2)
+        self.emit('ADD')
+        self.emit('DIM', array - 256, 2)
+        return array
+
+    def do_save(self):
+        """SAVE SCREEN [TO name]"""
+        if not self.words('SCREEN'):
+            raise Error('SAVE TO is not there yet: use a table with one record')
+        if self.words('TO'):
+            to = self.target()
+            end = self.i
+            keep, self.toks = self.toks, tokenize('0, 0, 24, 79)')
+            array = self.window_array(0)
+            self.toks, self.i = keep, end
+        else:                                           # one for the whole program
+            to = None
+            array = self.name_no('(SCREEN)')
+            self.emit('INT', 26)
+            self.emit('PUBLIC', array)
+            self.emit('DIM', array, 1)
+        self.whole_screen(1, lambda: self.load(array) if array > 255 else self.emit('OPT', array))
+        if to is not None:
+            self.load(array)
+            self.store_target(to)
+
+    def do_restore(self):
+        if not self.words('SCREEN'):
+            raise Error('RESTORE FROM is not there yet: use a table with one record')
+        if self.words('FROM'):
+            self.whole_screen(2, self.expr)
+        else:
+            self.whole_screen(2, lambda: self.emit('OPT', self.name_no('(SCREEN)')))
+
+    def whole_screen(self, what, array):
+        for n in what, 0, 0, 24, 79:
+            self.emit('INT', n)
+        array()
+        self.library('_SCREEN', 6)
+        self.emit('POP')
 
     def short_wait(self):
         """INKEY(0.5): INKEY() itself only knows whole seconds"""
@@ -2624,7 +2725,7 @@ def one_program(source, args, out, taken=()):
               'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
     if not only:
         open(os.path.join(folder, name.lower() + '.kr'), 'wb').write(b'KR' + pcode)         # for RUN name in another program
-    game = [('ketch.game', os.path.join(build, 'ketchgame.prg'))] if c.game else []
+    game = [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p, needed in (('game', c.game), ('extra', c.extra)) if needed]
     return [(name, out)] + game + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts] + [(name + '.KR', os.path.join(folder, name.lower() + '.kr'))]
 
 

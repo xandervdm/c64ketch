@@ -1100,7 +1100,7 @@ out of any number of procedures.
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
 | Error in place 1234 | the file with the line numbers (`.KL`) isn't on the disk. `ketch.py -l` lists the places |
-| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY, KETCH.GAME or a .KP file isn't on the disk, or comes from another build |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY, KETCH.GAME, KETCH.EXTRA or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
@@ -1171,8 +1171,10 @@ The details are in `REFERENCE.md`.
 | `REINDEX` | make the open index again |
 | `RENAME file TO file` | give a file another name |
 | `REPLACE [scope] field WITH value, ...` | change fields |
+| `RESTORE SCREEN [FROM name]` | put back what `SAVE SCREEN` kept |
 | `RETURN [value]` | back to the caller |
 | `RUN program [WITH text]` | end this program and start another one |
+| `SAVE SCREEN [TO name]` | keep the whole screen; better only a window, with `SAVESCREEN()` |
 | `SEEK value` | find in the index |
 | `SELECT n`, `SELECT alias` | work with another table |
 | `SET COLOR TO [text/background, ...]` | the colours |
@@ -1218,6 +1220,7 @@ The details are in `REFERENCE.md`.
 | `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
 | `AFIELDS(names [, types [, lengths [, decimals]]])` | what is in the table, in arrays; gives the number of fields | |
 | `AFILL(a, value [, first [, n]])` | gives elements this value | |
+| `ALIAS([area])` | the alias of a table | |
 | `ALLTRIM(text)` | without blanks in front and at the end | |
 | `ASC(text)` | the code of the first character | `ASC("A")` is 65 |
 | `ASCAN(a, value [, first [, n]])` | the number of the element with this value, or 0 | |
@@ -1247,6 +1250,7 @@ The details are in `REFERENCE.md`.
 | `HIT(a, b)` | do two sprites touch? | |
 | `IIF(condition, a, b)` | a if it is true, else b | `IIF(n = 1, "day", "days")` |
 | `INDEXEXT()` | the ending of an index file | `INDEXEXT()` is ".64X" |
+| `INDEXKEY(n)` | the key of the index: 0 the one that gives the order | |
 | `INKEY([seconds])` | the number of the key pressed, or 0 | |
 | `INT(n)` | without decimals | `INT(-2.7)` is -2 |
 | `ISCOLOR()` | always .T. | `ISCOLOR()` is .T. |
@@ -1264,6 +1268,7 @@ The details are in `REFERENCE.md`.
 | `MESSAGE()` | what was wrong: the error that was caught | |
 | `MONTH(date)` | 1 to 12 | |
 | `MOVESPRITE(x, y, dx, dy [, first])` | for games: moves many sprites in one call; the first four are arrays | |
+| `NEXTKEY()` | the key that `INKEY()` will give | |
 | `PCOUNT()` | how many values the caller gave | |
 | `PEEK(address)`, `POKE(address, value)` | read or write the memory of the C64 | |
 | `PLOT(x, y [, how])` | a point | |
@@ -1273,10 +1278,12 @@ The details are in `REFERENCE.md`.
 | `READVAR()` | the name of the field that is being filled in | |
 | `RECNO()` | the number of the record | |
 | `REPLICATE(text, n)` | the text n times | `REPLICATE("-", 5)` is "-----" |
+| `RESTSCREEN(top, left, bottom, right, window)` | puts back what `SAVESCREEN()` kept | |
 | `RIGHT(text, n)` | the last n characters | `RIGHT("Ketch", 3)` is "tch" |
 | `ROUND(n, decimals)` | rounded; -2: to hundreds | `ROUND(2.345, 2)` is 2.35 |
 | `ROW()` | the line of the cursor | |
-| `SCROLL(top, left, bottom, right, 0)` | makes a part of the screen empty | |
+| `SAVESCREEN(top, left, bottom, right)` | keeps a part of the screen, for a window over it | |
+| `SCROLL(top, left, bottom, right, n)` | moves a part of the screen n lines up; 0: makes it empty | |
 | `SECONDS()` | seconds, to measure how long something takes | |
 | `SELECT()` | the number of the work area | |
 | `SETPRC(line, col)` | makes these the new `PROW()` and `PCOL()`, without printing | |

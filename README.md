@@ -106,7 +106,7 @@ Settings, as the user symbolic keymap.
 `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
 runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
 needs. By hand: if it uses tables, copy `build/ketchopen.prg`, `ketchindex.prg`,
-`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too (and `ketchgame.prg` for a program with graphics), as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
+`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too (and `ketchgame.prg` for a program with graphics, `ketchextra.prg` for one with windows), as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
 compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
 
