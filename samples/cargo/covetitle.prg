@@ -4,6 +4,7 @@ FUNCTION CoveTitle
 LOCAL x := -20, i, k, chase := .T., go := 0
 SET COLOR TO GR+/B, N/W, B
 CLEAR
+* Two points above each other fit in one character: the upper one (▀), the lower one (▄), or both (█). So 4 lines give letters of 8 points high
 @ 1, 2 SAY "▄▄▀▀▀▄▄ ▄▄▀▀▀▄▄ ██▀▀▀▄▄ ▄▄▀▀▀▄▄ ▄▄▀▀▀▄▄     ▄▄▀▀▀▄▄ ▄▄▀▀▀▄▄ ██   ██ ██▀▀▀▀▀"
 @ 2, 2 SAY "██      ██▄▄▄██ ██▄▄▄▀▀ ██ ▄▄▄▄ ██   ██     ██      ██   ██ ██   ██ ██▄▄▄"
 @ 3, 2 SAY "██   ▄▄ ██   ██ ██ ▀▄   ██   ██ ██   ██     ██   ▄▄ ██   ██ ▀▀▄ ▄▀▀ ██"
@@ -40,6 +41,8 @@ ENDIF
 CLEAR TYPEAHEAD
 DO WHILE JOY(2, "F") .OR. JOY(0, "F")           && the button is still down from the last game
 ENDDO
+* The film. x is the place of the first one in the row, the others follow at some distance. go tells how it ends: 1 play, 2 stop.
+* INKEY() doesn't wait: it gives 0 if there is no key, so the film goes on
 DO WHILE go = 0
    x = x + 2
    IF x > 460

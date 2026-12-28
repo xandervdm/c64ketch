@@ -577,5 +577,6 @@ RUN
 
 - `MANUAL.md` explains the whole language, chapter by chapter, with examples.
 - `REFERENCE.md` has every statement and function in alphabetical order. Keep it next to you.
+- [SAMPLES.md](SAMPLES.md) tells about all samples, and [CARGO.md](CARGO.md) how a game is made.
 - `samples/customer.prg` is a bigger program: customers, orders with VAT, invoices, payments, totals with a chart.
 - `samples/look.prg` shows and changes any table, whatever its fields are.

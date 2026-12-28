@@ -1,5 +1,8 @@
 * The boat and the pirate. Both look the same from left and right, because there are only two pictures
 PROCEDURE CoveShapes
+* It shows: how to draw a sprite in the source. Each text is a line of 24 points, a blank is nothing. They are only 16 wide and
+* 14 high, because a crossing has 16 by 16 points. SHAPE(1) without a line makes the picture empty: always begin with that.
+* There are five sprites, but only two pictures: each pirate gets its own colour from SPRITE()
 SHAPE(1)
 SHAPE(1, 1,  "       ##")
 SHAPE(1, 2,  "       ##")
@@ -15,6 +18,7 @@ SHAPE(1, 11, " ##  ##  ##  ##")
 SHAPE(1, 12, " ##############")
 SHAPE(1, 13, "  ############")
 SHAPE(1, 14, "    ########")
+* The pirate: a sail with a skull on it
 SHAPE(2)
 SHAPE(2, 1,  "       ##")
 SHAPE(2, 2,  " ##############")

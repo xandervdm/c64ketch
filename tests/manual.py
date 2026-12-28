@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""manual.py - is what the documents say right? docs/MANUAL.md, TUTORIAL.md and REFERENCE.md
+"""manual.py - is what the documents say right? docs/MANUAL.md, TUTORIAL.md, REFERENCE.md, CARGO.md and others
 
     python3 tests/manual.py             -w writes what the programs print into the documents: read it afterwards!
 
@@ -103,7 +103,7 @@ def check(name, screens=()):
 manual = check('MANUAL.md')
 reference = check('REFERENCE.md')
 check('TUTORIAL.md', play())
-for d in 'DEVELOPING.md', 'COMPARE.md':
+for d in 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md':
     if os.path.exists(os.path.join(DOCS, d)):
         check(d)
 
@@ -128,7 +128,19 @@ for k in set(ketch.KEYWORDS) - set(ketch.LATER) - {'GOTO', 'STORE', 'ENDSEQUENCE
         wrong('not in the manual: %s' % k)
     if not re.search(r'\b%s\b' % k, heads):
         wrong('not in the reference: %s' % k)
-for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md':        # links inside a document
+# The pieces of Cargo Cove in CARGO.md must be in its source, and SAMPLES.md must name every sample
+bare = lambda t: '\n'.join(l.strip() for l in t.strip().split('\n'))
+for name, piece in re.findall(r'```part (\S+)\n(.*?)```', open(os.path.join(DOCS, 'CARGO.md'), encoding='utf-8').read(), re.S):
+    if bare(piece) not in bare(read('samples/cargo', name).decode()):
+        wrong('CARGO.md: this is not in %s any more:\n%s' % (name, piece))
+samples = open(os.path.join(DOCS, 'SAMPLES.md'), encoding='utf-8').read()
+for n in sorted(os.listdir(os.path.join(run.ROOT, 'samples'))):
+    if n.endswith('.prg') and '`%s`' % n not in samples or os.path.isdir(os.path.join(run.ROOT, 'samples', n)) and '`samples/%s`' % n not in samples:
+        wrong('not in SAMPLES.md: ' + n)
+for n in re.findall(r'`(\w+/\w+\.prg)`', samples):
+    if not any(os.path.exists(os.path.join(run.ROOT, d, n)) for d in ('samples', '')):
+        wrong('SAMPLES.md: there is no ' + n)
+for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'SAMPLES.md':        # links inside a document
     t = open(os.path.join(DOCS, d), encoding='utf-8').read()
     plain = re.sub(r'```.*?```', '', t, flags=re.S)
     slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.strip().lower()).replace(' ', '-')      # as GitHub does it

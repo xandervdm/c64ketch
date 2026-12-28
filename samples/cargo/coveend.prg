@@ -16,6 +16,8 @@ ELSE
    SOUND(110, 30, "S")
 ENDIF
 @ 14, 24 SAY "The button, space or RETURN"
+* In the last seconds of a game a key or the button is often still down. So first forget the keys, wait until the button is up,
+* and only then wait for a new one. Else nobody would see this box
 CLEAR TYPEAHEAD
 DO WHILE JOY(2, "F") .OR. JOY(0, "F")
 ENDDO

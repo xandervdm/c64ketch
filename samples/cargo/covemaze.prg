@@ -1,6 +1,9 @@
 * A new sea: the islands, a crate at every crossing, and four bombs
 PROCEDURE CoveMaze
 * It shows: a drawing made from texts, and small figures made with LINE() and PLOT(). The maze is only in m[]: anything else that fills m[] gives another one, if every crossing has two ways out
+* A map in text is easy to change: # is land and a dot is water. It has 15 lines of 27 characters. In the lines and columns with an even
+* number are the crossings, in the others what is between two of them. On the screen a crossing is 16 points, and what is between 8:
+* that is why there is * 1.5 below. Crossing k, i of the 13 by 7 is character k * 2 in line i * 2
 LOCAL m[15], i, k, n, s, c, line, high
 IF _newsea                                      && chosen on the title screen
    SET COLOR TO W+/B
@@ -17,6 +20,7 @@ FOR i = 1 TO 15
    s = m[i] + "."
    high = IIF(i % 2 = 0, 1, 0)                  && a crossing is two lines high, what is between two of them one
    k = AT("#", s)
+   * AT() finds the first #, and AT() in the rest of the line the end of that piece. One block of land is much quicker than one for every #
    DO WHILE k > 0                               && one block for all # that stand together
       n = AT(".", SUBSTR(s, k)) - 1
       @ line, INT((k - 1) * 1.5) * 2 CLEAR TO line + high, INT((k + n - 1) * 1.5) * 2 - 1
@@ -31,6 +35,7 @@ FOR i = 1 TO 7
    line = i * 3 - 1
    FOR k = 1 TO 13
       c = k * 6 - 4
+      * c * 4 because a character is 4 points wide, and line * 8 because it is 8 high. + 4 puts the figure in the middle
       IF SUBSTR(m[i * 2], k * 2, 1) = "#"       && no crossing but land
          SET COLOR TO G+/G
          @ line, c SAY " " + CHR(6) + CHR(5)

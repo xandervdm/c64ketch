@@ -3,6 +3,15 @@ PROCEDURE CoveNew(m)
 * It shows: a rule that needs no search. All crossings are open at first, with a rock on every corner between them. Then most rocks
 * get one piece of land, to the right or down. Land that only grows to the right and down can never close a ring, so no water is shut in
 LOCAL fk[5], fi[5], n := 0, i, k, r, c, j, ways, good
+* 1 begin with rocks only     2 most get land
+*     #######                     #######
+*     #.....#                     #.....#       An ordinary maze program must remember which water it has been at. Here that isn't
+*     #.#.#.#                     #.#.###       needed: follow a piece of land to the right or down, and again, and you always end
+*     #.....#                     #.#...#       at the edge, never where you began. Without a ring no water is shut in.
+*     #.#.#.#                     #.#.#.#       (The smallest sea: 3 by 3 crossings. The rocks are the four # in the middle)
+*     #.....#                     #...#.#
+*     #######                     #######
+* m[] comes from CoveMaze. An array that is handed to a procedure is the array itself, so what is written here is there too
 FOR i = 1 TO 15
    m[i] = IIF(i % 2 = 0, "#" + REPLICATE(".", 25) + "#", REPLICATE("#.", 13) + "#")
 NEXT
@@ -39,7 +48,8 @@ FOR r = 3 TO 13 STEP 2
       ENDIF
    NEXT
 NEXT
-* A crossing with one way out is a trap: dig another one
+* 3 A crossing with one way out is a trap: dig another one. (Above that is the one at the right, at the bottom.) That can't shut in any water either: digging only makes more of it.
+* Two conditions: not through the edge, and not into a big island, because that has no way out on the other side
 FOR r = 2 TO 14 STEP 2
    FOR c = 2 TO 26 STEP 2
       IF SUBSTR(m[r], c, 1) = "."

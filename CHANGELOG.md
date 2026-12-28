@@ -3,6 +3,7 @@
 ## Not released yet
 
 - Cargo Cove (`samples/cargo`): a maze chase game, with a boat and four pirates, in the same sea or a new one in every level
+- `docs/SAMPLES.md`: all samples in one place. `docs/CARGO.md`: how a quick game is made, step by step
 
 ## 0.9 - December 2026
 
