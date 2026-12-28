@@ -207,6 +207,7 @@ class Compiler:
         self.outside = ''               # a condition that is calculated when the procedure can have ended
         self.n_statics = self.local_uses = 0
         self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
+        self.careful = self.loose_counters = False      # see counter()
         self.windows = 0                        # how many SAVESCREEN()s
         self.messages = False                   # does this file have PROMPT ... MESSAGE? Then its menus are those of compiler/library/_menu.prg
         self.head_end = 0                       # where the code ends that the compiler puts before the program
@@ -911,9 +912,10 @@ class Compiler:
         while True:
             missing = [name for name, n in self.procs.items() if n not in self.starts]
             if not missing:
-                if self.nameless and self.readvar:      # once more, with the names of LOCALs in the GETs
+                names, careful = self.nameless and self.readvar, self.loose_counters and self.uses > 0
+                if names or (careful and not self.careful):         # once more, with the names of LOCALs in the GETs, or see counter()
                     self.__init__(self.source, self.find, self.first_name, self.taken)
-                    self.readvar = True
+                    self.readvar, self.careful = names, careful
                     return self.compile()
                 return self.link()
             name = missing[0]
@@ -1312,7 +1314,7 @@ class Compiler:
         # The limit and the step are calculated again every time, as in Clipper. The step is
         # needed at the top and at NEXT: remember where it is in the line.
         top = len(self.code)
-        self.load(no)
+        self.counter(no)
         self.expr()
         step = None
         if self.word('STEP'):
@@ -1328,6 +1330,12 @@ class Compiler:
             self.open('FOR', top=top, name=no, step=step, again=[])
             self.blocks[-1]['out'].append(self.emit_jump('FORTEST'))
 
+    def counter(self, no):
+        """The counter of a FOR is the variable, also if there is a field with that name (else the loop would never end). OPT is slower than VAR: so
+        only in a program that opens tables, for a counter that is no LOCAL"""
+        self.loose_counters |= no < 256
+        self.emit('OPT', no) if self.careful and no < 256 else self.load(no)
+
     def do_next(self):
         b = self.block('FOR', 'NEXT')
         if self.peek()[0] == 'name':
@@ -1335,12 +1343,12 @@ class Compiler:
                 raise Error('NEXT for another FOR')
         for at in b['again']:
             self.patch(at)
-        if not b['step']:
+        if not b['step'] and (b['name'] > 255 or not self.careful):
             self.add(b['name'], 1)
         else:
             rest = self.toks, self.i
-            self.toks, self.i = b['step'], 0
-            self.load(b['name'])
+            self.toks, self.i = b['step'] or [('num', '1')], 0
+            self.counter(b['name'])
             self.expr()
             self.emit('ADD')
             self.store(b['name'])
@@ -1699,9 +1707,9 @@ class Compiler:
         self.emit('SUB')
         self.emit('FUNC', FUNCTION_NO['SPACE'], 1)
         self.store(v)
-        self.get(name)
+        self.get(name, None, v < 256)                   # (the variable, also if there is a field with that name)
         self.emit('READ')
-        self.load(v)
+        self.load(v) if v > 255 else self.emit('OPT', v)
         self.emit('FUNC', FUNCTION_NO['TRIM'], 1)
         self.store(v)
 

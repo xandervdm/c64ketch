@@ -1985,7 +1985,7 @@ ENDIF
 | 0 | nothing: no key is waiting | 0 | leave |
 | 1, 2 | the user tried to go past the first or the last record | 1 | go on |
 | 3 | there are no records | 2 | show all of it again |
-| 4 | another key: see `LASTKEY()` | | |
+| 4 | another key: see `LASTKEY()` | 3 | append mode: see below |
 
 `DBEDIT()` is written in Ketch and has variables of its own: `_from`, `_head`, `_n`, `_name`, `_pic`, `_to`, `_w`, `_x`, `_y`. In your function, and in a `SET FILTER` that it sets, don't use `PUBLIC`
 or `PRIVATE` variables with these names: you would get those of `DBEDIT()`.
@@ -2007,6 +2007,44 @@ IF what = 4
       READ
    ENDCASE
 ENDIF
+RETURN 1
+```
+
+**Append mode.** When the function gives 3, there is an empty line behind the last record, and the table is at `EOF()`. In that line all keys go to the function: those that go down as 2, those that go up as 1, the others as 4. It must do the
+`APPEND BLANK` itself, when something is filled in. In append mode:
+
+- 3 while the line is still empty ends it; 3 after an `APPEND BLANK` gives the next empty line.
+- 2 ends it, and shows the list again, with the new records in their place.
+
+The function has to remember if it is in append mode. Cursor down past the last record adds one here:
+
+```ketch
+adding = .F.
+USE orders
+DBEDIT(0, 0, 24, 79, "", "Edit")
+
+FUNCTION Edit(what, column)
+LOCAL f := FIELD(column), v
+DO CASE
+CASE what = 1 .AND. adding
+   adding = .F.
+   RETURN IIF(EOF(), 3, 2)              && nothing was added, or something was
+CASE (what = 2 .OR. what = 3) .AND. LASTKEY() = 24 .AND. .NOT. (adding .AND. EOF())
+   adding = .T.
+   RETURN 3
+CASE what = 4 .AND. LASTKEY() = 27
+   RETURN 0
+CASE what = 4 .AND. LASTKEY() = 13
+   v = &f
+   @ ROW(), COL() GET v
+   READ
+   IF LASTKEY() <> 27
+      IF EOF()
+         APPEND BLANK
+      ENDIF
+      REPLACE &f WITH v
+   ENDIF
+ENDCASE
 RETURN 1
 ```
 
@@ -3295,7 +3333,6 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | `&(expression)`, `&condition` | a macro is one name. More than a name in it stops the program |
 | `TYPE()` of an expression, to see if it is right | gives `U` |
 | `FILE("name")` without an ending | looks for NAME.DBF; Clipper for a file without an ending |
-| return value 3 of the function of `DBEDIT()`: append mode | does nothing. Let a key do `APPEND BLANK`, and give 2 |
 | dates MM/DD/YY at the start | DD/MM/YYYY: use `SET DATE AMERICAN`. The year always has four digits |
 | `a - b` for texts, `**` | `TRIM(a) + b`; multiply in a loop |
 | `SET EPOCH`, `DECIMALS`, `MARGIN`, `FORMAT`, `FUNCTION`, `ALTERNATE TO`, `CONFIRM OFF`, `ESCAPE OFF` | not there. A full field waits for RETURN. [SET CONFIRM and others](#set-confirm-and-others) tells which settings can stay in a program |

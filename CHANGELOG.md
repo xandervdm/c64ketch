@@ -12,12 +12,18 @@ For programs that were written for Clipper. Compile your programs again to use i
 - `TYPE("a + 1")` is refused by the compiler: it wants a name
 - `PUBLIC clipper` begins with `.T.`
 
+**Repaired**
+- `ACCEPT TO city` with a table open that has a field `city` changed the record. Now it changes the variable
+- `FOR n = 1 TO 3` with a field `n` in the open table went on for ever
+- `DBEDIT()` could forget to tell the function that the user went past the first or last record, if another key came quickly
+
 **New**
 - `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `ISCOLOR()`, `INDEXEXT()`
 - `INKEY(0.5)`, `ROUND(x, -2)`, `SET COLOR TO &name`, `TYPE("M->x")` and `TYPE("a[1]")`
 - `M->name = value`, `GET M->name`, `&name[i]`, `&name.2`, `USE cust&year`, `INDEX ON &key` with `UPPER()` or `DTOS()` in the text
 - `SAVE SCREEN`, `RESTORE SCREEN`, `SAVESCREEN()`, `RESTSCREEN()` and `SCROLL()`: windows over what is there
 - `ALIAS()`, `INDEXKEY()`, `NEXTKEY()`
+- `DBEDIT()`: the append mode, when the function gives 3
 - `END` for `ENDIF`, `ENDDO` and `ENDCASE`; words behind these
 - source files of DOS (code page 437), and settings such as `SET SCOREBOARD OFF`
 - the reference told that `STR(n)` leaves the decimals out: it doesn't

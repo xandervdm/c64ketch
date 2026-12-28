@@ -2,7 +2,7 @@
 * Shows the records of the selected table as a list.
 * This is a part of C64 Ketch: the compiler adds it to a program that uses it. func is the number of the function, or no number.
 FUNCTION DBEdit(t, l, b, r, cols, func, pics, heads)
-LOCAL h, c := 1, key, mode := 0, x, rec, draw := .T., i, k, w, old
+LOCAL h, c := 1, key, mode := 0, x, rec, draw := .T., i, k, w, old, adding := .F.
 PRIVATE _n, _y, _from, _to
 IF VALTYPE(r) <> "N"
    t = 0
@@ -100,14 +100,17 @@ DO WHILE .T.
       ENDIF
       draw = .F.
    ENDIF
-   IF EOF()
+   IF EOF() .AND. .NOT. adding
       mode = 3                                  && no records
    ENDIF
    x = _x[c - _from + 1]
    @ t + 2 + _y, x TO t + 2 + _y, x + _w[c] - 1 INVERT
    rec = RECNO()
    w = 1
-   key = INKEY()
+   key = 0
+   IF mode = 0 .OR. func = 0                    && (what happened goes to the function before another key)
+      key = INKEY()
+   ENDIF
    IF key = 0
       IF func > 0
          @ t + 2 + _y, x SAY ""
@@ -124,6 +127,10 @@ DO WHILE .T.
    ENDIF
    DO CASE
    CASE key = 0
+   CASE adding .AND. (key = 5 .OR. key = 45 .OR. key = 18 .OR. key = 1)
+      mode = 1                                  && in the empty line all of these only ask the function
+   CASE adding .AND. (key = 24 .OR. key = 43 .OR. key = 3 .OR. key = 6)
+      mode = 2
    CASE key = 24                                && down
       SKIP
       _y = _y + 1
@@ -180,16 +187,18 @@ DO WHILE .T.
    CASE func > 0
       @ t + 2 + _y, x SAY ""
       w = _CALL(4, c, func)
-      IF w = 1 .AND. rec <> RECNO()
+      IF w = 1 .AND. rec <> RECNO() .AND. .NOT. adding
          w = 2
       ENDIF
-      IF w = 1 .AND. .NOT. EOF()
+      IF w = 1 .AND. (adding .OR. .NOT. EOF())
          i = t + 2 + _y                         && (it can have changed, and a GET can be wider)
          @ i, l CLEAR TO i, r
          FOR k = 2 TO _to - _from + 1
             @ i, _x[k] - 2 SAY CHR(179)
          NEXT
-         DO _DbRow WITH i
+         IF .NOT. EOF()
+            DO _DbRow WITH i
+         ENDIF
       ENDIF
    CASE key = 13 .OR. key = 27
       w = 0
@@ -199,6 +208,23 @@ DO WHILE .T.
    ENDIF
    IF w = 2 .OR. (key = 0 .AND. rec <> RECNO())
       draw = .T.
+   ENDIF
+   IF w = 3                                     && append mode: an empty line behind the last record. Once more, while it is still empty: the end of it
+      adding = .NOT. (adding .AND. EOF())
+      IF LASTREC() > 0
+         GO BOTTOM
+         IF adding
+            SKIP
+         ENDIF
+      ENDIF
+      _y = h - 1
+      draw = .T.
+   ENDIF
+   IF w = 2 .AND. adding
+      adding = .F.
+      IF EOF()
+         GO BOTTOM
+      ENDIF
    ENDIF
 ENDDO
 RETURN .T.

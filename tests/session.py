@@ -1479,6 +1479,57 @@ WAIT ""
 m = open(os.path.join(run.OUT, 'nextkey.mem'), 'rb').read()
 check('NEXTKEY', [l.strip() for l in screen.text(m).split('\n')[:6]] == ['120', '120', '120', '121', '126', '0'], screen.text(m))
 
+# ---- ACCEPT changes the variable, not the field with its name ----
+s, f = play('accept', """USE customer
+ACCEPT "Town: " TO city
+@ 5, 0 SAY city + M->city
+WAIT ""
+""", 'Sneek{RET}{SNAP}  ', disk)
+check('ACCEPT and a field', s[0].split('\n')[5] == 'Auckland      Sneek' and table(f['CUSTOMER.DBF']) == old, s[0])
+
+# ---- DBEDIT(): the append mode. New records with and without an index, in an empty table, and none after all ----
+editing = """
+adding = .F.
+DBEDIT(3, 2, 10, 60, "", "Edit")
+@ 20, 0 SAY RECNO()
+CLOSE DATABASES
+
+FUNCTION Edit(mode, col)
+LOCAL f := FIELD(col), v
+DO CASE
+CASE mode = 1 .AND. adding
+   adding = .F.
+   RETURN IIF(EOF(), 3, 2)
+CASE mode > 1 .AND. mode < 4 .AND. LASTKEY() = 24 .AND. .NOT. (adding .AND. EOF())
+   adding = .T.
+   RETURN 3
+CASE mode = 4 .AND. LASTKEY() = 27
+   RETURN 0
+CASE mode = 4 .AND. LASTKEY() = 13
+   v = &f
+   @ ROW(), COL() GET v
+   READ
+   IF LASTKEY() <> 27
+      IF EOF()
+         APPEND BLANK
+      ENDIF
+      REPLACE &f WITH v
+   ENDIF
+ENDCASE
+RETURN 1
+"""
+two = '{RET}7{RET}{RIGHT}{RET}New one{RET}{DOWN}{RET}8{RET}'
+for name, begin in ('append', 'USE orders'), ('appendidx', 'USE orders\nINDEX ON number TO nr'):
+    s, f = play(name, begin + '\nGO BOTTOM' + editing, '{SNAP}{DOWN}{SNAP}' + two + '{SNAP}{DOWN}{SNAP}{RET}5{STOP}{UP}{SNAP}{STOP} ', disk + [('orders.dbf', orders)], end='waits for a key', more=('-buffer',))
+    got = table(f['ORDERS.DBF'])
+    check(name + ': two new records', got[:-2] == table(orders) and [r['NUMBER'].strip() for r in got[-2:]] == ['7', ''] and got[-2]['NAME'].strip() == 'New one', got[-2:])
+    l = s[1].split('\n')
+    check(name + ': an empty line', '2024' in l[9] and l[10].strip(' \u2588|') == '', s[1])
+    l = s[4].split('\n')
+    check(name + ': back in the list', all(x.strip(' \u2588|') for x in l[5:11]), s[4])
+s, f = play('appendnew', 'CREATE TABLE new (n N(5), code C(9))' + editing, '{SNAP}{DOWN}{SNAP}' + two + '{UP}{SNAP}{STOP} ', disk, end='waits for a key', more=('-buffer',))
+check('append in an empty table', [(r['N'].strip(), r['CODE'].strip()) for r in table(f['NEW.DBF'])] == [('7', 'New one'), ('', '8')], table(f['NEW.DBF']))
+
 # ---- ? at the bottom scrolls; @ at the edges ----
 s, f = play('scroll', '''FOR i = 1 TO 30
    ? "line", STR(i, 2)

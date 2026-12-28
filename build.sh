@@ -2,6 +2,7 @@
 #   ./build.sh              build the runtime, the samples and the disks build/ketch.d64, orders.d64, games.d64, menu.d64, dbu.d64, shop.d64, trader.d64, letters.d64, cargo.d64, cove.d64, big.d64
 #   ./build.sh run          ... then start the customer program in VICE
 #   ./build.sh run hello    ... or shop, trader, letters and cargo (games), dbu, hello, guess, catch, bounce, look, menu, orders, bench, big, cove (a speed test)
+#   ./build.sh run ~/my.prg a.dbf     ... or a program of your own, with its tables
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
 #   ./build.sh test         test the compiler, the runtime and whole programs
 #   ./build.sh release      pack build/c64ketch-VERSION.zip, for people without Oscar64
@@ -64,6 +65,12 @@ python3 compiler/ketch.py samples/cargo/cargo.prg -d || exit 1
 python3 compiler/ketch.py bench/cove.prg -d || exit 1
 if [ "$1" = "run" ]; then
     P=${2:-customer}
+    # (a program of your own: compile it, and start that)
+    case "$P" in
+        */*|*.prg|*.PRG) shift 2; exec python3 compiler/ketch.py "$P" -r "$@";;
+        customer|bench|big|orders|look|menu|dbu|shop|trader|letters|cove|cargo|guess|hello|catch|bounce) ;;
+        *) echo "there is no sample $P. For a program of your own give its file: ./build.sh run folder/$P.prg"; exit 1;;
+    esac
     DISK=ketch
     [ "$P" = "big" ] && DISK=big
     [ "$P" = "orders" ] || [ "$P" = "look" ] && DISK=orders
