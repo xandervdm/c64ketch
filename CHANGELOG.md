@@ -1,6 +1,8 @@
 # Changes
 
-## Not released yet
+## 0.9.1 - December 2026
+
+A new game and two documents. The language, the compiler and the runtime are the same as in 0.9: programs don't have to be compiled again.
 
 - Cargo Cove (`samples/cargo`): a maze chase game, with a boat and four pirates, in the same sea or a new one in every level
 - `docs/SAMPLES.md`: all samples in one place. `docs/CARGO.md`: how a quick game is made, step by step

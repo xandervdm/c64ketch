@@ -350,6 +350,13 @@ You hardly see those few points, but you feel the difference. (Pressing too earl
 
 ## 8 Cargo
 
+`covemaze.prg` draws the crates and bombs with `LINE()` and `PLOT()`. **Are they drawn again in every turn? No: only once**, when the level begins. You see them appear one by one.
+
+- **They stay**, because the screen of Ketch is a picture in memory. What `LINE()` draws in it stays there, and the video chip shows it 50 times a second without any work for the program.
+- **The boats don't wipe them out**, because those are sprites. The chip lays them over the picture while it draws the screen, and changes nothing under them. To move one, it only needs two new numbers.
+
+A crate is six lines, and takes some 30 ms. All 82 take 2.5 seconds, and a turn has only 0.04. So this is a rule for every game: **draw once what stands still, and use sprites for what moves.**
+
 There is no list with 82 crates. **The colour of a crossing tells what lies there.** It is the first colour times 16, plus the second:
 
 | Number | Colours | What it is |
@@ -359,7 +366,7 @@ There is no list with 82 crates. **The colour of a crossing tells what lies ther
 | 166 | light red on blue | a bomb |
 | 102 | blue on blue | something that has been taken |
 
-To take a crate away, the game doesn't clear it. It makes it blue on blue: it is still there, but nobody sees it. That is four `POKE()`s. With the sound and the points it is too much for one turn, so the work is spread over three. `job` remembers how far it is.
+To take a crate away, the game doesn't clear it. It makes it blue on blue: the lines are still there, but nobody sees them. That is four `POKE()`s, much quicker than drawing. With the sound and the points it is too much for one turn, so the work is spread over three. `job` remembers how far it is.
 
 The score on the screen is written once in 8 turns at most, because a `SAY` of a number takes 6 ms.
 
