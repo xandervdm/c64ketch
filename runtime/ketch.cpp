@@ -426,54 +426,106 @@ __noinline static void reverse(char* a, char* b) {
     }
 }
 
-// Move all from this address up to text_top, loaded code and texts, by d bytes (down: d is negative)
+// Move all from this address up to text_top, loaded code and texts, by d bytes (down: d is negative). Turning round twice
+// does that both ways; what stood in the gap may be lost
 __noinline static void shift_(char* from, word d) {
-    char* a = from;
-    char* b = text_top;
-    if (d & 0x8000) {
-        while (a != b) { a[d] = *a; a++; }
-    } else {
-        while (b != a) { b--; b[d] = *b; }
+    char* a = from + d;
+    char* b = text_top + d;
+    if (d & 0x8000) reverse(a, text_top); else reverse(from, b);
+    reverse(a, b);
+    __asm {
+        ldx #$ff                    // the cells (those not in use too: that does no harm)
+    c1: lda vT - 1, x
+        cmp #$43
+        bne c2
+        lda v0 - 1, x
+        cmp from
+        lda v1 - 1, x
+        sbc from + 1
+        bcc c2
+        lda v0 - 1, x
+        clc
+        adc d
+        sta v0 - 1, x
+        lda v1 - 1, x
+        adc d + 1
+        sta v1 - 1, x
+    c2: dex
+        bne c1
+        ldx files_n                 // the files
+    f1: dex
+        cpx files_stay
+        bcc f2
+        lda p_lo, x
+        cmp from
+        lda p_hi, x
+        sbc from + 1
+        bcc f1
+        clc
+        lda p_lo, x
+        adc d
+        sta p_lo, x
+        lda p_hi, x
+        adc d + 1
+        sta p_hi, x
+        cpx part
+        bne f1
+        ldy #base
+        jsr add
+        ldy #ip
+        jsr add
+        jmp f1
+    f2: ldy #text_start
+        jsr add
+        ldy #text_top
+        jsr add
+        jmp end
+    add:
+        clc
+        lda $0000, y
+        adc d
+        sta $0000, y
+        lda $0001, y
+        adc d + 1
+        sta $0001, y
+        rts
+    end:
     }
-    byte x = NONE;
-    do {                                                // (cells not in use too: that does no harm)
-        x--;
-        if (vT[x] == 'C') {
-            char* s = text_of(x);
-            if (s >= from) set_text(x, s + d);
-        }
-    } while (x);
-    for (byte k = files_stay; k < files_n; k++)
-        if (loaded_at(k) >= from) {
-            set_address(k, loaded_at(k) + d);
-            if (k == part) { base += d; ip += d; }
-        }
-    text_start += d;
-    text_top += d;
 }
 
-// Take file k out of memory. Variables can have texts that stand in its code: copy those first. False: no room
+// Take file k out of memory. Variables can have texts that stand in its code: copy those first, the one in front first.
+// If there is no room for one: what stands before it isn't needed any more. False: that didn't help either
 __noinline static bool evict_(byte k) {
-    word size = size_of(k);
     char* a = loaded_at(k);
-    for (byte x = 0; x < NONE; x++)
-        if (vT[x] == 'C' && cell_lives(x)) {
-            char* s = text_of(x);
-            if (s >= a && s < a + size) {
-                byte len = vD[x];
-                char* to = text_top;
-                if ((word)text_end - (word)to < len + 2) return false;
-                to[0] = len;
-                to[1] = NONE;
-                to += 2;
-                set_text(x, to);
-                for (byte i = 0; i < len; i++) to[i] = s[i];
-                text_top = to + len;
-            }
-        }
+    char* end = a + size_of(k);
     p_hi[k] = 0;
     p_lo[k] = 1;
-    shift_(a + size, -size);
+    for (;;) {
+        char* s = end;
+        byte best = NONE;
+        for (byte x = 0; x < NONE; x++)
+            if (vT[x] == 'C' && cell_lives(x)) {
+                char* t = text_of(x);
+                if (t >= a && t < s) { s = t; best = x; }
+            }
+        if (best == NONE) break;
+        byte len = vD[best];
+        while ((word)text_end - (word)text_top < len + 2) {
+            word d = a - s + 2;
+            if (!d) return false;
+            shift_(s - 2, d);
+            s = a + 2;
+            end += d;
+        }
+        char* to = text_top;
+        to[0] = len;
+        to[1] = NONE;
+        to += 2;
+        set_text(best, to);
+        for (byte i = 0; i < len; i++) to[i] = s[i];
+        text_top = to + len;
+    }
+    shift_(end, a - end);
     return true;
 }
 

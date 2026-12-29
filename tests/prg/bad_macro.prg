@@ -1,2 +1,2 @@
-* ERROR: line 2: & works with the name of a variable only
-? &(a + b)
+* ERROR: line 2: a name is expected
+@ 1, 1 GET &(a + b)

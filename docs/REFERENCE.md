@@ -170,8 +170,37 @@ city is Auckland
 Dubois Lyon
 ```
 
-It can stand in values, in `GET`, `REPLACE &f WITH`, `INDEX ON &f`, `SET FILTER`, `SELECT &name`, `USE &file`, `RUN &name`, `SET COLOR TO &c` and before `=`. It must be **one name**: a whole calculation or condition in
-a text isn't possible, because the program is translated on the PC. With `f = "city + country"`, `&f` stops the program with "no such variable".
+It can stand in values, in `GET`, `REPLACE &f WITH`, `INDEX ON &f`, `SET FILTER`, `SELECT &name`, `USE &file`, `RUN &name`, `SET COLOR TO &c` and before `=`.
+
+**A whole calculation or condition.** In a value there can be more than a name in the text: `COUNT FOR &f`, `IF &f`, `SET FILTER TO &f`, `x = &f`. `&(value)` does the same with any value. So the user can type a condition; `TYPE()` tells
+first if it is right.
+
+```ketch
+USE customer
+f = "balance > 100 .AND. country = 'Canada'"
+IF TYPE(f) = "L"
+   COUNT FOR &f TO n
+   ? n
+ENDIF
+GO TOP
+w = "balance / 2"
+? &w, &(w + " + 1")
+```
+```output
+         1
+       625.25        626.25
+```
+
+The program is translated on the PC, but such a text on the C64, the first time that it is used. What to know about that:
+
+- It takes a second or so, and on a stock 1541 more than ten the first time, because the translator is loaded: three files, NAME-EV.KP, NAME-SC.KP and NAME-TR.KP, that the compiler puts on the disk. After that the same text takes 0.02 seconds.
+- What was made of the last texts is kept, at most six, as long as they fit in 160 bytes. That is also the most for one: some 140 characters. In a loop over a table use no more than two or three different ones.
+- It can use fields, `alias->field`, `PRIVATE` and `PUBLIC` variables, elements of arrays, all operators, the functions of Ketch that give a value, and your own functions that are in the program. A function in a file of its own that
+  is only used in such texts must be named with [EXTERNAL](#external). `LOCAL` variables have no name, and can't be used. Not possible in them: `:=`, `@`, a macro, `RIGHT()` and `MOD()` with `IIF()`, `.AND.` or `.OR.` as their last value.
+- `SET FILTER TO &f` keeps the text: `f` can change afterwards, or be a `LOCAL`. An empty text: no filter. A filter that is written with a macro in it, `SET FILTER TO UPPER(&f) = "A"`, uses what is in `f` at every record.
+- If the text is wrong, the program stops with "no such variable" (or "wrong type"), at the line where the macro stands.
+- It needs memory: 5 KB of code comes and goes while a text is translated. "Out of memory"? Put big procedures in files of their own.
+- In other places, `GET`, `REPLACE &f`, `SELECT`, before `=`, and `alias->&f`, a macro is one name.
 
 **A name of parts.** What is glued behind a point belongs to the name: with `f = "price"`, `&f.2` is `price2`. A point alone only ends it. If the name is that of an array, `&f[3]` is its third element.
 
@@ -780,6 +809,12 @@ Leaves the `DO WHILE` or `FOR` around it.
 
 See the example at [LOOP](#loop).
 
+### EXTERNAL
+
+    EXTERNAL name [, name ...]
+
+These functions are in files of their own, and are only called in the text of a [macro](#macros), where the compiler can't see them. This tells it to put them on the disk.
+
 ### FOR
 
     FOR name = first TO last [STEP n]
@@ -897,7 +932,7 @@ a b
 
 Makes variables that only this procedure can see. Every call has new ones, and they are gone when it ends. Declare them before you use them. (From Clipper 5.)
 
-They can't be used in `SET FILTER` and `SET RELATION`, nor in a macro.
+They can't be used in `SET FILTER` and `SET RELATION`, and a text for a macro can't have their name in it.
 
 ```ketch
 total = 50
@@ -1350,6 +1385,8 @@ SET EXACT ON
 
 From now on only the records are seen for which the condition is true. Without a condition: all of them again. The current record stays where it is until the next move,
 so use `GO TOP`. It is calculated for every record: `SEEK` with an index is quicker. `LOCAL` variables can't be used in it.
+
+`SET FILTER TO &f`: the condition is in the text `f`. See [Macros](#macros).
 
 ```ketch
 USE customer
@@ -2844,14 +2881,23 @@ Smith.
 
 ### TYPE(name)
 
-The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`, `A` for an array, or `U` if it isn't there. `"M->name"` is always the variable, `"a[1]"` an element. It must be a name: for a calculation or a condition
-in a variable you get `U` too, and if it is written there the compiler refuses it.
+The kind of the field or variable whose name is in the text: `C`, `N`, `D`, `L`, `A` for an array, or `U` if it isn't there. `"M->name"` is always the variable, `"a[1]"` an element. 
+
+With a calculation or condition in a variable, `TYPE(f)`, you get the kind of its value, so you can see if `&f` is possible: it is tried once. `UE`: there is a mistake in it. `U`: a name in it isn't there. `UI`: a function
+of the program is in it, and that isn't called, so the kind is unknown. (Between quotes, `TYPE("a + 1")`, the compiler wants a name. And only a program that uses such a macro somewhere, `? &f` or `SET FILTER TO &f`, has the translator; in others a calculation gives `U`.)
 
 ```ketch
+USE customer
 ? TYPE("nothing")
+f = "balance >"
+? TYPE(f)
+f = "balance > 100"
+? TYPE(f), &f
 ```
 ```output
 U
+UE
+L .T.
 ```
 
 ### UPDATED()
@@ -3229,7 +3275,7 @@ A program can catch errors itself with [BEGIN SEQUENCE](#begin-sequence); `ERROR
 | | Message | What it means, and what to do |
 |---|---|---|
 | 1 | wrong type | a text where a number is needed, or the other way round. Use `STR()` or `VAL()`. Also: a variable without a value |
-| 2 | no such variable | a typing error, or a field while its table isn't the selected one |
+| 2 | no such variable | a typing error, or a field while its table isn't the selected one. In a line with a [macro](#macros): what is in the text can't be calculated |
 | 3 | number too big | over the limit, or it doesn't fit in the field |
 | 4 | division by zero | |
 | 5 | text longer than 255 | |
@@ -3330,8 +3376,7 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | `FOPEN()`, `FREAD()` and the like, `MEMOEDIT()` | not there |
 | networks: `RLOCK()`, `USE ... EXCLUSIVE` | not there |
 | `RUN` a DOS command | `RUN` starts another Ketch program, and doesn't come back |
-| `&(expression)`, `&condition` | a macro is one name. More than a name in it stops the program |
-| `TYPE()` of an expression, to see if it is right | gives `U` |
+| `&condition` | works in values, `FOR`, `WHILE` and `SET FILTER TO &f`, up to some 140 characters. Whole statements don't, and `alias->&f` neither: see [Macros](#macros) |
 | `FILE("name")` without an ending | looks for NAME.DBF; Clipper for a file without an ending |
 | dates MM/DD/YY at the start | DD/MM/YYYY: use `SET DATE AMERICAN`. The year always has four digits |
 | `a - b` for texts, `**` | `TRIM(a) + b`; multiply in a loop |

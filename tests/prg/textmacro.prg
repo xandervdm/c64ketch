@@ -21,22 +21,10 @@ To: &who.
 ENDTEXT
 ? "behind it"
 DO Local_one
-* Only the first name in the text counted, without a message
+* More than a name: see condition.prg
 USE orders
-f = "paid .AND. amount > 800"
-BEGIN SEQUENCE
-   COUNT TO n FOR &f
-   ? "wrong:", n
-RECOVER
-   ? MESSAGE()
-END
 f = "amount * 2"
-? TYPE(f), TYPE("amount")
-BEGIN SEQUENCE
-   ? &f
-RECOVER
-   ? MESSAGE()
-END
+? TYPE(f), TYPE("amount"), &f
 f = "amount   "
 ? &f
 a_very_long_name = 1

@@ -40,7 +40,7 @@ These are taken but do nothing: `SET SCOREBOARD`, `BELL`, `EXCLUSIVE`, `TYPEAHEA
 `INDEX ON datefield TO name` (or `DTOS(datefield)`), `USE table INDEX name`, `SET INDEX TO [name]`, `CLOSE INDEX`,
 `SET ORDER TO 0` or `1`, `SEEK value`, `REINDEX`.
 
-**Macros:** `&name`, where the text is the name of a field or variable: in values, `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, `SET COLOR` and before `=`. `&name.2` is a name of parts, `&name[i]` an element.
+**Macros:** `&name`, where the text is the name of a field or variable: in values, `REPLACE`, `STORE`, `INDEX ON`, `GET`, `SET FILTER`, `SET COLOR` and before `=`. `&name.2` is a name of parts, `&name[i]` an element. In values and in `SET FILTER TO &name` a whole expression can be in it, and `&(value)` is possible: translated on the C64, some 140 characters at most. `EXTERNAL name` for functions that are only used there.
 In a text (`"&name..dbf"`) and in a file name (`USE cust&year`) it is replaced by what is in the variable. `INDEX ON &key` also takes `UPPER(field)` and `DTOS(field)` in the text.
 
 **Operators:** `+ - * / %`, `= == <> # != < <= > >= $`, `.AND. .OR. .NOT. !`, `( )`.
@@ -211,7 +211,6 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   with the same name, that one is used.
 - **Printing:** `EJECT` sends empty lines up to 66 to a printer, and a form feed to a file: many printers of the C64 have no form feed. Without a printer the
   program stops with "no printer" instead of waiting. The text of `WAIT` is never printed. No `SET MARGIN`, `SET ALTERNATE` or `REPORT FORM`.
-- `-` between texts, `**` don't exist. A macro can only be a name: `&(a + b)`, `SET FILTER TO &condition` with a whole condition in it and `alias->&f` don't work. `TYPE()` takes a name
-  too, not an expression: that gives `U`.
+- `-` between texts, `**` don't exist. A macro can't be a statement, and `alias->&f` doesn't work. `TYPE()` takes an expression only from a variable.
 - **`SAVE SCREEN`** and `SAVESCREEN()` keep the screen as characters: up to 2.5 KB for all of it, so with a table open only a window fits. `SAVESCREEN()` gives an array and not a text, which is gone when the procedure ends.
 - **F1** calls a `PROCEDURE Help` from the start only if that has three parameters or more.

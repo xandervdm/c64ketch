@@ -21,8 +21,8 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
 APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others;
-23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... 24. windows: SAVESCREEN(), SCROLL(), ALIAS() ... in KETCH.EXTRA. 25. the append mode of DBEDIT(). Agreed for later: FOPEN() and the rest (in KETCH.EXTRA: 1700 bytes free),
-whole conditions in a macro, SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
+23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... 24. windows: SAVESCREEN(), SCROLL(), ALIAS() ... in KETCH.EXTRA. 25. the append mode of DBEDIT(). 26. whole conditions in a macro. Agreed for later: FOPEN() and the rest (in KETCH.EXTRA: 1700 bytes free),
+SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
 The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. Both games use KETCH.GAME (below). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
@@ -30,7 +30,7 @@ so a number is found without a second index. On a 1541 every part of the runtime
 
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (51 bytes free; cleared by start_up(), so not for what main() sets before that); $07F7-$07FF settings[], a fixed place because compiler/library/_color.prg POKEs there
-    $0880-$964F  the runtime that is always there       (free: tools/sizes.py, build/ketch-rt.map)
+    $0880-$964F  the runtime that is always there       (60 bytes free: tools/sizes.py, build/ketch-rt.map)
     $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY, GAME or EXTRA (tools/pack.py tells what is free)
     $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables
@@ -63,7 +63,8 @@ name, so that no field can hide them. The name of the user's function becomes it
 ERRORS. `error()` only notes the number and the place, and stops the program. `report()` tells it when run() has ended, with report.h: in KETCH.OPEN for a program in one file
 (so that it works without a disk), else in KETCH.BIG, which reads the line from NAME.KL. So error() may be called from code in the slot, and is cheap.
 
-LOADED CODE. `go_far()` loads a file, `make_room()` decides what must go, `evict()` and `shift()` move the rest. Code can move or
+LOADED CODE. `go_far()` loads a file, `make_room()` decides what must go, `evict()` and `shift()` move the rest. `evict_()` first copies the texts in the code that
+variables use; if there is no room for a copy, it throws away what stands before that text. `shift_()` turns the memory round twice (reverse()): both ways with the same code. Code can move or
 disappear at every `new_text()`, not only at a call: `ip` and `base` are then changed too. The runtime keeps offsets, never
 addresses in the p-code; only cells can have the address of a text in it. After `enter()` or `leave()`: `go_there()`.
 
@@ -79,7 +80,7 @@ can do neither (a folder in VICE) still reads from the start. The Reader in use 
 anew: `new_file()`.
 
 CODE AT $D000. `IN_RAM(call)` switches the I/O chips and ROMs off. Code there (section ram_code, dbf_rcode) only computes and moves
-memory; `tools/checkcalls.py` knows what may call it (RAM) and what it may call (RAM_USES). It is full (22 bytes).
+memory; `tools/checkcalls.py` knows what may call it (RAM) and what it may call (RAM_USES). It is full (13 bytes).
 
 THE SLOT. `use_part()` loads a part if another one is there. KETCH.OPEN is in the program file already,
 with start_up(), which is only needed once.
@@ -98,8 +99,17 @@ CALCULATING (num_... in ketch.cpp) is assembler: multiply, divide, remainder, ro
 cell_up() and cell_digits(), which work on cells. Cell 255 (SPARE) is free for a moment's use. It must stay off Oscar64's own zero page: see the pitfalls.
 
 MACROS. `MACRO` looks up the name in a text (`find_name()`: first the fields, then the names of the program) and keeps its number in `macro`; the next instruction
-has 255 as its name. More than one name in the text gives 255: "no such variable". macro_text() in ketch.py is what stands behind &, with the `tail` that the tokenizer found glued to it (&name.2). text_value() replaces &name in a text with p-code
+has 255 as its name. More than one name in the text gives 255. macro_text() in ketch.py is what stands behind &, with the `tail` that the tokenizer found glued to it (&name.2). text_value() replaces &name in a text with p-code
 that looks at the kind of the variable while the program runs. Fields that the program doesn't name get numbers above those of the program (use_table()).
+
+EXPRESSIONS IN A MACRO. No code in the runtime for it. A program that has &f in a value gets the file `&` (add_pool() in ketch.py) in the part that stays in memory: __Value() and __Type(), which go the quick way
+(MACRO) if there is a name in the text, and the procedure (MACRO): a jump and a reserve of POOL bytes. Else _EVAL() looks if it knows the text (six of them, and the text of the filter of each area); if not, _SCAN() cuts it
+in pieces and _TRANSL() makes p-code, POKEd in the reserve. Then the jump is set to it. So after that it is as quick as any code. `_OP("ADD")`, `_FN()`, `_PROC()`, `_POOL()`, `_TABLE(k)` in these files are filled in by the
+compiler (for_library()). _SCAN is compiled last, because its table has all functions of the program. Texts in the reserve are written over later: what can come out of the expression is copied (`"" + "text"`).
+In the library a macro is always one name. report.h (the version with files) tells an error in `&` or NAME-EV at the line of the program that called it. `tests/expressions.py [seed]` compares random ones with the compiler.
+More than 160 bytes of reserve makes EXAMPLEP.PRG of Clipper (3 KB in memory, and DBEDIT) too big.
+
+DBU IS NEAR THE LIMIT with a table of 32 fields: FdSave with APPEND FROM needs all that dbu.prg leaves. Keep dbu.prg and fdsave.prg small (session.py tests it).
 
 RELATIONS. Lazy: `sync()` moves the other table when somebody uses it (alias->field, SELECT), if the leading table is at another record than the last time.
 
@@ -139,7 +149,7 @@ A drive answers for a printer that isn't there until a character is sent; then `
 
 ## Before you finish a change
 
-`./build.sh test`: must say `all passed` twice, `0 wrong` and `all right` four times. It runs the real program file in
+`./build.sh test`: must say `all passed` twice, `0 wrong` and `all right` five times. It runs the real program file in
 `tests/c64/c64.cpp`, a small simulator with interrupts, but no ROMs, and of the VIC only the line that is drawn ($D011, $D012). `-sd` makes its drive
 one without block commands (SD2IEC): tables are then saved in quite another way, so test both. So the author must still try things in VICE. New instructions and functions get a program in
 `tests/prg`; read what it prints before writing the `.out` file with `python3 tests/run.py -w NAME`.

@@ -7,7 +7,7 @@ CASE k = "M"
       Ask("There is no index for yes or no. Press RETURN.", CHR(13))
       RETURN
    ENDIF
-   name = Line("Name of the index:", LEFT(f, 8), 12)
+   name = GetLine("Name of the index:", LEFT(f, 8), 12)
    IF EMPTY(name)
       RETURN
    ENDIF

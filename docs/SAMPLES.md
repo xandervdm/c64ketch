@@ -146,7 +146,7 @@ It begins with an example, so you can try everything. *(E)xample, or empty* make
 
 Named after the tool that came with Clipper. Open any table, change it in a list, find, sort, count, print, make a new table or give one other fields. (`samples/dbu`)
 
-**To learn from:** a program that doesn't know the names of the fields: `FIELD()`, `FCOUNT()` and macros. And `DBEDIT()` with keys of your own.
+**To learn from:** a program that doesn't know the names of the fields: `FIELD()`, `FCOUNT()` and macros, and a condition that the user types (`dbonly.prg`: (O)nly, (W)rite it yourself). And `DBEDIT()` with keys of your own.
 
 ## Smaller ones
 

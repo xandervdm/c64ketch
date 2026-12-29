@@ -20,6 +20,8 @@ def check(what, ok, more=''):
     if not ok:
         bad += 1
         print('FAIL', what, more)
+    if sys.stdout.isatty():                     # it takes some minutes: show that it is busy
+        print('%d checks ...' % checks, end='\r', flush=True)
 
 
 def play(name, source, keys, disk, end='back to BASIC', more=(), find=lambda name: None):
@@ -490,6 +492,19 @@ for n, keys in (20, 'f{RET}{RET}{CLR}G01{RET}c12{RET}'), (32, 'f{RET}{DOWN}{DOWN
     new = table(f['WIDE.DBF'])
     want = [('G01' if n == 20 else 'F01'), 'F02'] + ['F%02d' % i for i in range(3 + (n == 32), n + 1)]
     check('%d fields' % n, list(new[0])[1:] == want and [r[want[0]].strip() + r['F%02d' % n].strip() for r in new] == ['r%d-0r%d-%d' % (r, r, n - 1) for r in range(60)], (list(new[0]), s))
+# (O)nly, (W)rite it yourself: a condition in a macro. First a wrong one
+for drive in (), ('-sd',), ('-1541',):
+    s, f = dbu('oc{RET}owcity + 1{RET}{SNAP}{RET}owcountry = "Canada" .or. balance > 1000 .and. active{RET}{SNAP}', disk, drive)
+    want = [r for r in old if r['COUNTRY'].startswith('Canada') or float(r['BALANCE']) > 1000 and r['ACTIVE'] in 'TY']
+    check('a wrong condition', 'That is no condition' in s[0], s[0])
+    lines = [l for l in s[1].split('\n')[4:22] if l.strip()]
+    check('a condition that the user writes', len(lines) == min(len(want), 18) and all(r['LASTNAME'].strip() in l for r, l in zip(want, lines)) and 'only country = ' in s[1], (len(want), s[1]))
+# A bit less memory each time: code must be able to go away also when there is hardly any room for the texts of its variables
+for size in range(160, 460, 23):
+    ketch.POOL, normal = size, ketch.POOL
+    s, f = dbu('fc{RET}{RET}{CLR}NAME{RET}{DOWN}ds{SNAP}', disk)
+    ketch.POOL = normal
+    check('%d bytes less' % size, list(table(f['CUSTOMER.DBF'])[0])[1] == 'NAME', s[0])
 s, f = dbu('ct{RET}bak{RET}rt{RET}neu{RET}eto{RET}y{SNAP}', disk + [('orders.dbf', orders)])
 check('copy, rename, erase', f.get('NEU.DBF') == sample and 'BAK.DBF' not in f and 'ORDERS.DBF' not in f, f.keys())
 
@@ -943,8 +958,10 @@ for size in 40, 3000, 7000:
     for i in 1, 2:
         text = screen.text(open('%s.%d' % (name, i), 'rb').read())
         check('a packed program, time %d' % i, 'Hello from a packed program' in text and 'the end' in text, text)
-data = bytes(range(256)) * 3 + b'a' * 5000 + os.urandom(3000) + b'abc' * 700
+data = bytes(range(256)) * 3 + b'a' * 1000 + os.urandom(3000) + b'abc' * 250
 check('what is packed comes back', squeeze.unpack(squeeze.write(data, squeeze.parse(data)))[0] == data)
+# (the longest piece, by hand: looking for it in thousands of equal letters takes a minute)
+check('the longest piece', squeeze.unpack(squeeze.write(b'a' * 5000, [('b', 1), (1, 4096), (1, 903)]))[0] == b'a' * 5000)
 
 # ---- SET COLOR leaves the border alone, unless it names one ----
 s, f = play('border', '''SET COLOR TO W+/N, N/W, G

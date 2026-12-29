@@ -5,7 +5,7 @@
 For programs that were written for Clipper. Compile your programs again to use it; `docs/CLIPPER.md` tells how to bring an old program over.
 
 **Different: look if your program uses these**
-- `&name` with more than a name in it, such as `"city + country"`, stops the program. It used the first name, and forgot the rest without a message
+- `&name` with more than a name in it, such as `"city + country"`, is calculated. It used the first name, and forgot the rest without a message
 - `&name` in a text is replaced by the text in that variable: `"&file..dbf"`
 - `MOD()` with negative numbers follows Clipper: the sign is that of the second number. `%` stays as it was
 - F1 calls a `PROCEDURE Help` that has three parameters, without `SET KEY`
@@ -13,11 +13,14 @@ For programs that were written for Clipper. Compile your programs again to use i
 - `PUBLIC clipper` begins with `.T.`
 
 **Repaired**
+- "out of memory" while there was enough: code that had to go away for a moment couldn't, if there was no room for a copy of the texts in it
 - `ACCEPT TO city` with a table open that has a field `city` changed the record. Now it changes the variable
 - `FOR n = 1 TO 3` with a field `n` in the open table went on for ever
 - `DBEDIT()` could forget to tell the function that the user went past the first or last record, if another key came quickly
 
 **New**
+- A whole condition or calculation in a macro: `SET FILTER TO &f`, `COUNT FOR &f`, `IF &f`, `x = &(a + b)`. The C64 translates it. `TYPE(f)` tells if it is right, and `EXTERNAL` names functions that are only used in such a text
+- DBU: (O)nly, (W)rite it yourself: your own condition. It also takes less memory
 - `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `ISCOLOR()`, `INDEXEXT()`
 - `INKEY(0.5)`, `ROUND(x, -2)`, `SET COLOR TO &name`, `TYPE("M->x")` and `TYPE("a[1]")`
 - `M->name = value`, `GET M->name`, `&name[i]`, `&name.2`, `USE cust&year`, `INDEX ON &key` with `UPPER()` or `DTOS()` in the text

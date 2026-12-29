@@ -219,7 +219,7 @@ static void do_command(string c) {
     }
     if (c[0] == 'S' || c[0] == 'R') {
         string rest = c.substr(c.find(':') + 1);
-        if (c[0] == 'S') { int k = 0; while (u8* e = find(rest)) { scratch(e); k++; } char t[40]; sprintf(t, "01, FILES SCRATCHED,%02d,00", k); say(t); return; }
+        if (c[0] == 'S') { int k = 0; while (u8* e = find(rest)) { scratch(e); k++; } char t[40]; snprintf(t, sizeof t, "01, FILES SCRATCHED,%02d,00", k); say(t); return; }
         size_t q = rest.find('=');
         u8* e = find(rest.substr(q + 1));
         if (!e || find(rest.substr(0, q))) { say(e ? "63,FILE EXISTS,00,00" : "62,FILE NOT FOUND,00,00"); return; }
@@ -421,7 +421,7 @@ static void step() {
         6,6,0,0,0,3,5,0,3,2,2,0,3,4,6,0, 2,5,0,0,0,4,6,0,2,4,0,0,0,4,7,0, 6,6,0,0,0,3,5,0,4,2,2,0,5,4,6,0, 2,5,0,0,0,4,6,0,2,4,0,0,0,4,7,0,
         0,6,0,0,3,3,3,0,2,0,2,0,4,4,4,0, 2,6,0,0,4,4,4,0,2,5,2,0,0,5,0,0, 2,6,2,0,3,3,3,0,2,2,2,0,4,4,4,0, 2,5,0,0,4,4,4,0,2,4,2,0,4,4,4,0,
         2,6,0,0,3,3,5,0,2,2,2,0,4,4,6,0, 2,5,0,0,0,4,6,0,2,4,0,0,0,4,7,0, 2,6,0,0,3,3,5,0,2,2,2,0,4,4,6,0, 2,5,0,0,0,4,6,0,2,4,0,0,0,4,7,0 };
-    if (!cyc[op]) { pc--; static char m[60]; sprintf(m, "crash: code %02x at %04x", op, pc); finish(m); }
+    if (!cyc[op]) { pc--; static char m[60]; snprintf(m, sizeof m, "crash: code %02x at %04x", op, pc); finish(m); }
     cycles += cyc[op];
     u16 a = 0; bool acc = false;
     auto zp = [&](u8 i) { a = (u8)(rd(pc++) + i); };

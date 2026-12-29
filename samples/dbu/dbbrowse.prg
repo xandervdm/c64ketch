@@ -81,7 +81,7 @@ CASE k = "N"
    DO DbKeys
    RETURN 1
 CASE k = "G"
-   n = VAL(Line("Go to record:", "", 5))
+   n = VAL(GetLine("Go to record:", "", 5))
    IF n > 0 .AND. n <= LASTREC()
       GO n
    ENDIF

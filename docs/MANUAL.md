@@ -914,7 +914,26 @@ PAID L .F.
 
 `samples/look.prg` does just that: it shows and changes any table, in some 100 lines.
 
-- Only a **name** can be in the variable, not a calculation or a condition: with more in it the program stops. (In Clipper it could be anything; that needs a compiler on the C64.)
+**A condition that the user types.** In a value, a `FOR` or `SET FILTER TO` there can be more in the variable than a name: a whole condition or calculation. It is translated on the C64, so first ask `TYPE()` if it is right:
+
+```ketch
+USE customer
+f = "balance > 100 .AND. country = 'Canada'"
+IF TYPE(f) = "L"
+   SET FILTER TO &f
+   GO TOP
+   ? lastname
+ELSE
+   ? "That is no condition"
+ENDIF
+```
+```output
+Tremblay
+```
+
+The first time a text is used that takes a second (and on a stock 1541 ten more, for loading the translator), after that 0.02 seconds. (O)nly in DBU works like this. The [reference](REFERENCE.md#macros) tells what is possible in such a text.
+
+- In `GET`, `REPLACE &f` and before `=` only a **name** can be in the variable.
 - `&f.1` is the name in f with a 1 behind it, and `&f[2]` an element, if the name is that of an array.
 - A macro is slower than the name itself. In a loop over a big table, choose with `DO CASE` instead.
 - For the name of a file you don't need one: `USE (file)`.
@@ -1192,6 +1211,7 @@ The details are in `REFERENCE.md`.
 | `SET PRINT ON`, `OFF` | print what `?` shows or not |
 | `SET PRINTER TO [name]` | print to a file; without a name to the printer |
 | `SET PROCEDURE TO name` | add the procedures of another file |
+| `EXTERNAL name` | a function that is only used in the text of a macro: put its file on the disk |
 | `SET RELATION TO [value INTO alias, ...]` | another table follows this one |
 | `SET SOFTSEEK ON`, `OFF` | what `SEEK` does when it finds nothing |
 | `SKIP [n]` | n records further (1); `SKIP -1` goes back |
@@ -1299,7 +1319,7 @@ The details are in `REFERENCE.md`.
 | `TONE(frequency, ticks)` | a sound; 18 ticks are a second | |
 | `TRANSFORM(value, picture)` | as text in this form | `TRANSFORM(1234.5, "9,999.99")` is "1,234.50" |
 | `TRIM(text)`, `RTRIM(text)` | without blanks at the end | |
-| `TYPE(name)` | the kind of this field or variable | |
+| `TYPE(name)` | the kind of this field or variable, or of the condition in a text; `UE`: it is wrong | |
 | `UPDATED()` | has something been typed in the last `READ`? | |
 | `UPPER(text)` | in capitals | |
 | `VAL(text)` | the number in a text | `VAL("12.50")` is 12.50 |

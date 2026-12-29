@@ -9,7 +9,19 @@
 
 __noinline static void TELL() {
     byte k = part_at(err_at);
-    word p = source_files[k].name, pc = start_of(k), line = 0;
+    word p = source_files[k].name;
+#ifdef LINES_ON_DISK
+    // In a macro (the file &) or in _EVAL()? Then the user wants to know where the macro stands
+    for (byte c = calls; c;) {
+        word end = p + far(p);
+        if (far(end) != '&' && (far(end) != 'V' || far(end - 2) != '-')) break;
+        c--;
+        err_at = (f_lo[c] | f_hi[c] << 8) - 1;
+        k = part_at(err_at);
+        p = source_files[k].name;
+    }
+#endif
+    word pc = start_of(k), line = 0;
     byte two[2];
     print("\rError in ");
 #ifdef LINES_ON_DISK

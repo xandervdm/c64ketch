@@ -23,6 +23,20 @@ RELEASE = '0.10'        # of Ketch as a whole; the names of the zip and docs com
 VERSION = 20            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp
+PCODE_AT = 0xa2d0       # SLOT_END there: where the p-code of a program is
+POOL = 160              # bytes for conditions that are translated on the C64: see add_pool()
+POOL_CODE = '''FUNCTION __Value(s)
+IF TYPE(s) == "U"
+   _Eval(s)
+   RETURN _RUN()
+ENDIF
+RETURN &s
+FUNCTION __Type(s)
+IF TYPE(s) == "U"
+   RETURN _Eval(s, 2)
+ENDIF
+RETURN TYPE(s)
+'''
 LOAD_END = 0xc400       # what is loaded can go further: the variables there are only used after the start
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -49,7 +63,7 @@ SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOU
 # Least and most arguments, which of them is the name of a function of the program (or 0), and what the file is called on the
 # disk: the name of the program, and this. (The offsets in it are those of one program, so two programs can't share it)
 LIBRARY = {'ACHOICE': (5, 9, 7, '-AC'), 'DBEDIT': (0, 12, 6, '-DB'), 'AFIELDS': (1, 4, 0, '-AF'),
-           '_MENU': (1, 4, 0, '-MN'), '_BOX': (5, 5, 0, '-BX'), '_COLOR': (1, 1, 0, '-CO'), '_SCREEN': (6, 6, 0, '-SS'),
+           '_MENU': (1, 4, 0, '-MN'), '_BOX': (5, 5, 0, '-BX'), '_COLOR': (1, 1, 0, '-CO'), '_SCREEN': (6, 6, 0, '-SS'), '_EVAL': (0, 2, 0, '-EV'), '_SCAN': (2, 2, 0, '-SC'), '_TRANSL': (2, 2, 0, '-TR'),
            'TONE': (2, 2, 0, '-TO'), 'CMONTH': (1, 1, 0, '-CM'), 'CDOW': (1, 1, 0, '-CW'), 'STUFF': (4, 4, 0, '-SF'), 'STRTRAN': (2, 3, 0, '-SN'), 'SQRT': (1, 1, 0, '-SQ')}
 # SET COLOR: the letters of Clipper, and the colours of the C64 that come nearest; the second with + behind it
 COLOURS = {'N': (0, 11), 'B': (6, 14), 'G': (5, 13), 'BG': (3, 3), 'R': (2, 10), 'RB': (4, 4), 'GR': (9, 7), 'W': (15, 1)}
@@ -77,12 +91,12 @@ COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT'
 
 # Statements of Summer '87 that are not there yet: a clear message is better than "syntax error"
 LATER = set('''CALL CANCEL
-DIR DISPLAY EXTERNAL FIND INPUT JOIN LABEL LIST 
+DIR DISPLAY FIND INPUT JOIN LABEL LIST 
 RELEASE REPORT SORT TOTAL TYPE
 UNLOCK UPDATE'''.split())
 KEYWORDS = '''IF ELSEIF ELSE ENDIF DO ENDDO ENDCASE FOR NEXT LOOP EXIT CASE OTHERWISE PROCEDURE FUNCTION RETURN PARAMETERS
 PRIVATE PUBLIC STORE QUIT APPEND CLEAR CLOSE COMMIT DELETE GO GOTO MENU READ RECALL REPLACE SKIP USE WAIT INDEX REINDEX SEEK SET
-LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE TEXT SAVE RESTORE'''.split() + sorted(LATER)
+LOCATE CONTINUE COUNT SUM AVERAGE PACK LOCAL STATIC SELECT EJECT DECLARE KEYBOARD ACCEPT CREATE COPY ERASE RENAME ZAP RUN BEGIN BREAK RECOVER END ENDSEQUENCE TEXT SAVE RESTORE EXTERNAL'''.split() + sorted(LATER)
 
 
 class Error(Exception):
@@ -208,6 +222,7 @@ class Compiler:
         self.n_statics = self.local_uses = 0
         self.readvar = self.nameless = False    # is the name of a GET asked for? Is there one with a LOCAL whose name we left out?
         self.careful = self.loose_counters = False      # see counter()
+        self.pool, self.pool_refs = False, []   # is there a reserve for macros with more than a name? See add_pool()
         self.windows = 0                        # how many SAVESCREEN()s
         self.messages = False                   # does this file have PROMPT ... MESSAGE? Then its menus are those of compiler/library/_menu.prg
         self.head_end = 0                       # where the code ends that the compiler puts before the program
@@ -435,11 +450,7 @@ class Compiler:
                 return self.emit('FIELD', self.alias(v), self.name_no(self.take_name()))
             self.load(self.var(v))
         elif kind == 'op' and v == '&':
-            self.macro()
-            self.emit('VAR', 255)
-            if self.is_op('['):                         # the name of an array is in it
-                self.index()
-                self.emit('ELEM')
+            self.macro_value()
         else:
             raise Error('a value is expected%s' % (', not ' + v if v else ' here'))
 
@@ -490,6 +501,117 @@ class Compiler:
             if more:
                 self.text(more)
                 self.emit('ADD')
+
+    def macro_value(self):
+        """&name in a value. A name in it is found at once (MACRO); another text is translated on the C64, by compiler/library/_transl.prg:
+        __Value() in add_pool(). &(value) always goes that way"""
+        in_library = self.files[-1].get('library')
+        if self.is_op('('):
+            if in_library:
+                raise Error('& works with the name of a variable only')
+            self.i += 1
+            self.expr()
+            self.expect(')')
+            return self.evaluate()
+        at = self.i
+        self.skip_macro()
+        if in_library or self.is_op('[', '->', '('):
+            self.i = at
+            self.macro()
+            self.emit('VAR', 255)
+            if self.is_op('['):                         # the name of an array is in it
+                self.index()
+                self.emit('ELEM')
+            return
+        self.i = at
+        self.macro_text()
+        self.pool_call('__VALUE')
+
+    def pool_call(self, name):
+        """__Value(text) and __Type(text): see add_pool()"""
+        self.library(name, 1)
+
+    def evaluate(self, n=1):
+        """The text on the stack is translated, if it wasn't yet, and calculated. n = 0: that of SET FILTER, for the selected table"""
+        self.library('_EVAL', n)
+        self.emit('POP')
+        self.emit('CALL', self.proc_no('(MACRO)'), 0)
+
+    def add_pool(self):
+        """Room in the p-code that is always in memory, where _TRANSL() writes what it makes. It is a procedure: a jump, which _EVAL() lets go to one
+        of the expressions behind it. As a file of its own with the name &: for an error in it report.h tells where the macro stands. With it: what
+        &name and TYPE(name) call
+        """
+        self.compile_file('&', POOL_CODE, False, True)
+        self.lines.append((len(self.code), 1))
+        n = self.proc_no('(MACRO)')
+        self.starts[n], self.frames[n] = len(self.code), (0, 0)
+        self.pool_at = len(self.code)
+        self.emit_jump('JMP')
+        self.code += bytes(POOL - 3)                    # (QUIT)
+
+    def for_library(self, name):
+        """What only _eval.prg, _scan.prg and _transl.prg ask for. True: it was one of these"""
+        if name == '_OP':                               # _OP("ADD"): the number of an instruction, as a character
+            op = self.take()[1]
+            self.emit('TEXT', 1, OP[op])
+        elif name == '_FN':                             # _FN("VAL"): ... of a function
+            self.emit('TEXT', 1, FUNCTION_NO[self.take()[1]])
+        elif name == '_PROC':                           # ... of a procedure
+            f = self.take()[1]
+            self.emit('TEXT', 1, self.proc_no(f))
+        elif name == '_POOL':                           # its address (filled in by link()), and its size
+            self.pool_refs.append(len(self.code) + 2)
+            self.emit('NUM', 0, 0, 0, 0, 0)
+        elif name == '_POOLSIZE':
+            self.number(str(POOL))
+        elif name == '_RUN':
+            self.emit('CALL', self.proc_no('(MACRO)'), 0)
+        elif name == '_TABLE':                          # _TABLE(k): the names of the functions, in pieces; an empty one ends it
+            k = self.hidden(97)
+            self.expr()
+            self.store(k)
+            out = []
+            for i, piece in enumerate(self.function_table(), 1):
+                self.load(k)
+                self.emit('INT', i)
+                self.emit('EQ')
+                other = self.emit_jump('JF')
+                self.emit('TEXT', len(piece), *piece)
+                out.append(self.emit_jump('JMP'))
+                self.patch(other)
+            self.text('')
+            for at in out:
+                self.patch(at)
+        else:
+            return False
+        self.expect(')')
+        return True
+
+    def function_table(self):
+        """For each function " NAME(", its number, and how many values it wants: least * 16 + most. 255: a function of the program"""
+        entries = [(n, FUNCTION_NO[n], lo * 16 + hi) for n, (lo, hi) in FUNCTIONS.items() if n[0] not in '(_' and FUNCTION_NO[n] < FUNCTION_NO['GLIDE']]
+        entries += [(n, FUNCTION_NO[f], FUNCTIONS[f][0] * 16 + FUNCTIONS[f][1]) for n, f in SAME_FUNCTION.items()]
+        entries = [e for e in entries if e[0] not in self.own]
+        entries += [(n, no, 255) for n, no in self.procs.items() if n and n[0] not in '(_' and n not in ('ACHOICE', 'DBEDIT', 'MAIN')]
+        pieces = [b'']
+        for n, no, how in entries:
+            e = b' ' + n.encode() + b'(' + bytes((no, how))
+            if len(pieces[-1]) + len(e) > 250:
+                pieces.append(b'')
+            pieces[-1] += e
+        return pieces
+
+    def do_external(self):
+        """EXTERNAL name, ...: functions in files of their own that are only used in macros"""
+        while True:
+            name = self.take_name()[:10]
+            if name not in self.own:
+                self.functions.add(name)
+            self.proc_no(name)
+            if not self.is_op(','):
+                break
+            self.i += 1
 
     def skip_macro(self):
         self.take_name()
@@ -699,6 +821,10 @@ class Compiler:
         if name == '_ROOM':                             # for the library
             self.expect(')')
             return self.room_for_text()
+        if name == 'TYPE' and name not in self.own and self.pool and not self.outside and not self.files[-1].get('library') and not (self.peek()[0] == 'text' and self.peek(1) == ('op', ')')):
+            self.expr()                                 # an expression has a kind too
+            self.expect(')')
+            return self.pool_call('__TYPE')
         if name in FUNCTIONS and name not in self.own:
             start = len(self.code)
             if self.is_op('@'):
@@ -722,6 +848,8 @@ class Compiler:
             self.readvar |= name == 'READVAR'
             self.game |= FUNCTION_NO['GLIDE'] <= FUNCTION_NO[name] < FUNCTION_NO['_GETLINE']
             self.extra |= FUNCTION_NO[name] >= FUNCTION_NO['_GETLINE']
+            return
+        if self.files[-1].get('library') and self.for_library(name):
             return
         if name == '_CALL':                             # for the library: _CALL(values, number of the function)
             n = self.arguments(paren_end)
@@ -908,41 +1036,50 @@ class Compiler:
             if name not in done:
                 done.add(name)
                 self.compile_file(name, text, False)
+        if self.pool:
+            self.add_pool()
         # What is called and isn't there must be a file: it is loaded from the disk when it is called
         while True:
             missing = [name for name, n in self.procs.items() if n not in self.starts]
             if not missing:
                 names, careful = self.nameless and self.readvar, self.loose_counters and self.uses > 0
                 if names or (careful and not self.careful):         # once more, with the names of LOCALs in the GETs, or see counter()
-                    self.__init__(self.source, self.find, self.first_name, self.taken)
-                    self.readvar, self.careful = names, careful
-                    return self.compile()
+                    return self.once_more(names, careful, self.pool)
                 return self.link()
-            name = missing[0]
-            text, on_disk, k = self.find(name), name, 2
+            if {'(MACRO)', '__VALUE', '__TYPE'} & set(missing):                    # it needs the reserve
+                return self.once_more(self.readvar, self.careful, True)
+            # (the last: the table of functions in it must have them all)
+            name = next((n for n in missing if n != '_SCAN'), '_SCAN')
+            text, on_disk, k, library = self.find(name), name, 2, False
             while on_disk + '.KP' in self.taken:        # (each program needs its own)
                 on_disk = '%s-%d' % (name, k)
                 k += 1
             if text is None and name in LIBRARY:
                 text = open(os.path.join(ROOT, 'compiler', 'library', name.lower() + '.prg'), encoding='utf-8').read()
                 on_disk = self.name[:10] + LIBRARY[name][3]
+                library = True
             if text is None:
                 file, line = self.proc_line[name]
                 raise Error('line %d: no %s' % (line, 'function %s()' % name if name in self.functions else 'procedure ' + name), file)
             self.own |= self.defined(text)
-            self.compile_file(name, text, True)
+            self.compile_file(name, text, True, library)
             self.files[-1]['on_disk'] = on_disk
             if self.memory_files:
                 raise Error('SET PROCEDURE only works in the main program', name)
             if self.procs[name] not in self.starts:
                 raise Error('there is no PROCEDURE %s in it' % name, name)
 
-    def compile_file(self, name, text, disk):
+    def once_more(self, names, careful, pool):
+        self.__init__(self.source, self.find, self.first_name, self.taken)
+        self.readvar, self.careful, self.pool = names, careful, pool
+        return self.compile()
+
+    def compile_file(self, name, text, disk, library=False):
         """A file on the disk can begin without PROCEDURE: then that code is the procedure with its name"""
         if len(self.files) == MAX_FILES:
             raise Error('more than %d files' % MAX_FILES)
         self.lines = []
-        self.files.append(dict(name=name, start=len(self.code), lines=self.lines, disk=disk))
+        self.files.append(dict(name=name, start=len(self.code), lines=self.lines, disk=disk, library=library))
         self.messages = any(re.match(r'\s*(@.*\bPROM\w*\b.*\bMESS\w*\b|SET\s+MESS)', line, re.I) for _, line in read_source(text))
         help_key = not name and self.has_help()
         self.bare = True                                # no statement yet. False: there is one; None: a PROCEDURE has begun
@@ -1908,6 +2045,13 @@ class Compiler:
                 raise Error('TO expected')
             if self.peek()[0] == 'end':
                 return self.emit('FILTER', 0, 0)
+            start = self.i
+            if self.is_op('&'):
+                self.i += 1
+                self.skip_expr() if self.is_op('(') else self.skip_macro()
+                whole, self.i = self.peek()[0] == 'end', start
+                if whole:
+                    return self.filter_text()
             self.outside = 'SET FILTER'
             at = self.aside(self.expr)
             self.outside = ''
@@ -2015,6 +2159,27 @@ class Compiler:
             self.emit('SETTING', which, on)
         else:
             raise Error('SET %s is not there yet' % self.peek()[1])
+
+    def filter_text(self):
+        """SET FILTER TO &name: the text is kept for this table (in _EVAL()), because the filter works on when the variable is gone or changed"""
+        start = self.i + 1
+
+        def text():
+            self.i = start
+            self.expr() if self.is_op('(') else self.macro_text()
+        text()
+        self.emit('FUNC', FUNCTION_NO['EMPTY'], 1)
+        some = self.emit_jump('JF')
+        self.emit('FILTER', 0, 0)
+        out = self.emit_jump('JMP')
+        self.patch(some)
+        text()
+        self.emit('INT', 1)
+        self.library('_EVAL', 2)
+        self.emit('POP')
+        at = self.aside(lambda: self.evaluate(0))
+        self.emit('FILTER', *at.to_bytes(2, 'little'))
+        self.patch(out)
 
     def do_eject(self):
         self.emit('PRINTER', 130)
@@ -2592,6 +2757,8 @@ class Compiler:
                 code[i + 2:i + 4] = to.to_bytes(2, 'little')
             i += 1 + size
             self.listing.append((start + head, op, bytes(code[start + 1:i])))
+        for at in self.pool_refs:
+            code[at:at + 2] = (PCODE_AT + head + self.pool_at).to_bytes(2, 'little')
         # The code that stays in memory comes first. The line tables and the names of the variables are behind it
         disk = [f for f in self.files if f['disk']]
         end = disk[0]['start'] if disk else len(code)

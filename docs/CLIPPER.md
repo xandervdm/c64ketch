@@ -32,6 +32,8 @@ Besides the language itself, tables, forms and menus:
 |---|---|
 | `"&file..DBF"`, `USE cust&year` | a macro in a text or a file name |
 | `&name[i]`, `&name.2` | the name of an array in a macro, a name of parts |
+| `SET FILTER TO &f`, `FOR &f`, `IF &f`, `x = &f`, `&(f)` | with a whole condition or calculation in the text, up to some 140 characters. It is translated on the C64: see [Macros](REFERENCE.md#macros) |
+| `TYPE(f)`, `EXTERNAL name` | `TYPE()` tells if such a text is right: `UE`, `UI` and `U` as in Clipper |
 | `INDEX ON &key` | if the key is one field, or `UPPER(field)` or `DTOS(field)` |
 | `M->name = value`, `GET M->name` | always the variable |
 | `END` | for `ENDIF`, `ENDDO` and `ENDCASE`; words behind these don't matter |
@@ -52,7 +54,6 @@ Besides the language itself, tables, forms and menus:
 | In Clipper | On the C64 |
 |---|---|
 | `SAVE SCREEN` | it is there, but takes up to 2.5 KB. With a table open, use `SAVESCREEN()` for the window only |
-| `SET FILTER TO &condition`, `LOCATE FOR &condition` | write the conditions in the program, and choose with `DO CASE` |
 | `INDEX ON lastname + city` | one field. Make an extra one with both in it |
 | `INDEX ON lastname` | `INDEX ON UPPER(lastname)`, and `SEEK` with capitals |
 | `SET INDEX TO one, two` | one index at a time; the others are made again when they are opened |
@@ -74,7 +75,7 @@ These compile and run, but not in the same way:
 
 - **Dates** are DD/MM/YYYY at the start; Clipper begins with MM/DD/YY. Put `SET DATE AMERICAN` at the top if the program counts on that. The year always has four digits, so `SUBSTR(DTOC(d), 7, 2)` is "19" or "20".
 - **`DATE()`** is empty until the program sets it.
-- **`TYPE()`** of an expression in a variable gives `U`. A program that tests with it if the user typed a good condition will always say no.
+- **`&f`** with more than a name is slow the first time: a second, and ten more on a stock 1541. In a loop that uses many different texts it is slow every time.
 - **`FILE("name")`** without an ending looks for NAME.DBF.
 - **`INKEY(t)`** with 0.5 in t waits for ever; `INKEY(0.5)` is right.
 - **`STR(field)`** is as wide as `?` shows a number, not as wide as the field. With `LTRIM()` around it there is no difference.
@@ -90,7 +91,7 @@ Clipper Summer '87 came with 23 source files. They are copyright Nantucket and n
 | **Runs** | |
 | `MENU.PRG` | a menu with messages, a menu in a menu, and cursor keys that go to the next one |
 | `INDEX.PRG` | makes an index with a key that you type. Start it as above. The key must be one field: `UPPER(lastname)` |
-| `EXAMPLEP.PRG` | functions, and a `BROWSE()` for any table, in a window. It has no program of its own: put `SET PROCEDURE TO examplep` in yours. Cursor down past the last record adds one. With an index on a text, RETURN on a field stops the program (`&` with `UPPER()` in it) |
+| `EXAMPLEP.PRG` | functions, and a `BROWSE()` for any table, in a window. It has no program of its own: put `SET PROCEDURE TO examplep` in yours. Cursor down past the last record adds one. With an index on a text, RETURN on a field stops with "out of memory": all of it stays in memory, and then there is no room to translate `UPPER(lastname)` |
 | **Runs, with one function taken out** | |
 | `APNDXJ.PRG` | functions for time, texts and numbers. Take out `Multi_form`: it needs `SET FORMAT` |
 | **Understood, but of no use here** | |
@@ -102,7 +103,7 @@ Clipper Summer '87 came with 23 source files. They are copyright Nantucket and n
 | **Too big** | |
 | `DBU.PRG` and seven more | 384 names and more than 700 array elements, with 38 KB of p-code. `samples/dbu` was written for the C64 and does much of the same |
 | `RLFRONT.PRG`, `RLBACK.PRG`, `RLDIALOG.PRG` | the maker of reports: 276 names, and files that only Clipper uses |
-| `DOT.PRG` | the dot prompt: more than 248 names, and macros with whole statements in them |
+| `DOT.PRG` | the dot prompt: more than 248 names, and macros with parts of statements in them |
 
 Of the 7,400 statements in them, `DOT.PRG` left out, the compiler understands more than 99%. So for a program of your own the chance is better than this table looks: what stops these are a few things that they use everywhere.
 
