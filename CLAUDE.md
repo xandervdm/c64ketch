@@ -21,8 +21,8 @@ WHILE ...), LOCATE, SUM, SET DELETED/FILTER/EXACT/DATE, PACK; 6. LOCAL and STATI
 9. jumping in files on a 1541; 10. date arithmetic, FILE(), a slot of five smaller parts, the big sample, the manual;
 11. printing; 12. arrays; 13. calculating in assembler; 14. line numbers on the disk, 100 files; 15. macros for names, the tutorial and the reference; 16. SET KEY, KEYBOARD, RANDOM(); 17. tables on the C64: CREATE, COPY,
 APPEND FROM, ERASE, RENAME, ZAP, ADIR(); 18. SET RELATION, smaller indexes; 19. ACHOICE(), DBEDIT(), AFIELDS(); 20. RUN; 21. DBU (samples/dbu); 22. BEGIN SEQUENCE, SET COLOR, DATE(), TONE() and others;
-23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... 24. windows: SAVESCREEN(), SCROLL(), ALIAS() ... in KETCH.EXTRA. 25. the append mode of DBEDIT(). 26. whole conditions in a macro. Agreed for later: FOPEN() and the rest (in KETCH.EXTRA: 1700 bytes free),
-SDF, `*.*` and `?` in ADIR(). Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
+23. what the programs that came with Clipper use (docs/CLIPPER.md): macros in texts, BOX, MESSAGE, TEXT ... 24. windows: SAVESCREEN(), SCROLL(), ALIAS() ... in KETCH.EXTRA. 25. the append mode of DBEDIT(). 26. whole conditions in a macro. Agreed for later: FOPEN() and the rest (in KETCH.EXTRA: 1700 bytes free), SDF.
+Never: MEMOEDIT(), more indexes for a table, more names, networks, DBU itself. The Nantucket files are not ours: never copy them here.
 The plan for V1: a trading game, samples/trader (its files are on build/trader.d64), and a business program that people can really use: samples/shop. Both games use KETCH.GAME (below). .KP names must differ between all samples: they are all made in build/. It is there: shop.prg (menu, settings), people.prg, goods.prg, invoice.prg (quotes, invoices, printing), money.prg (payments, who owes, what to order, GST totals). tools/mkshop.py makes its example tables (ex*.dbf): change it with makeall.prg. Four tables and an invoice of 15 lines don't fit in memory together: docsave.prg and payone.prg save in two halves. The .d64 is nearly full: no DBU on it. Customers are in the order of their number in the file,
 so a number is found without a second index. On a 1541 every part of the runtime that must be loaded takes 8 seconds: no FILE() or settings table where RUN can pass it on. `disk.py -keep` keeps what was entered on build/shop.d64. More in assembler if memory is needed: multiply, divide and remainder took 40% less room than in C++. Memory is short: see below.
 
@@ -30,7 +30,7 @@ so a number is found without a second index. On a 1541 every part of the runtime
 
     $27-$42      zero page: __zeropage variables (full)   $76-$8F  for calculating (num_...)
     $0334-$03FF  calls (tape buffer)   $0400-$07FF  section low: line[], save_name ..., small variables (51 bytes free; cleared by start_up(), so not for what main() sets before that); $07F7-$07FF settings[], a fixed place because compiler/library/_color.prg POKEs there
-    $0880-$964F  the runtime that is always there       (60 bytes free: tools/sizes.py, build/ketch-rt.map)
+    $0880-$964F  the runtime that is always there       (45 bytes free: tools/sizes.py, build/ketch-rt.map)
     $9650-$A2CF  the slot: KETCH.OPEN, INDEX, SAVE, BIG, MERGE, PRINT, FILES, COPY, GAME or EXTRA (tools/pack.py tells what is free)
     $A2D0-$BCFF  p-code, loaded .KP files, then texts up to text_end; above it the table and the index, while they are open
     $0200-$0258, $02A7-$02FF, $CFE8-$CFF7  small holes with variables

@@ -195,7 +195,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - `COPY TO` and `APPEND FROM` work with tables only, not with `SDF` or `DELIMITED`. They read the records twice: once to count them. `APPEND FROM` writes the whole
   table to a new file, so the disk needs room for that, and goes to the first record. Fields with the same name are copied, and changed to the other kind if needed.
 - An open file can't be erased or renamed. `ERASE` and `RENAME` need the whole name: `ERASE old.dbf`.
-- `ADIR(pattern, array)` knows one `*`, and only gives the names.
+- `ADIR(pattern, array)` only gives the names, not the sizes and dates.
 - `note = 1` is a comment, because `NOTE` begins one (in Clipper too).
 - `RIGHT(text, n)` calculates n twice: mind that when n calls a function of your own that changes something.
 - **Arrays** have one dimension, as in Summer '87, and share the 207 variables: an element is one of them. So `DECLARE` with more than there is room for stops with "too many

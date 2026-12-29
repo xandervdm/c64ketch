@@ -1236,7 +1236,7 @@ The details are in `REFERENCE.md`.
 | `ABS(n)` | the number without its minus | `ABS(-3)` is 3 |
 | `ACOPY(from, to [, first [, n [, place]]])` | copies elements | |
 | `ACHOICE(t, l, b, r, a [, ...])` | a list to choose from: the number of the element, or 0 | |
-| `ADIR(pattern [, a])` | how many files there are with such a name, like `*.DBF`; the names go to the array | |
+| `ADIR(pattern [, a])` | how many files there are with such a name, like `*.DBF` or `INV??.DBF`; the names go to the array | |
 | `ADEL(a, n)`, `AINS(a, n)` | takes element n out, or makes room there | |
 | `AFIELDS(names [, types [, lengths [, decimals]]])` | what is in the table, in arrays; gives the number of fields | |
 | `AFILL(a, value [, first [, n]])` | gives elements this value | |

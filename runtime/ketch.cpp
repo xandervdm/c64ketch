@@ -2205,8 +2205,9 @@ static void function(byte f, byte n) {
         if (dec > 9) dec = 9;
         byte width = n > 1 ? int_of(x + 1) : width_of(dec);
         if (stopped) return;
-        byte m = format(x, dec);
-        repeat(x, width, m > width ? '*' : ' ');            // too long: stars, as in Clipper
+        byte m;
+        while ((m = format(x, dec)) > width && dec) dec--;  // no room for all decimals: fewer, as in Clipper
+        repeat(x, width, m > width ? '*' : ' ');            // still too long: stars
         if (stopped) return;
         if (m > width) break;
         char* to = text_of(x) + (width - m);

@@ -831,6 +831,9 @@ class Compiler:
                 raise Error('@ is only for your own functions')
             n = self.arguments(paren_end)
             self.expect(')')
+            if name == 'ADIR' and not n:                # all files
+                self.text('*')
+                n = 1
             lo, hi = FUNCTIONS[name]
             if not lo <= n <= hi:
                 raise Error('%s() has %s argument%s' % (name, lo if lo == hi else '%d to %d' % (lo, hi), '' if hi == 1 else 's'))

@@ -1762,10 +1762,10 @@ ADEL(a, 1)
 two three U
 ```
 
-### ADIR(pattern [, array])
+### ADIR([pattern [, array]])
 
-How many files on the disk have such a name. There can be one `*` in it: `*.DBF`, `CUST*`. With an array, the names go into it, as far as there is room; use `ASORT()` to
-put them in order.
+How many files on the disk have such a name. In the pattern `*` stands for any characters, or none, and `?` for one: `*.DBF`, `CUST*`, `INV??.DBF`. `*.*`, or no pattern, means all files. With an array, the names go into it,
+as far as there is room; use `ASORT()` to put them in order. (Clipper can also give sizes and dates: the C64 can't.)
 
 ```ketch
 DECLARE names[10]
@@ -2797,15 +2797,17 @@ The square root, with 4 decimals; from 10,000 on with 2.
 
 ### STR(number [, width [, decimals]])
 
-The number as a text, with blanks in front. With only a width it has no decimals. If you say nothing it is 10 wide, and the decimals that it has behind that, as `?` shows it. If it doesn't fit you get stars.
+The number as a text, with blanks in front. With only a width it has no decimals. If you say nothing it is 10 wide, and the decimals that it has behind that, as `?` shows it. If the width is too small for all decimals you get fewer of them; if it is too small for the number itself, stars.
 
 ```ketch
 ? STR(12.345, 8, 2)
+? STR(123.456, 5, 2)
 ? STR(12345, 3)
 ? LTRIM(STR(7)), LTRIM(STR(12.5)), LTRIM(STR(12.5, 8))
 ```
 ```output
    12.35
+123.5
 ***
 7 12.5 13
 ```

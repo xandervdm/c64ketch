@@ -8,6 +8,7 @@ For programs that were written for Clipper. Compile your programs again to use i
 - `&name` with more than a name in it, such as `"city + country"`, is calculated. It used the first name, and forgot the rest without a message
 - `&name` in a text is replaced by the text in that variable: `"&file..dbf"`
 - `MOD()` with negative numbers follows Clipper: the sign is that of the second number. `%` stays as it was
+- `STR(123.456, 5, 2)` gives `123.5`, as in Clipper, and not stars: only when the number itself doesn't fit you get those
 - F1 calls a `PROCEDURE Help` that has three parameters, without `SET KEY`
 - `TYPE("a + 1")` is refused by the compiler: it wants a name
 - `PUBLIC clipper` begins with `.T.`
@@ -20,6 +21,7 @@ For programs that were written for Clipper. Compile your programs again to use i
 
 **New**
 - A whole condition or calculation in a macro: `SET FILTER TO &f`, `COUNT FOR &f`, `IF &f`, `x = &(a + b)`. The C64 translates it. `TYPE(f)` tells if it is right, and `EXTERNAL` names functions that are only used in such a text
+- `ADIR()`: `?`, more than one `*`, `*.*` for all files, and no pattern at all
 - DBU: (O)nly, (W)rite it yourself: your own condition. It also takes less memory
 - `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `ISCOLOR()`, `INDEXEXT()`
 - `INKEY(0.5)`, `ROUND(x, -2)`, `SET COLOR TO &name`, `TYPE("M->x")` and `TYPE("a[1]")`

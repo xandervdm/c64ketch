@@ -139,7 +139,7 @@ static void two_names(char what, byte x) {
     if (tab.dos_command(cmd)) disk_error();
 }
 
-// The names in the directory that fit the pattern: one * in it, or none. They go to the array in cell x + 1; the result is how many
+// The names in the directory that fit the pattern, with * and ? in it. They go to the array in cell x + 1; the result is how many
 static byte dir_len = 0, dir_at = 0;
 static byte dir_byte() {
     if (dir_at == dir_len) { dir_len = Dbf::serial_read(LFN_PART, line, 64); dir_at = 0; if (!dir_len) return 0; }
@@ -148,13 +148,14 @@ static byte dir_byte() {
 static void directory(byte x, byte n) {
     char mask[17];
     if (vT[x] != 'C' || (n > 1 && vT[x + 1] != 'A')) { error(ERR_TYPE); return; }
-    byte m = vD[x], star = 255;
+    byte m = vD[x];
     if (m > 16) { error(ERR_FILE_NAME); return; }
     for (byte i = 0; i < m; i++) {
         mask[i] = text_of(x)[i];
         if (mask[i] >= 'a' && mask[i] <= 'z') mask[i] -= 32;
-        if (mask[i] == '*' && star == 255) star = i;
     }
+    if (m == 3 && mask[0] == '*' && mask[1] == '.' && mask[2] == '*') m = 1;   // all files, also those without a point
+    mask[m] = 0;
     tab.park();
     index.release();
     krnio_setnam("$");
@@ -173,11 +174,14 @@ static void directory(byte x, byte n) {
         }
         bool fits = quotes > 1 && !title;
         title = false;
-        if (star == 255) { if (k != m) fits = false; }
-        else if (k + 1 < m) fits = false;
-        for (byte i = 0; i < m && fits; i++) {
-            if (i < star) { if (name[i] != mask[i]) fits = false; }
-            else if (i > star && name[k - m + i] != mask[i]) fits = false;
+        // Go through both; if it goes wrong, the last * takes one character more
+        byte i = 0, j = 0, star = 0, from = 0;
+        name[k] = 0;
+        while (fits && (name[j] || mask[i])) {
+            if (mask[i] == '*') { star = ++i; from = j; }
+            else if (name[j] && (mask[i] == '?' || mask[i] == name[j])) { i++; j++; }
+            else if (star && name[from]) { i = star; j = ++from; }
+            else fits = false;
         }
         if (!fits) continue;
         if (n > 1 && count < vD[x + 1]) {
