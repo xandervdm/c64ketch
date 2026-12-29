@@ -2,7 +2,7 @@
 * The parts are programs of their own (people.prg, goods.prg ...), so each has the memory for itself.
 * At the first start it makes its tables. The other programs come back with RUN shop WITH "2Kiwi Boats": the choice in the
 * menu, and the name of the business. "M" instead of a number: a table is missing.
-* It shows: a big program in five parts. RUN starts another one, with an empty memory; the text behind WITH is all that goes along
+* It shows: a big program in six parts. RUN starts another one, with an empty memory; the text behind WITH is all that goes along
 PARAMETERS from
 LOCAL choice := 1, today
 SET PROCEDURE TO common                         && what is in common.prg belongs to this program too
@@ -32,15 +32,16 @@ IF PCOUNT() > 0
 ENDIF
 DO WHILE .T.
    DO Title WITH ""
-   @ 5, 28 TO 16, 51
+   @ 5, 28 TO 17, 51
    @ 6, 30 PROMPT "(C)ustomers         "
    @ 7, 30 PROMPT "(A)rticles and stock"
    @ 8, 30 PROMPT "(Q)uotes, invoices  "
    @ 9, 30 PROMPT "(P)ayments, totals  "
-   @ 11, 30 PROMPT "(S)ettings          "
-   @ 12, 30 PROMPT "(T)oday is ...      "
-   @ 13, 30 PROMPT "(E)xample, or empty "
-   @ 15, 30 PROMPT "(L)eave             "
+   @ 10, 30 PROMPT "(F)iles for the PC  "
+   @ 12, 30 PROMPT "(S)ettings          "
+   @ 13, 30 PROMPT "(T)oday is ...      "
+   @ 14, 30 PROMPT "(E)xample, or empty "
+   @ 16, 30 PROMPT "(L)eave             "
    DO Tell WITH "Press the letter in brackets, or use the cursor keys and RETURN"
    MENU TO choice
    DO CASE
@@ -53,12 +54,14 @@ DO WHILE .T.
    CASE choice = 4
       RUN money WITH _shop
    CASE choice = 5
-      DO Settings
+      RUN pcfiles WITH _shop
    CASE choice = 6
-      DO AskDate
+      DO Settings
    CASE choice = 7
-      DO EmptyAll
+      DO AskDate
    CASE choice = 8
+      DO EmptyAll
+   CASE choice = 9
       EXIT
    ENDCASE
    choice = MAX(choice, 1)

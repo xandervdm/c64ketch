@@ -140,7 +140,19 @@ For a small business that wants to work with it: customers, articles and stock, 
 
 It begins with an example, so you can try everything. *(E)xample, or empty* makes it empty for your own work, and *(S)ettings* has your name and the tax. What you enter stays on `shop.d64`, also when you build again.
 
-**To learn from:** a program that is bigger than the memory. Its five parts are programs of their own that start each other with `RUN`, and `common.prg` has what they all need.
+*(F)iles for the PC* writes text files that a spreadsheet can open, with a line for each record and commas between the fields:
+
+| File | Fields |
+|---|---|
+| `ARTICLES.CSV` | code, description, unit, price, cost, stock, minimum, supplier, taxed (T or F) |
+| `CUSTOMERS.CSV` | number, name, contact, street, town, phone, days to pay, note, since, last invoice, owes |
+| `INVOICES.CSV` | number, date, customer number, name, reference, without tax, tax, total, paid, to be paid before |
+| `PAYMENTS.CSV` | number of the invoice, date, customer number, name, amount, how |
+
+Dates look like 20261231. For invoices and payments the program asks from which day to which day. Close VICE and copy a file from the disk with `c1541 -attach build/shop.d64 -read invoices.csv invoices.csv`. When you open it, choose the comma, and code
+page 437 for letters with an accent.
+
+**To learn from:** a program that is bigger than the memory. Its six parts are programs of their own that start each other with `RUN`, and `common.prg` has what they all need. `writefile.prg` has `COPY TO ... DELIMITED`.
 
 ## DBU
 

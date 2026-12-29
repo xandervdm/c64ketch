@@ -25,7 +25,7 @@ python3 tools/font.py build/ketch-font.bin || exit 1
 python3 tools/checkcalls.py || exit 1
 PARTS="ketch.open=build/ketchopen.prg ketch.index=build/ketchindex.prg ketch.save=build/ketchsave.prg ketch.big=build/ketchbig.prg ketch.merge=build/ketchmerge.prg ketch.print=build/ketchprint.prg ketch.files=build/ketchfiles.prg ketch.copy=build/ketchcopy.prg"
 GAME=ketch.game=build/ketchgame.prg       # only for programs with sprites, lines and the like
-for p in samples/customer samples/look samples/guess samples/catch samples/bounce samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods samples/shop/invoice samples/shop/money samples/trader/trader samples/letters/letters bench/bench; do
+for p in samples/customer samples/look samples/guess samples/catch samples/bounce samples/hello samples/orders samples/big samples/menu samples/dbu/dbu samples/shop/shop samples/shop/people samples/shop/goods samples/shop/invoice samples/shop/money samples/shop/pcfiles samples/trader/trader samples/letters/letters bench/bench; do
     python3 compiler/ketch.py $p.prg || exit 1
 done
 python3 tools/shorten.py samples/big.dbf build/big.dbf 1500
@@ -58,8 +58,8 @@ for p in letters.kr letters.kl letdata.kp letintro.kp letfield.kp letround.kp le
 python3 tools/disk.py -keep build/letters.d64 letters=build/letters.c64.prg $LETTERS $DBU $PARTS $GAME || exit 1
 # The shop: what was entered on its disk stays there. (No room for DBU)
 SHOP=""
-for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp money.kr money.kl money-db.kp payin.kp payone.kp paylist.kp owing.kp tobuy.kp totals.kp; do SHOP="$SHOP $p=build/$p"; done
-python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf exinv.dbf=samples/shop/exinv.dbf exline.dbf=samples/shop/exline.dbf expay.dbf=samples/shop/expay.dbf $PARTS || exit 1
+for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp money.kr money.kl money-db.kp payin.kp payone.kp paylist.kp owing.kp tobuy.kp totals.kp pcfiles.kr pcfiles.kl writefile.kp; do SHOP="$SHOP $p=build/$p"; done
+python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf exinv.dbf=samples/shop/exinv.dbf exline.dbf=samples/shop/exline.dbf expay.dbf=samples/shop/expay.dbf $PARTS ketch.text=build/ketchtext.prg || exit 1
 # Cargo Cove, and the speed test that came before it (build/cove.d64). -d puts all their files on the disk
 python3 compiler/ketch.py samples/cargo/cargo.prg -d || exit 1
 python3 compiler/ketch.py bench/cove.prg -d || exit 1

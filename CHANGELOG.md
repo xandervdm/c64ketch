@@ -22,6 +22,7 @@ For programs that were written for Clipper. Compile your programs again to use i
 **New**
 - A whole condition or calculation in a macro: `SET FILTER TO &f`, `COUNT FOR &f`, `IF &f`, `x = &(a + b)`. The C64 translates it. `TYPE(f)` tells if it is right, and `EXTERNAL` names functions that are only used in such a text
 - `COPY TO name SDF` or `DELIMITED`, and `APPEND FROM` with these: text files, to exchange data with programs on a PC. They need KETCH.TEXT, which the compiler puts on the disk
+- The shop: *(F)iles for the PC*, articles, customers, invoices and payments for a spreadsheet
 - `ADIR()`: `?`, more than one `*`, `*.*` for all files, and no pattern at all
 - DBU: (O)nly, (W)rite it yourself: your own condition. It also takes less memory
 - `@ ... BOX`, `@ r, c` alone, `TEXT` ... `ENDTEXT`, `CLEAR GETS`, `PROMPT ... MESSAGE`, `SET MESSAGE`, `ISCOLOR()`, `INDEXEXT()`

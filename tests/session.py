@@ -604,7 +604,7 @@ SHOP = os.path.join(ROOT, 'samples/shop')
 
 
 def shop(name, keys, disk, more=()):
-    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods', 'invoice', 'money')], keys, disk, more,
+    return chain(name, [(n, open(os.path.join(SHOP, n + '.prg')).read()) for n in ('shop', 'people', 'goods', 'invoice', 'money', 'pcfiles')], keys, disk, more,
                  ketch.finder(os.path.join(SHOP, 'none.prg')), end='waits for a key')[:2]
 
 
@@ -699,6 +699,33 @@ report = f['REPORT.TXT'].decode('cp437')
 check('a list in a file: the last one only', 'All together' in report and '1,745.00' in report and 'Totals and GST' not in report, report)
 s, f = shop('nopay', 'n' + begin + '{SRET}pp{SNAP}{RET}l{SNAP}{RET}os{SNAP}{RET}ws{SNAP}{RET}t{RET}{RET}s{SNAP}', examples)
 check('nothing yet', 'Everything is paid' in s[0] and 'no payments yet' in s[1] and 'enough of everything' in s[2] and 'Together' in s[3] and 'Together' in s[4], s)
+# files for the PC
+import csv, io
+def csv_of(d):
+    assert d[-3:] == b'\r\n\x1a', d[-5:]
+    return list(csv.reader(io.StringIO(d[:-1].decode('cp437'), newline='')))
+plain = lambda r, names: [r[n].strip() for n in names]
+tables = dict(now)
+for drive in (), ('-1541',), ('-sd',):
+    s, f = shop('pcfiles', begin + 'f{SNAP}a{RET}c{RET}i01/11/2026{RET}30/11/2026{RET}{SNAP}{RET}p01/11/2026{RET}{RET}{RET}an{SNAP}ay{SNAP}{RET}i01/01/2020{RET}02/01/2020{RET}{SNAP}{RET}l{SNAP}', kept, drive)
+    check('the menu of the files', '(I)nvoices' in s[0] and 'Files for the PC' in s[0], s[0])
+    for name, t in ('ARTICLES.CSV', 'article.dbf'), ('CUSTOMERS.CSV', 'customer.dbf'):
+        rows_ = table(tables[t])
+        check(name, csv_of(f[name]) == [plain(r, list(r)[1:]) for r in rows_], f[name][:300])
+    names = ('NUMBER', 'DAY', 'CUSTNO', 'NAME', 'REF', 'NET', 'TAX', 'TOTAL', 'PAID', 'DUE')
+    want = [plain(r, names) for r in table(tables['invoice.dbf']) if r['KIND'] == 'I' and not r['deleted'] and '20261101' <= r['DAY'] <= '20261130']
+    check('INVOICES.CSV', want and csv_of(f['INVOICES.CSV']) == want and 'with %d lines' % len(want) in s[1], (s[1], f['INVOICES.CSV']))
+    names = ('INVOICE', 'DAY', 'CUSTNO', 'NAME', 'AMOUNT', 'HOW')
+    want = [plain(r, names) for r in table(tables['payment.dbf']) if '20261101' <= r['DAY'] <= '20261130']      # (it remembers the dates)
+    check('PAYMENTS.CSV', want and csv_of(f['PAYMENTS.CSV']) == want, f['PAYMENTS.CSV'])
+    check('replace it or not', '(F)iles' not in s[2] and '(I)nvoices' in s[2] and 'ARTICLES.CSV is on the disk' in s[3], s[2] + s[3])
+    check('no invoices then', 'nothing between these dates' in s[4], s[4])
+    check('back in the menu', '(E)xample, or empty' in s[5], s[5])
+room = ('rest', bytes(254 * 270))
+s, f = shop('pcfull', begin + 'fa{SNAP}{RET}c{SNAP}{RET}', kept + [room])
+check('no room for a file', 'NOT WRITTEN: 72' in s[0] + s[1] and ('ARTICLES.CSV' in f) + ('CUSTOMERS.CSV' in f) < 2, s[0] + s[1])
+s, f = shop('pcnone', 'n' + begin + '{SRET}fa{SNAP}{RET}i{RET}{RET}{SNAP}{RET}', examples)
+check('nothing to write', 'nothing to write yet' in s[0] and 'nothing between' in s[1] and not any(n.endswith('.CSV') for n in f), s)
 s, f = shop('oldshop', begin + 'pp{RET}{RET}{RET}bpp{RET}{RET}{RET}b{STOP}l{SNAP}', [k for k in kept if k[0] != 'payment.dbf'])
 check('a disk from before there were payments', '1006' in s[0] and '509.00' in s[0], s[0])
 
@@ -706,7 +733,7 @@ s, f = shop('oldshop2', begin + 'qq{SNAP}', [k for k in kept if k[0] not in ('pa
 check('a disk from before there were invoices', 'New (Q)uote' in s[0] and 'INVOICE.DBF' in f, s[0])
 # On the disk of build.sh every program has its own files: a .KP file only works with the program that it was made for
 names = []
-for n in ('shop', 'people', 'goods', 'invoice', 'money'):
+for n in ('shop', 'people', 'goods', 'invoice', 'money', 'pcfiles'):
     c = ketch.Compiler(open(os.path.join(SHOP, n + '.prg')).read(), ketch.finder(os.path.join(SHOP, n + '.prg')), n.upper())
     c.compile()
     names += [p for p, _ in c.parts]
