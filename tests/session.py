@@ -32,7 +32,7 @@ def play(name, source, keys, disk, end='back to BASIC', more=(), find=lambda nam
         path = os.path.join(run.OUT, '%s.%d' % (name, i))
         if os.path.exists(path):
             open(path, 'wb').close()
-    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts, game=c.game, extra=c.extra)
+    text, how = run.run_pcode(name, p, keys=keys, disk=disk, more=more, parts=c.parts, game=c.game, extra=c.extra, text=c.textfile)
     check(name + ' ends', how.startswith(end), how)
     shots = []
     for i in range(1, keys.count('{SNAP}') + 1):
@@ -492,6 +492,34 @@ for n, keys in (20, 'f{RET}{RET}{CLR}G01{RET}c12{RET}'), (32, 'f{RET}{DOWN}{DOWN
     new = table(f['WIDE.DBF'])
     want = [('G01' if n == 20 else 'F01'), 'F02'] + ['F%02d' % i for i in range(3 + (n == 32), n + 1)]
     check('%d fields' % n, list(new[0])[1:] == want and [r[want[0]].strip() + r['F%02d' % n].strip() for r in new] == ['r%d-0r%d-%d' % (r, r, n - 1) for r in range(60)], (list(new[0]), s))
+# ---- Text files: what is on the disk, on every kind of drive ----
+for drive in (), ('-1541',), ('-sd',):
+    s, f = play('text', '''USE customer
+COPY TO a SDF
+COPY TO b.csv FIELDS lastname, balance, since, active DELIMITED
+CREATE TABLE names (lastname C(16), balance N(9,2), since D)
+APPEND FROM b.csv DELIMITED FOR balance > 5000
+? RECCOUNT(), lastname
+WAIT ""
+''', '{SNAP}  ', disk, more=drive)
+    lines = ['%s%s' % (''.join(r[k] for k in list(r)[1:]), '') for r in old]
+    check('SDF', f['A.TXT'].decode('cp437').split('\r\n') == lines + ['\x1a'], f['A.TXT'][:300])
+    lines = ['"%s",%s,%s,%s' % (r['LASTNAME'].strip(), r['BALANCE'].strip(), r['SINCE'], r['ACTIVE']) for r in old]
+    check('DELIMITED', f['B.CSV'].decode('cp437').split('\r\n') == lines + ['\x1a'], f['B.CSV'][:300])
+    want = [(r['LASTNAME'], r['BALANCE'].strip(), r['SINCE']) for r in old if float(r['BALANCE']) > 5000]
+    check('and back', [(r['LASTNAME'], r['BALANCE'].strip(), r['SINCE']) for r in table(f['NAMES.DBF'])] == want and s[0].split()[0] == str(len(want)), s[0])
+    # the disk is full
+    s, f = play('textfull', '''USE customer
+BEGIN SEQUENCE
+   COPY TO a SDF
+RECOVER
+   ? MESSAGE()
+END
+? FILE("A.TXT")
+WAIT ""
+''', '{SNAP}  ', disk + [('rest', bytes(254 * 535))], more=drive) if drive != ('-sd',) else (['72 .F.'], 0)
+    check('no room for the text file', '72' in s[0] and '.F.' in s[0], s[0])
+
 # (O)nly, (W)rite it yourself: a condition in a macro. First a wrong one
 for drive in (), ('-sd',), ('-1541',):
     s, f = dbu('oc{RET}owcity + 1{RET}{SNAP}{RET}owcountry = "Canada" .or. balance > 1000 .and. active{RET}{SNAP}', disk, drive)

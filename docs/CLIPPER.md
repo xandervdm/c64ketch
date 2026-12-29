@@ -58,7 +58,8 @@ Besides the language itself, tables, forms and menus:
 | `INDEX ON lastname` | `INDEX ON UPPER(lastname)`, and `SEEK` with capitals |
 | `SET INDEX TO one, two` | one index at a time; the others are made again when they are opened |
 | memo fields, `MEMOEDIT()`, `MEMOREAD()` | a second table, with a record for each line |
-| `FOPEN()`, `FREAD()`, `COPY TO ... SDF` | a table |
+| `FOPEN()`, `FREAD()` | a table |
+| `DELIMITED WITH '` | the character between quotes: `DELIMITED WITH "'"` |
 | `RUN` a DOS command | not possible; `RUN` starts another Ketch program |
 | `SET CONFIRM OFF` | leave it out: a full field waits for RETURN |
 | networks | leave it out: nobody else is using the disk |

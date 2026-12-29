@@ -1,0 +1,26 @@
+         6
+[  Smit]         12.50 31/12/2026 .T. [abc]
+[a "b" ]         -3.46 31/12/2026 .F. [x,y]
+[longer]          0.00   /  /     .F. [abc]
+[      ]          1.00   /  /     .F. [   ]
+[only  ]          0.00   /  /     .F. [   ]
+[last  ]          1.01   /  /     .F. [ope]
+         3
+[Smith ]         12.50 31/12/2026 .T. [abc]
+[ab    ]          0.00   /  /     .F. [   ]
+[abcdef]          0.00   /  /     .F. [xyz]
+         2
+[Smith ]         12.50 31/12/2026 .T. [abc]
+[Jones ]          7.00   /  /     .F. [   ]
+         3          1 Smith
+         4
+         5
+62,FILE NOT FOUND,00,00
+wrong type
+63,FILE EXISTS,00,00
+         5 Smith
+wrong:          0
+Dubois                  420.0 05/12/1986 .T.
+O'Brien                 785.4 02/06/1987 .T.
+.T. .T.         -7
+.T. .T.         -7

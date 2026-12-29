@@ -1119,7 +1119,7 @@ out of any number of procedures.
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
 | Error in place 1234 | the file with the line numbers (`.KL`) isn't on the disk. `ketch.py -l` lists the places |
-| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY, KETCH.GAME, KETCH.EXTRA or a .KP file isn't on the disk, or comes from another build |
+| A file of the program ... | KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES, KETCH.COPY, KETCH.GAME, KETCH.EXTRA, KETCH.TEXT or a .KP file isn't on the disk, or comes from another build |
 | 62,FILE NOT FOUND and the like | what the drive said |
 
 ---
@@ -1145,6 +1145,7 @@ The details are in `REFERENCE.md`.
 | `ACCEPT [text] TO name` | let the user type a line |
 | `APPEND BLANK` | add an empty record |
 | `APPEND FROM table [scope]` | add the records of another table |
+| `APPEND FROM file [scope] SDF` or `DELIMITED` | ... or the lines of a text file |
 | `AVERAGE values TO names [scope]` | the average of all records |
 | `CLEAR` | make the screen empty |
 | `BEGIN SEQUENCE` · `RECOVER` · `END` | catch errors |
@@ -1158,6 +1159,7 @@ The details are in `REFERENCE.md`.
 | `COPY FILE file TO file` | copy a file |
 | `COPY STRUCTURE [EXTENDED] TO name` | an empty table with the same fields; or a table that tells what the fields are |
 | `COPY TO name [FIELDS names] [scope]` | copy records to a new table |
+| `COPY TO file ... SDF` or `DELIMITED` | ... or to a text file, for a PC program |
 | `COUNT TO name [scope]` | count records |
 | `CREATE TABLE name (field type(length, decimals), ...)` | make a table and open it |
 | `CREATE name [FROM table]` | make a table from a list of its fields; or an empty list |

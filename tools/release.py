@@ -6,7 +6,7 @@ of the author's own gets in: no tables that were filled in while testing, and no
 import os, re, shutil, subprocess, sys, tempfile, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUNTIME = ['ketch-rt.prg', 'ketch-font.bin', 'ketchram.prg'] + ['ketch%s.prg' % p for p in ('open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy', 'game', 'extra')]
+RUNTIME = ['ketch-rt.prg', 'ketch-font.bin', 'ketchram.prg'] + ['ketch%s.prg' % p for p in ('open', 'index', 'save', 'big', 'merge', 'print', 'files', 'copy', 'game', 'extra', 'text')]
 DISKS = ['ketch', 'orders', 'games', 'menu', 'dbu', 'shop', 'trader', 'letters', 'cargo', 'big']
 git = lambda *a: subprocess.run(['git', '--no-optional-locks', '-C', ROOT, *a], check=True, capture_output=True, text=True).stdout
 

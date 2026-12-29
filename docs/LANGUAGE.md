@@ -172,7 +172,7 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
   disk from then on.
 - Tables with **more than 200 records** keep the index on the disk. After changes to the field of the index, the
   next `SEEK`, `GO TOP` or `GO BOTTOM` first saves everything. On a stock 1541 a `SEEK` in a big table takes some 2 to 5 seconds.
-- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from, and KETCH.GAME if it uses LINE, PLOT, SHAPE, SPRITE, MOVESPRITE, HIT, GLIDE, JOY or SOUND, and KETCH.EXTRA for SAVE SCREEN, SAVESCREEN, SCROLL, ALIAS, INDEXKEY and NEXTKEY. Parts of the runtime are
+- **KETCH.OPEN, KETCH.INDEX, KETCH.SAVE, KETCH.BIG, KETCH.MERGE, KETCH.PRINT, KETCH.FILES and KETCH.COPY** must be on the disk the program came from, and KETCH.GAME if it uses LINE, PLOT, SHAPE, SPRITE, MOVESPRITE, HIT, GLIDE, JOY or SOUND, and KETCH.EXTRA for SAVE SCREEN, SAVESCREEN, SCROLL, ALIAS, INDEXKEY and NEXTKEY, and KETCH.TEXT for SDF and DELIMITED. Parts of the runtime are
   loaded from there: KETCH.INDEX for `INDEX ON` and `PACK`, KETCH.SAVE at the first change to a table, KETCH.MERGE for `SET INDEX`, KETCH.FILES for `FILE()`, KETCH.BIG and KETCH.MERGE
   for indexes that stay on the disk. It saves time to open all tables first, and then the indexes.
 - **Dates** are DD/MM/YYYY at the start (`SET DATE BRITISH`), always with four digits of the year. ANSI is YYYY-MM-DD.
@@ -192,7 +192,8 @@ give Clipper's numbers (RUN/STOP 27, RETURN 13).
 - **`KEYBOARD`** keeps at most 80 keys.
 - **`RANDOM(n)`** isn't in Clipper: a whole number from 1 to n.
 - **A new file never replaces an old one.** `CREATE`, `COPY` and `RENAME` stop with "FILE EXISTS" (Clipper overwrites without asking). Use `ERASE` first.
-- `COPY TO` and `APPEND FROM` work with tables only, not with `SDF` or `DELIMITED`. They read the records twice: once to count them. `APPEND FROM` writes the whole
+- `COPY TO` and `APPEND FROM` with `SDF` or `DELIMITED [WITH "c" | BLANK]` make and read text files, `.TXT` if there is no ending: textfile.h. The character of `WITH` must be between quotes; in a text it is written twice.
+- `COPY TO` and `APPEND FROM` read the records twice: once to count them. `APPEND FROM` writes the whole
   table to a new file, so the disk needs room for that, and goes to the first record. Fields with the same name are copied, and changed to the other kind if needed.
 - An open file can't be erased or renamed. `ERASE` and `RENAME` need the whole name: `ERASE old.dbf`.
 - `ADIR(pattern, array)` only gives the names, not the sizes and dates.

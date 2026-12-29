@@ -54,7 +54,7 @@ FUNCTIONS = {
     'FIELDSIZE': (1, 1), 'FIELDDECI': (1, 1), 'DATE': (0, 1), 'ERROR': (0, 0), 'MESSAGE': (0, 0), 'PEEK': (1, 1),
     'POKE': (2, 2), 'GLIDE': (5, 5),
     'SPRITE': (1, 6), 'SHAPE': (1, 3), 'HIT': (2, 2), 'JOY': (2, 2), 'SOUND': (2, 4), 'PLOT': (2, 3), 'LINE': (4, 5), 'MOVESPRITE': (4, 5),
-    '_GETLINE': (4, 4), '_PUTLINE': (4, 4), '(ALIAS)': (2, 2), '(INDEXKEY)': (2, 2), 'NEXTKEY': (0, 0),
+    '_GETLINE': (4, 4), '_PUTLINE': (4, 4), '(ALIAS)': (2, 2), '(INDEXKEY)': (2, 2), 'NEXTKEY': (0, 0), '_TEXTFILE': (3, 3),
 }
 FUNCTION_NO = {n: i for i, n in enumerate(FUNCTIONS)}
 SAME_FUNCTION = {'RTRIM': 'TRIM', 'SUBS': 'SUBSTR', 'REPL': 'REPLICATE', 'RECCOUNT': 'LASTREC', 'FIELDNAME': 'FIELD'}
@@ -86,6 +86,7 @@ OP = {n: i for i, n in enumerate(OPS)}
 # What FILES does (runtime/files.h), and how many values it takes from the stack
 FILES = {'NEW_FIELDS': (0, 3), 'NEW_FROM': (1, 1), 'NEW_SAME': (2, 1), 'NEW_LIST': (3, 1), 'FILE_ERASE': (4, 1), 'FILE_RENAME': (5, 2),
          'FILE_COPY': (6, 2), 'COPY_BEGIN': (9, 3), 'COPY_RECORD': (10, 1), 'COPY_END': (11, 1), 'APPEND_BEGIN': (12, 1), 'APPEND_RECORD': (13, 1), 'APPEND_END': (14, 0)}
+TEXT_FILE = ['READ', 'WRITE', 'PUT', 'GET', 'KEEP', 'END', 'ENDWRITE']         # as in runtime/textfile.h
 COMPARE = {'=': 'EQ', '==': 'SAME', '<>': 'NE', '#': 'NE', '!=': 'NE', '<': 'LT', '<=': 'LE', '>': 'GT',
            '>=': 'GE', '$': 'IN'}
 
@@ -227,6 +228,8 @@ class Compiler:
         self.messages = False                   # does this file have PROMPT ... MESSAGE? Then its menus are those of compiler/library/_menu.prg
         self.head_end = 0                       # where the code ends that the compiler puts before the program
         self.extra = False                      # ... or KETCH.EXTRA (SAVE SCREEN, ALIAS() ...)?
+        self.sequences = self.appends_text = self.reread = False        # see record_again()
+        self.textfile = False                   # ... or KETCH.TEXT (SDF, DELIMITED)?
         self.game = False                       # does it need KETCH.GAME (sprites, lines ...) on the disk?
         self.begin_proc('')
 
@@ -1047,10 +1050,12 @@ class Compiler:
             if not missing:
                 names, careful = self.nameless and self.readvar, self.loose_counters and self.uses > 0
                 if names or (careful and not self.careful):         # once more, with the names of LOCALs in the GETs, or see counter()
-                    return self.once_more(names, careful, self.pool)
+                    return self.once_more(names, careful, self.pool, self.reread)
+                if self.sequences and self.appends_text and not self.reread:
+                    return self.once_more(self.readvar, self.careful, self.pool, True)
                 return self.link()
             if {'(MACRO)', '__VALUE', '__TYPE'} & set(missing):                    # it needs the reserve
-                return self.once_more(self.readvar, self.careful, True)
+                return self.once_more(self.readvar, self.careful, True, self.reread)
             # (the last: the table of functions in it must have them all)
             name = next((n for n in missing if n != '_SCAN'), '_SCAN')
             text, on_disk, k, library = self.find(name), name, 2, False
@@ -1072,9 +1077,9 @@ class Compiler:
             if self.procs[name] not in self.starts:
                 raise Error('there is no PROCEDURE %s in it' % name, name)
 
-    def once_more(self, names, careful, pool):
+    def once_more(self, names, careful, pool, reread):
         self.__init__(self.source, self.find, self.first_name, self.taken)
-        self.readvar, self.careful, self.pool = names, careful, pool
+        self.readvar, self.careful, self.pool, self.reread = names, careful, pool, reread
         return self.compile()
 
     def compile_file(self, name, text, disk, library=False):
@@ -1533,6 +1538,19 @@ class Compiler:
         b['out'].append(self.emit_jump('JMP'))
         self.patch(b['next'])
         b['next'] = None
+        self.record_again()
+
+    def record_again(self):
+        """After an error in APPEND FROM name SDF a line of that file is in the memory of the record. So read the record again"""
+        self.sequences = True
+        if self.reread:
+            self.emit('FUNC', FUNCTION_NO['FCOUNT'], 0)     # (is there a table?)
+            self.emit('INT', 0)
+            self.emit('GT')
+            out = self.emit_jump('JF')
+            self.emit('FUNC', FUNCTION_NO['RECNO'], 0)
+            self.emit('GO')
+            self.patch(out)
 
     def do_end(self):
         """END is good for every block but FOR"""
@@ -1543,6 +1561,8 @@ class Compiler:
         if not b['recover']:
             self.emit('SEQEND')
         self.close(b)
+        if not b['recover']:
+            self.record_again()
 
     def do_endsequence(self):
         self.do_end()
@@ -2330,6 +2350,7 @@ class Compiler:
             raise Error('TO expected')
         ends = ('FIELDS', 'STRUCTURE', 'SDF', 'DELIMITED', 'FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD')
         name = self.i
+        kind = None if what else self.text_kind('COPY TO')
         keep = len(self.code)
         self.file(*ends)
         if not what and self.words('STRUCTURE'):
@@ -2337,8 +2358,6 @@ class Compiler:
         if what:
             self.emit('COMMIT')
             return self.file_op(what)
-        if self.word('SDF') or self.word('DELIMITED'):
-            raise Error('COPY TO makes a table only: SDF and DELIMITED are not there yet')
         del self.code[keep:]
         fields = []
         if self.words('FIELDS'):
@@ -2350,6 +2369,11 @@ class Compiler:
         self.find_scope()
         if not self.at_scope():
             self.end_of_line()
+        if kind is not None:
+            self.i = name
+            self.text_copy(kind, fields)
+            self.i = len(self.toks)
+            return
 
         def again(what):                                # the name of the file once more
             self.i = name
@@ -2369,16 +2393,129 @@ class Compiler:
         again('COPY_END')
         self.i = len(self.toks)
 
+    # ---- Text files: SDF and DELIMITED (textfile.h) ----
+
+    def text_kind(self, what):
+        """SDF or DELIMITED [WITH ...] in this statement? Takes it out of it, and returns the character around texts ('' for SDF), or None"""
+        for i in range(self.i + 1, len(self.toks)):
+            if self.toks[i] in (('name', 'SDF'), ('name', 'DELIMITED')) and self.ends_value(self.toks[i - 1]):
+                break
+        else:
+            return None
+        n, kind = 1, '' if self.toks[i][1] == 'SDF' else '"'
+        if kind and self.peek(i + 1 - self.i) == ('name', 'WITH'):
+            t = self.peek(i + 2 - self.i)
+            j = 0
+            if t == ('op', '('):
+                j, t = 2, self.peek(i + 3 - self.i)
+                if self.peek(i + 4 - self.i) != ('op', ')'):
+                    t = ('', '')
+            n = 3 + j
+            if t == ('name', 'BLANK') and not j:
+                if what == 'COPY TO':
+                    raise Error('DELIMITED WITH BLANK is for APPEND FROM only')
+                kind = ' '
+            elif t[0] == 'text' and len(t[1].encode('cp437', 'replace')) == 1 and t[1] not in ' ,':
+                kind = t[1]
+            else:
+                raise Error('DELIMITED WITH wants one character between quotes, or BLANK')
+        del self.toks[i:i + n]
+        return kind
+
+    def text_file(self, what, a=None, b=''):
+        """Call _TEXTFILE(a, b, what); a: a function that puts it on the stack"""
+        if a:
+            a()
+        else:
+            self.text('')
+        data = b.encode('cp437', 'replace')
+        self.emit('TEXT', len(data), *data)
+        self.emit('INT', TEXT_FILE.index(what))
+        self.emit('FUNC', FUNCTION_NO['_TEXTFILE'], 3)
+        self.textfile = True
+        if what != 'GET':
+            self.emit('POP')
+
+    def text_copy(self, kind, fields):
+        name = self.i
+
+        def file():
+            self.i = name
+            self.file('FIELDS', 'FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD')
+        self.emit('COMMIT')
+        self.text_file('WRITE', file)
+        self.records(lambda: self.text_file('PUT', lambda: self.emit('TEXT', len(fields), *fields), kind), True)
+        self.text_file('ENDWRITE', file)
+
+    def text_append(self, kind):
+        """The lines are counted first, as in append_from(). Each line is in the memory of the selected table when FOR and WHILE look at it"""
+        name = self.i
+        self.appends_text = True
+
+        def file():
+            self.i = name
+            self.file('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD')
+        keep = len(self.code)
+        file()
+        del self.code[keep:]
+        self.find_scope()
+        if not self.at_scope():
+            self.end_of_line()
+        if 'RECORD' in self.scope:
+            raise Error('APPEND FROM a text file: RECORD is not possible')
+
+        def lines(body):
+            self.text_file('READ', file)
+            if 'NEXT' in self.scope:
+                self.part('NEXT')
+                self.store(self.hidden(0))
+            top, out = len(self.code), []
+            if 'NEXT' in self.scope:
+                self.load(self.hidden(0))
+                self.emit('INT', 0)
+                self.emit('GT')
+                out.append(self.emit_jump('JF'))
+                self.load(self.hidden(0))
+                self.emit('INT', 1)
+                self.emit('SUB')
+                self.store(self.hidden(0))
+            self.text_file('GET', None, kind)
+            out.append(self.emit_jump('JF'))
+            for w in 'WHILE', 'FOR':
+                if w in self.scope:
+                    self.part(w)
+                    at = self.emit_jump('JF')
+                    if w == 'WHILE':
+                        out.append(at)
+                    else:
+                        self.code[at:at + 2] = top.to_bytes(2, 'little')
+            body()
+            self.emit_jump('JMP', top)
+            for at in out:
+                self.patch(at)
+            self.text_file('END')
+        self.emit('COMMIT')
+        self.emit('INT', 0)
+        self.store(self.hidden(1))
+        lines(lambda: self.add(self.hidden(1), 1))
+        self.load(self.hidden(1))
+        self.file_op('APPEND_BEGIN')
+        lines(lambda: self.text_file('KEEP'))
+        self.file_op('APPEND_END')
+        self.emit('PACK', 0)                            # (open the new file)
+        self.i = len(self.toks)
+
     def append_from(self):
         """The records of the other table are written behind those of this one, in a new file"""
+        kind = self.text_kind('APPEND FROM')
+        if kind is not None:
+            return self.text_append(kind)
         self.uses += 1
         self.emit('FUNC', FUNCTION_NO['SELECT'], 0)
         self.store(self.hidden(3))
         self.emit('INT', 0)
         self.emit('SELECT')
         self.file('FOR', 'WHILE', 'ALL', 'REST', 'NEXT', 'RECORD', 'SDF', 'DELIMITED')
-        if self.word('SDF') or self.word('DELIMITED'):
-            raise Error('APPEND FROM reads a table only: SDF and DELIMITED are not there yet')
         self.emit('USE')
         self.emit('FUNC', FUNCTION_NO['SELECT'], 0)
         self.store(self.hidden(4))
@@ -2903,7 +3040,7 @@ def one_program(source, args, out, taken=()):
               'the line numbers, for messages' if n.endswith('.KL') else 'loaded when it is called'))
     if not only:
         open(os.path.join(folder, name.lower() + '.kr'), 'wb').write(b'KR' + pcode)         # for RUN name in another program
-    game = [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p, needed in (('game', c.game), ('extra', c.extra)) if needed]
+    game = [('ketch.' + p, os.path.join(build, 'ketch%s.prg' % p)) for p, needed in (('game', c.game), ('extra', c.extra), ('text', c.textfile)) if needed]
     return [(name, out)] + game + [(n, os.path.join(folder, n.lower())) for n, _ in c.parts] + [(name + '.KR', os.path.join(folder, name.lower() + '.kr'))]
 
 

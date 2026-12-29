@@ -34,7 +34,7 @@ using namespace Soft80;
 #pragma region(main, 0x0880, 0x9650, , , {code, data})
 // THE SLOT. Ten parts of the runtime take turns here: KETCH.OPEN opens tables, KETCH.INDEX makes small indexes and
 // writes new files, KETCH.PRINT prints, KETCH.SAVE saves both, KETCH.BIG makes indexes that stay on the disk, and KETCH.MERGE puts changes in
-// them; KETCH.FILES makes and erases tables, KETCH.COPY copies records; KETCH.GAME draws, and has sprites, joystick and sound; KETCH.EXTRA is for Clipper programs. The first is in the program file already; else use_part() loads them.
+// them; KETCH.FILES makes and erases tables, KETCH.COPY copies records; KETCH.GAME draws, and has sprites, joystick and sound; KETCH.EXTRA is for Clipper programs, KETCH.TEXT for text files. The first is in the program file already; else use_part() loads them.
 // Each begins with a stamp, the time of the build, which must be the same everywhere.
 #define SLOT_START 0x9650
 #define SLOT_END   0xa2d0
@@ -88,6 +88,11 @@ using namespace Soft80;
 #pragma section(p10code, 0)
 #pragma section(p10data, 0)
 #pragma region(part10, 0x9650, 0xa2d0, , 12, {p10stamp, p10code, p10data})
+#pragma overlay(ketchtext, 13)
+#pragma section(p11stamp, 0)
+#pragma section(p11code, 0)
+#pragma section(p11data, 0)
+#pragma region(part11, 0x9650, 0xa2d0, , 13, {p11stamp, p11code, p11data})
 // Not in the program: see all_functions()
 #pragma overlay(ketchghost, 10)
 #pragma section(ghost, 0)
@@ -1666,9 +1671,11 @@ __export const char stamp8[] = STAMP;
 __export const char stamp9[] = STAMP;
 #pragma data(p10stamp)
 __export const char stamp10[] = STAMP;
+#pragma data(p11stamp)
+__export const char stamp11[] = STAMP;
 #pragma data(data)
 
-enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT, PART_FILES, PART_COPY, PART_GAME, PART_EXTRA };
+enum { PART_NONE, PART_OPEN, PART_SAVE, PART_BIG, PART_INDEX, PART_MERGE, PART_PRINT, PART_FILES, PART_COPY, PART_GAME, PART_EXTRA, PART_TEXT };
 __export byte part_now = PART_OPEN;     // (has a value, so RUN doesn't clear it)
 static const byte LFN_PART = 5;
 void release_index();
@@ -1694,7 +1701,7 @@ __noinline bool load_part(byte p) {
     if (part_now == p) return true;
     part_now = PART_NONE;
     static char name[12] = "KETCH.OPEN\0";              // (filled in here: that takes less room)
-    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINTFILESCOPY\0GAME\0EXTRA" - 5 + p * 5, 5);
+    memcpy(name + 6, "OPEN\0SAVE\0BIG\0\0INDEXMERGEPRINTFILESCOPY\0GAME\0EXTRATEXT" - 5 + p * 5, 5);
     if (!read_file(name, SLOT_START, (char*)SLOT_START, SLOT_END - SLOT_START)) return false;
     for (byte i = 0; i < sizeof(stamp); i++)
         if (((const char*)SLOT_START)[i] != stamp[i]) return false;
@@ -2043,7 +2050,7 @@ enum { F_SUBSTR, F_UPPER, F_LOWER, F_TRIM, F_LTRIM, F_ASC, F_VAL, F_AT, F_RAT, F
        F_ASCAN, F_ASORT, F_ACOPY, F_ADEL, F_AINS, F_FCOUNT, F_FIELD, F_TYPE, F_UPDATED, F_READVAR, F_RANDOM, F_ADIR, F_VALTYPE, F_FIELDSIZE,
        F_FIELDDECI, F_DATE, F_ERROR, F_MESSAGE, F_PEEK, F_POKE,
        F_GLIDE, F_SPRITE, F_SHAPE, F_HIT, F_JOY, F_SOUND, F_PLOT, F_LINE, F_MOVESPRITE,         // from F_GLIDE on: KETCH.GAME
-       F_GETLINE, F_PUTLINE, F_ALIAS, F_INDEXKEY, F_NEXTKEY };         // from F_GETLINE on: KETCH.EXTRA
+       F_GETLINE, F_PUTLINE, F_ALIAS, F_INDEXKEY, F_NEXTKEY, F_TEXTFILE };  // from F_GETLINE on: KETCH.EXTRA, the last one: KETCH.TEXT
 static void transform(byte x, byte y);
 static void range(byte x);
 static byte inkey(bool waits, word jiffies);
@@ -2461,6 +2468,7 @@ char line[84];                          // what is printed or edited
 #include "forms.h"
 #include "printer.h"
 #include "extra.h"
+#include "textfile.h"
 #include "files.h"
 #include "game.h"
 __noinline void print_part(byte what, byte x) { if (use_part(PART_PRINT)) printing(what, x); }
@@ -2661,6 +2669,7 @@ __noinline static void do_FUNC() {
     if (f == F_LEN && vT[x] == 'C') { set_int(x, vD[x]); return; }
     if (f == F_PEEK) { set_int(x, *(volatile byte*)int_of(x)); return; }
     if (f < F_GLIDE) function(f, ip[-1]); else if (f < F_GETLINE) { if (use_part(PART_GAME)) game(); }
+    else if (f == F_TEXTFILE) { if (use_part(PART_TEXT)) text_file(); }
     else if (use_part(PART_EXTRA)) extra();
 }
 __noinline static void do_PRINT() {

@@ -285,7 +285,7 @@ A name has at most 16 characters with its ending. Capitals make no difference. W
 | `NAME.KR` | the same program for `RUN` from another Ketch program |
 | `*.KP` | procedures from other files, loaded when they are called. They belong to one program |
 | `NAME.KL` | the line numbers, for messages. Without it the message has a "place" instead of a line |
-| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk, `KETCH.GAME` for a program with [graphics](#graphics-and-sound), and `KETCH.EXTRA` for one with `SAVE SCREEN`, `SAVESCREEN()`, `SCROLL()`, `ALIAS()`, `INDEXKEY()` or `NEXTKEY()`. The compiler sees which |
+| `KETCH.*` | parts of Ketch itself, loaded when they are needed: all 8 must be on the disk, `KETCH.GAME` for a program with [graphics](#graphics-and-sound), and `KETCH.EXTRA` for one with `SAVE SCREEN`, `SAVESCREEN()`, `SCROLL()`, `ALIAS()`, `INDEXKEY()` or `NEXTKEY()`, and `KETCH.TEXT` for one with `SDF` or `DELIMITED`. The compiler sees which |
 | `*.DBF`, `*.64X` | tables and indexes |
 | `*.PRN` | what was printed to a file |
 
@@ -462,6 +462,7 @@ REPLACE lastname WITH "Zeilstra", city WITH "Sneek"
 ### APPEND FROM
 
     APPEND FROM table [scope]
+    APPEND FROM file [scope] SDF | DELIMITED [WITH "character" | WITH BLANK]
 
 Adds the records of another table, which must not be open. Fields with the same name are copied; a text that is too long is cut, and a number that doesn't fit becomes empty.
 A condition behind `FOR` is about the fields of the other table. The whole table is written again, so there must be room for a second copy on the disk. Afterwards the first
@@ -476,6 +477,27 @@ APPEND FROM customer FOR city = "Lyon"
 ```
 ```output
          1 Dubois
+```
+
+**From a text file.** The name gets `.TXT` behind it if it has no ending. Each line is a record, and its values go into the fields of the table in their order, so the names don't matter. `COPY TO` tells how such a file looks. The compiler can put one on
+the disk: `python3 compiler/ketch.py my.prg -d prices.csv`.
+
+- `SDF`: the columns must be as wide as the fields. `DELIMITED`: commas between the fields; quotes around a text are only needed if there is a comma in it. `WITH BLANK`: a blank between the fields, no quotes.
+- Dates are 20261231 or 2026-12-31, logical values T, F, Y or N, and numbers have a point: 12.50. What is something else, or doesn't fit, becomes empty; a text that is too long is cut. Values that are missing at the end of the line are empty.
+- `FOR` and `WHILE` are about the fields of the line, by the names in this table. `NEXT n`: the first n lines. `RECORD` isn't possible.
+- Save it on the PC with code page 437 if there are letters with an accent in it.
+
+```ketch
+CREATE TABLE price (code C(4), name C(12), price N(7,2), day D)
+APPEND BLANK
+REPLACE code WITH "A1", name WITH "Rope, 10 m", price WITH 12.5, day WITH CTOD("31/12/2026")
+COPY TO list DELIMITED
+APPEND FROM list DELIMITED
+GO 2
+? RECCOUNT(), name, price, day
+```
+```output
+         2 Rope, 10 m           12.50 31/12/2026
 ```
 
 ### AVERAGE
@@ -622,6 +644,7 @@ PAID       L          1          0
 ### COPY TO
 
     COPY TO table [FIELDS name, name ...] [scope]
+    COPY TO file [FIELDS name, name ...] [scope] SDF | DELIMITED [WITH "character"]
 
 Copies the records to a new table, in the order of the index if there is one, with all fields or only some. Records marked as deleted keep their mark; with `SET DELETED ON`
 they are left out. The records are read twice, once to count them.
@@ -635,6 +658,22 @@ USE big
 ```output
          1 Young                 12000.00
 ```
+
+**A text file for the PC**, with a line for each record. The name gets `.TXT` behind it if it has no ending. Dates are written as 20261231, logical values as T and F.
+
+- `SDF`: every field has its own columns, as wide as the field.
+- `DELIMITED`: commas between the fields, blanks at the ends left out, and quotes around texts. LibreOffice, Excel and most programs can read that. `WITH "|"` puts another character around texts. That character inside a text is written twice.
+
+```ketch
+USE customer
+COPY TO lyon.csv FIELDS lastname, city, balance, since FOR city = "Lyon" DELIMITED
+```
+
+makes the file LYON.CSV with this in it:
+
+    "Dubois","Lyon",420.00,19861205
+
+Copy it to the PC with `c1541 -attach build/my.d64 -read lyon.csv lyon.csv`. The characters are those of the table: choose code page 437 when you open it, or letters with an accent are wrong.
 
 ### COUNT
 
@@ -3372,7 +3411,7 @@ Ketch follows Summer '87. From Clipper 5 it has `LOCAL`, `STATIC`, `:=`, paramet
 | `FIND` | `SEEK` |
 | `SORT`, `TOTAL`, `JOIN`, `UPDATE ON` | an index with `COPY TO`; a loop with `SUM ... WHILE`; `SET RELATION` |
 | `REPORT FORM`, `LABEL FORM` | write the list yourself: see `samples/orders.prg` and `samples/shop/money.prg` |
-| `COPY TO` and `APPEND FROM` with `SDF`, `DELIMITED` | only tables. A PC program can turn those into a `.DBF` |
+| `COPY TO` and `APPEND FROM` with `SDF`, `DELIMITED` | they are there. The character behind `WITH` must stand between quotes, and is written twice when it is in a text |
 | `SAVE SCREEN` with a table open | takes up to 2.5 KB: use `SAVESCREEN()` for the window only |
 | `SAVE TO`, `RESTORE FROM` (variables) | a table with one record |
 | `FOPEN()`, `FREAD()` and the like, `MEMOEDIT()` | not there |
