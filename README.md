@@ -65,6 +65,7 @@ CLEAR TYPEAHEAD
 | [docs/MANUAL.md](docs/MANUAL.md) | the whole language explained, with examples |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | the whole language: how it works, every statement and function with examples, graphics and sound for games, all messages, what takes how long |
 | [docs/SAMPLES.md](docs/SAMPLES.md) | all samples: what they are, how to start them, and how to play the games |
+| [docs/SHOP.md](docs/SHOP.md) | the sample shop and a spreadsheet: files from the C64 to the PC and back |
 | [docs/CARGO.md](docs/CARGO.md) | how a quick game is made, from one boat to Cargo Cove |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | for those who know Clipper: what works, and what differs |
 | [docs/CLIPPER.md](docs/CLIPPER.md) | how to bring a Clipper program to the C64, and how far the programs that came with Clipper come |

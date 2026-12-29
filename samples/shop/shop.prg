@@ -6,6 +6,7 @@
 PARAMETERS from
 LOCAL choice := 1, today
 SET PROCEDURE TO common                         && what is in common.prg belongs to this program too
+SET PROCEDURE TO changes
 PUBLIC _new
 _new = PCOUNT() = 0 .AND. .NOT. FILE("settings.dbf")
 IF _new

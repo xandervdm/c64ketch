@@ -3,6 +3,7 @@
 PARAMETERS shop
 LOCAL choice := 1
 SET PROCEDURE TO common
+SET PROCEDURE TO changes
 DO Start WITH "Payments and totals", IIF(PCOUNT() > 0, shop, "")
 PUBLIC _rec, _no, _cust, _name, _total, _paid
 PUBLIC _title, _head, _line, _page, _paper, _stop

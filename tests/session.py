@@ -626,7 +626,7 @@ for drive in (), ('-sd',):
     check('articles', [(r['CODE'].strip(), r['UNIT'].strip(), r['PRICE'].strip(), r['STOCK'].strip()) for r in new] == [('ROPE12', 'm', '2.50', '100.00'), ('ANC1', 'each', '189.00', '7.00')], new)
 
 examples = [(n, open(os.path.join(SHOP, n), 'rb').read()) for n in ('excust.dbf', 'exart.dbf', 'exinv.dbf', 'exline.dbf', 'expay.dbf')]
-s, f = shop('example', 'y26/12/2026{RET}{SRET}c{SNAP}{STOP}aw{SNAP}y{SNAP}{STOP}ee{SNAP}no{RET}ee{SNAP}yes{RET}{RET}cOwn{SRET}{SNAP}{STOP}ex{SNAP}yes{RET}{RET}c{SNAP}{STOP}', examples)
+s, f = shop('example', 'y26/12/2026{RET}{SRET}c{SNAP}{STOP}aw{SNAP}y{SNAP}{STOP}ee{SNAP}no{RET}ee{SNAP}yes{RET}{RET}ycOwn{SRET}{SNAP}{STOP}ex{SNAP}yes{RET}{RET}c{SNAP}{STOP}', examples)
 check('the example', 'A. Schmidt' in s[0] and 'Dolphin Watch' in s[0], s[0])
 check('what to order in the example', all(c in s[2] for c in ('AID1', 'ANC10', 'PAINTB', 'ROPE16', 'SHACK10', 'VESTC')) and 'WORK' not in s[2], s[2])
 check('empty', '1 | Own' in s[5].replace('\u2588', ' ') and 'Schmidt' not in s[5], s[5])
@@ -721,11 +721,51 @@ for drive in (), ('-1541',), ('-sd',):
     check('replace it or not', '(F)iles' not in s[2] and '(I)nvoices' in s[2] and 'ARTICLES.CSV is on the disk' in s[3], s[2] + s[3])
     check('no invoices then', 'nothing between these dates' in s[4], s[4])
     check('back in the menu', '(E)xample, or empty' in s[5], s[5])
-room = ('rest', bytes(254 * 270))
+room = ('rest', bytes(254 * 254))
 s, f = shop('pcfull', begin + 'fa{SNAP}{RET}c{SNAP}{RET}', kept + [room])
 check('no room for a file', 'NOT WRITTEN: 72' in s[0] + s[1] and ('ARTICLES.CSV' in f) + ('CUSTOMERS.CSV' in f) < 2, s[0] + s[1])
 s, f = shop('pcnone', 'n' + begin + '{SRET}fa{SNAP}{RET}i{RET}{RET}{SNAP}{RET}', examples)
 check('nothing to write', 'nothing to write yet' in s[0] and 'nothing between' in s[1] and not any(n.endswith('.CSV') for n in f), s)
+# ... and back into the shop. A code that is there twice, headings, a line without a code, several ways to write an amount
+arts = b'code,description,unit,price,cost\r\nROPE08,"Rope 8 mm, new",,3.95,"1,20",999,5,"New Ropes Ltd",N\r\nnew1,Not this one,box,1\r\n,no code,,1\r\nNEW1,"6"" thing",box,"1,250.50",$700,12,3,Some One\r\nROPE0,Short code,m,99999999999,-5\r\n'
+cust = b'1,Zed Marine,Zoe,1 Z St,Nelson,021,14,"likes, boats"\r\n77,KOWHAI SCHOOL,New Person\r\n,A new customer with a long nam,,,Town\r\n,A new customer with a long nax,,,Town2\r\n'
+semi = b'ROPE12;Rope;m;1,50\r\n'
+for drive in (), ('-sd',):
+    s, f = shop('readin', begin + 'fnarts{RET}{SNAP}n{SNAP}narts{RET}y{SNAP}{RET}mcust{RET}{SNAP}y{SNAP}{RET}nsemi{RET}{SNAP}{RET}nnope{RET}{SNAP}{RET}l{SNAP}', kept + [('arts.csv', arts), ('cust.csv', cust), ('semi.csv', semi)], drive)
+    check('what is in the file', '2 new, 1 there already, 3 lines left out' in s[0] and 'Rope 8 mm, new                        3.95' in s[0] and '1250.50' in s[0], s[0])
+    check('ready', 'Ready: 3 articles' in s[2] and 'Ready: 4 customers' in s[4], s[2] + s[4])
+    was, new = table(tables['article.dbf']), table(f['ARTICLE.DBF'])
+    changed = [plain(r, list(r)[1:]) for r in new if r not in was]
+    check('articles in', changed == [['ROPE08', 'Rope 8 mm, new', 'metre', '3.95', '1.20', '420.00', '5.00', 'New Ropes Ltd', 'F'], ['NEW1', '6" thing', 'box', '1250.50', '700.00', '12.00', '3.00', 'Some One', 'T'],
+                                     ['ROPE0', 'Short code', 'm', '0.00', '0.00', '0.00', '0.00', '', 'T']] and len(new) == len(was) + 2, changed)
+    was, new = table(tables['customer.dbf']), table(f['CUSTOMER.DBF'])
+    changed = [plain(r, ('NUMBER', 'NAME', 'CONTACT', 'TOWN', 'DAYS', 'SINCE', 'OWES')) for r in new if r not in was]
+    check('customers in', changed == [['10', 'Kowhai School', 'New Person', 'Thames 3500', '20', '20200803', '0.00'], ['25', 'Zed Marine', 'Zoe', 'Nelson', '14', '20261226', '0.00'],
+                                      ['26', 'A new customer with a long nam', '', 'Town', '0', '20261226', '0.00'], ['27', 'A new customer with a long nax', '', 'Town2', '0', '20261226', '0.00']], changed)
+    check('semicolons', 'not semicolons' in s[5], s[5])
+    check('no such file', "NNOPE.CSV isn't" in s[6] or "NOPE.CSV isn't" in s[6], s[6])
+    check('nothing left behind', not any('INCOMING' in n for n in f) and '(E)xample, or empty' in s[7], (list(f), s[7]))
+    # what goes out can come in again: nothing changes
+    s, f = shop('outin', begin + 'fa{RET}c{RET}narticles{RET}y{RET}mcustomers{RET}y{SNAP}{RET}', kept, drive)
+    check('out and in again', all(table(f[n.upper()]) == table(tables[n]) for n in ('article.dbf', 'customer.dbf')) and 'Ready' in s[0], s[0])
+many = b''.join(b',Customer %d,,Street %d,Town,021 555,14,A note\r\n' % (i, i) for i in range(1, 61))
+s, f = shop('manyin', begin + 'fmmany{RET}y{SNAP}{RET}cf 59{RET}', kept + [('many.csv', many)])
+new = table(f['CUSTOMER.DBF'])
+check('sixty new customers', [int(r['NUMBER']) for r in new] == list(range(1, 85)) and new[-1]['NAME'].strip() == 'Customer 60', s[0])
+s, f = shop('fullin', begin + 'fmmany{RET}y{SNAP}{RET}{SNAP}', kept + [('many.csv', many), ('rest', bytes(254 * 160))])
+raw = f['CUSTOMER.DBF']
+n, head, size = struct.unpack('<IHH', raw[4:12])        # (there can be a half record behind the last one: the next time it is written over)
+new = table(raw[:head + n * size])
+check('the disk gets full', 'Make room' in s[0] and 'INCOMING.DBF' not in f and new[:24] == table(tables['customer.dbf']) and [int(r['NUMBER']) for r in new] == list(range(1, n + 1)) and n > 30, (s, n))
+s, f = shop('noexample', begin + 'eeyes{RET}{RET}n{SNAP}', kept + examples)
+check('without the example', not any(n.startswith('EX') for n in f) and len(table(f['CUSTOMER.DBF'])) == 0, list(f))
+# tools/files.py: the same files on the PC
+import files as pc
+check('to the PC', pc.to_pc('A.CSV', 'Müller\r\n'.encode('cp437') + b'\x1a') == b'\xef\xbb\xbfM\xc3\xbcller\r\n' and pc.to_pc('A.TXT', b'\xc3\xbc') == b'\xc3\xbc')
+got = pc.to_disk('a.csv', 'A;"é; “x”";12,50;Ł€\n'.encode('utf-8-sig'))
+check('to the disk', got == 'A,"é; ""x""","12,50",?EUR\r\n\x1a'.encode('cp437'), got)
+got = [pc.short(n) for n in ('/x/Nieuwe prijzen 2027.csv', 'prices.csv', 'Café.txt')]
+check('names for the disk', got == ['NIEUWE_PRIJZ.CSV', 'PRICES.CSV', 'CAF_.TXT'], got)
 s, f = shop('oldshop', begin + 'pp{RET}{RET}{RET}bpp{RET}{RET}{RET}b{STOP}l{SNAP}', [k for k in kept if k[0] != 'payment.dbf'])
 check('a disk from before there were payments', '1006' in s[0] and '509.00' in s[0], s[0])
 

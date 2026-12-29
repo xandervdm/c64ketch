@@ -4,8 +4,11 @@
 #   ./build.sh run hello    ... or shop, trader, letters and cargo (games), dbu, hello, guess, catch, bounce, look, menu, orders, bench, big, cove (a speed test)
 #   ./build.sh run ~/my.prg a.dbf     ... or a program of your own, with its tables
 #   ./build.sh run customer print     ... what is printed goes to build/printer.txt when VICE ends
+#   ./build.sh files shop            copy the .CSV and .TXT files of build/shop.d64 to build/files/shop
+#   ./build.sh files shop my.csv     ... or put my.csv on that disk
 #   ./build.sh test         test the compiler, the runtime and whole programs
 #   ./build.sh release      pack build/c64ketch-VERSION.zip, for people without Oscar64
+HERE=$PWD
 cd "$(dirname "$0")"
 OSCAR64=${OSCAR64:-oscar64}
 [ -x ../tools/oscar64/bin/oscar64 ] && OSCAR64=$PWD/../tools/oscar64/bin/oscar64
@@ -14,6 +17,11 @@ if [ "$1" = "test" ]; then
     python3 tests/run.py && python3 tests/random_numbers.py && python3 tests/session.py && \
         python3 tests/indexes.py && python3 tests/files.py && python3 tests/areas.py && python3 tests/expressions.py && python3 tests/manual.py
     exit
+fi
+if [ "$1" = "files" ]; then
+    shift
+    FILES=$PWD/tools/files.py               # (the files are named from the folder of the user)
+    cd "$HERE" && exec python3 "$FILES" "$@"
 fi
 if [ "$1" = "release" ]; then
     exec python3 tools/release.py
@@ -58,7 +66,7 @@ for p in letters.kr letters.kl letdata.kp letintro.kp letfield.kp letround.kp le
 python3 tools/disk.py -keep build/letters.d64 letters=build/letters.c64.prg $LETTERS $DBU $PARTS $GAME || exit 1
 # The shop: what was entered on its disk stays there. (No room for DBU)
 SHOP=""
-for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp money.kr money.kl money-db.kp payin.kp payone.kp paylist.kp owing.kp tobuy.kp totals.kp pcfiles.kr pcfiles.kl writefile.kp; do SHOP="$SHOP $p=build/$p"; done
+for p in people.kr people.kl person.kp people-db.kp goods.kr goods.kl article.kp goods-db.kp inout.kp goodslist.kp shop.kr shop.kl makeall.kp askdate.kp settings.kp newdata.kp emptyall.kp invoice.kr invoice.kl invoice-db.kp doclist.kp docwork.kp docload.kp doclines.kp docadd.kp dochead.kp docsave.kp docprint.kp pickcust.kp pickart.kp money.kr money.kl money-db.kp payin.kp payone.kp paylist.kp owing.kp tobuy.kp totals.kp pcfiles.kr pcfiles.kl pcmenu.kp writefile.kp readfile.kp checkin.kp leaveout.kp takein.kp amount.kp pcfiles-sn.kp; do SHOP="$SHOP $p=build/$p"; done
 python3 tools/disk.py -keep build/shop.d64 shop=build/shop.c64.prg $SHOP excust.dbf=samples/shop/excust.dbf exart.dbf=samples/shop/exart.dbf exinv.dbf=samples/shop/exinv.dbf exline.dbf=samples/shop/exline.dbf expay.dbf=samples/shop/expay.dbf $PARTS ketch.text=build/ketchtext.prg || exit 1
 # Cargo Cove, and the speed test that came before it (build/cove.d64). -d puts all their files on the disk
 python3 compiler/ketch.py samples/cargo/cargo.prg -d || exit 1

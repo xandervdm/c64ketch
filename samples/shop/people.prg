@@ -3,6 +3,7 @@
 * It shows: DBEDIT() with columns, pictures and headings of our own, and a function for the keys
 PARAMETERS shop
 SET PROCEDURE TO common
+SET PROCEDURE TO changes
 DO Start WITH "Customers", IIF(PCOUNT() > 0, shop, "")
 PUBLIC _again
 USE customer

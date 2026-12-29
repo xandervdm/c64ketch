@@ -140,7 +140,7 @@ for n in sorted(os.listdir(os.path.join(run.ROOT, 'samples'))):
 for n in re.findall(r'`(\w+/\w+\.prg)`', samples):
     if not any(os.path.exists(os.path.join(run.ROOT, d, n)) for d in ('samples', '')):
         wrong('SAMPLES.md: there is no ' + n)
-for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'SAMPLES.md', 'CLIPPER.md':        # links inside a document
+for d in 'MANUAL.md', 'REFERENCE.md', 'TUTORIAL.md', 'DEVELOPING.md', 'COMPARE.md', 'CARGO.md', 'SAMPLES.md', 'CLIPPER.md', 'SHOP.md':        # links inside a document
     t = open(os.path.join(DOCS, d), encoding='utf-8').read()
     plain = re.sub(r'```.*?```', '', t, flags=re.S)
     slug = lambda h: re.sub(r'[^a-z0-9 _-]', '', h.strip().lower()).replace(' ', '-')      # as GitHub does it

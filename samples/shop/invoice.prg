@@ -5,6 +5,7 @@
 * It shows: a document with lines that is first complete in memory, and only then saved
 PARAMETERS shop
 SET PROCEDURE TO common
+SET PROCEDURE TO changes
 DO Start WITH "Quotes and invoices", IIF(PCOUNT() > 0, shop, "")
 PUBLIC _do, _rec, _rate, _incl, _days, _taxname, _nexti, _nextq
 PUBLIC _kind, _no, _day, _cust, _name, _due, _ref, _n, _net, _tax, _total, _old, _quote, _show, _state, _first

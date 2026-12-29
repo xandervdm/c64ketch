@@ -485,7 +485,7 @@ the disk: `python3 compiler/ketch.py my.prg -d prices.csv`.
 - `SDF`: the columns must be as wide as the fields. `DELIMITED`: commas between the fields; quotes around a text are only needed if there is a comma in it. `WITH BLANK`: a blank between the fields, no quotes.
 - Dates are 20261231 or 2026-12-31, logical values T, F, Y or N, and numbers have a point: 12.50. What is something else, or doesn't fit, becomes empty; a text that is too long is cut. Values that are missing at the end of the line are empty.
 - `FOR` and `WHILE` are about the fields of the line, by the names in this table. `NEXT n`: the first n lines. `RECORD` isn't possible.
-- Save it on the PC with code page 437 if there are letters with an accent in it.
+- `./build.sh files my prices.csv` puts a file on a disk that is there already, `build/my.d64`. It also changes letters with an accent, and semicolons into commas; with `-d` a file goes on the disk as it is, so then save it with code page 437.
 
 ```ketch
 CREATE TABLE price (code C(4), name C(12), price N(7,2), day D)
@@ -673,7 +673,7 @@ makes the file LYON.CSV with this in it:
 
     "Dubois","Lyon",420.00,19861205
 
-Copy it to the PC with `c1541 -attach build/my.d64 -read lyon.csv lyon.csv`. The characters are those of the table: choose code page 437 when you open it, or letters with an accent are wrong.
+Close VICE, and `./build.sh files my` copies all `.CSV` and `.TXT` files of `build/my.d64` to `build/files/my`, and changes the letters into those of the PC. (`c1541 -attach build/my.d64 -read lyon.csv lyon.csv` copies it as it is: then choose code page 437 when you open it.)
 
 ### COUNT
 

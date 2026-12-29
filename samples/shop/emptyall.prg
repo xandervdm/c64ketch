@@ -13,6 +13,16 @@ IF k <> " "
    IF UPPER(Line("Are you sure? Then type YES:", 3)) == "YES"
       DO NewData WITH k = "X"
       DO Warn WITH IIF(k = "X", "The example is there.", "Everything is empty.")
+      IF k = "E" .AND. FILE("excust.dbf")
+         * Its own tables take 74 blocks of the 664 on a disk
+         IF Ask("Do you need the example later? N gives more room on the disk (Y/N)", "YN") = "N"
+            ERASE excust.dbf
+            ERASE exart.dbf
+            ERASE exinv.dbf
+            ERASE exline.dbf
+            ERASE expay.dbf
+         ENDIF
+      ENDIF
    ENDIF
 ENDIF
 RETURN

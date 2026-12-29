@@ -2,6 +2,7 @@
 * It shows: DBEDIT() with columns of our own, and a function for the keys
 PARAMETERS shop
 SET PROCEDURE TO common
+SET PROCEDURE TO changes
 DO Start WITH "Articles and stock", IIF(PCOUNT() > 0, shop, "")
 PUBLIC _again
 USE article
