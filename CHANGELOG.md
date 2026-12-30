@@ -1,5 +1,14 @@
 # Changes
 
+## 0.11.1 - December 2026
+
+Better documents. The language, the compiler and the runtime are the same as in 0.11: programs don't have to be compiled again.
+
+- What the documents said about tests, speed and old Clipper programs was sometimes more than is true: corrected
+- `CREATE TABLE`, `RUN` and `BEGIN SEQUENCE` were missing in some places
+- `docs/REALC64.md`: where the disks are, and what to do with little time
+- Pictures in the README
+
 ## 0.11 - December 2026
 
 Clipper programs, and files for the PC. Ketch now understands more than 99% of the statements in the programs that came with Clipper Summer '87 (`DOT.PRG` left out), and can exchange text files with a spreadsheet.

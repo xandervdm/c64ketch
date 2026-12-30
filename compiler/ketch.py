@@ -19,7 +19,7 @@ docs/LANGUAGE.md tells what it understands.
 import os, re, sys, zlib
 import squeeze
 
-RELEASE = '0.11'        # of Ketch as a whole; the names of the zip and docs come from it
+RELEASE = '0.11.1'      # of Ketch as a whole; the names of the zip and docs come from it
 VERSION = 20            # of the p-code
 MAX_FILES = 100         # as in runtime/ketch.cpp
 TEXT_END = 0xbd00       # as in runtime/ketch.cpp

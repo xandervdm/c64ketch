@@ -16,7 +16,15 @@ SUM balance TO total FOR country = "Canada"
 ? "Together", total
 ```
 
-**And games.** This is a whole one: catch what falls, faster and faster, until you miss.
+![The orders of a customer, in 80 columns](docs/images/orders.png)
+
+![A chart of the months](docs/images/months.png)
+
+**And games.** This is Cargo Cove, one of the samples:
+
+![A boat, four pirates and the cargo between the islands](docs/images/cargo.png)
+
+And this is a whole game: catch what falls, faster and faster, until you miss.
 
 ```ketch
 LOCAL x := 150, fx := 160, fy := 0, points := 0
