@@ -10,9 +10,9 @@ scripts, or type the commands yourself.
 | [VS Code](https://code.visualstudio.com) | writing the source. Any other editor works too |
 | Python 3 | the compiler runs in it. `python3 --version` tells if it is there |
 | [VICE](https://vice-emu.sourceforge.io) | the C64 on your screen. Ketch looks for `x64sc` in the PATH and in `/Applications/vice-...` |
-| [Oscar64](https://github.com/drmortalwombat/oscar64) | only to build Ketch itself: once, and again after a new version of Ketch |
+| [Oscar64](https://github.com/drmortalwombat/oscar64) | only to build Ketch itself: once, and again after a new version of Ketch. The zip of a release has it ready made |
 
-Then, in the folder of Ketch:
+With the zip you are ready: `python3 compiler/ketch.py samples/hello.prg -r` must show an invoice in VICE. With the source from GitHub, in the folder of Ketch:
 
     ./build.sh                      build Ketch and its samples (this needs Oscar64)
     ./build.sh run customer         does it all work? Then a program with customers appears in VICE
@@ -47,7 +47,7 @@ Give each program a folder of its own, with its tables. The tasks work on the fi
 4. **Run it** in VICE, and try to break it: empty fields, RUN/STOP, a wrong date, an empty table.
 5. **Put big procedures in files of their own,** when the compiler tells that less than some 3,000 bytes are free.
 6. **Try it at the real speed.** VICE can load faster than a real 1541: look at the settings of the drive (true drive emulation on, no warp).
-7. **Give it away:** `build/my.d64` is a disk that works in VICE, and with the right hardware on a real C64.
+7. **Give it away:** `build/my.d64` is a disk that works in VICE. On a real C64 it should work too, but that has not been tried yet: see [REALC64.md](REALC64.md).
 
 **Mind your data.** Each run makes a **new disk** from the tables in your folder. What you typed in VICE is only on the old one: use *get the tables back* first, if you want to keep it.
 

@@ -56,7 +56,7 @@ CLEAR TYPEAHEAD
 - **Dates**, arrays, macros, up to six tables at a time, and printing to a printer or a text file
 - **Games**: sprites that you draw in the source, joystick, sound, lines and points
 - **Text files** for a spreadsheet, and back: `COPY TO list.csv DELIMITED`
-- **Old Clipper programs**: many can be compiled with small changes, see [docs/CLIPPER.md](docs/CLIPPER.md)
+- **Old Clipper programs**: often a part of one can run, after some changes. How far you come is in [docs/CLIPPER.md](docs/CLIPPER.md)
 - **Big programs**: parts are loaded from the disk when they are needed, up to some 4,000 lines
 
 **New here? Begin with [docs/TUTORIAL.md](docs/TUTORIAL.md):** in an evening you make a program for the stock of a small shop. **For games:** [docs/CARGO.md](docs/CARGO.md) builds one step by step.
@@ -75,7 +75,7 @@ CLEAR TYPEAHEAD
 | [docs/COMPARE.md](docs/COMPARE.md) | the same small programs in BASIC and Ketch |
 | [docs/PCODE.md](docs/PCODE.md) | how it works inside |
 
-**It is young.** It has been tested in VICE and with thousands of generated programs, but not on real hardware yet.
+**It is young.** It has been tested in VICE and in a simulator, but not on real hardware yet.
 
 ## Getting it
 
@@ -123,8 +123,8 @@ why the result is called `.c64.prg`.)
 | `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()`, and what translates a condition in a macro |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
-| `samples`, `bench` | programs to try: [docs/SAMPLES.md](docs/SAMPLES.md) tells about all of them, and [docs/CARGO.md](docs/CARGO.md) how a game is made. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `trader` is a bigger one, Seven Harbours: buy, sail and sell, with a ship as a sprite, colours and sound. `letters` is a fast one, Falling Letters, for one or two players: shoot the letters of a word. Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program is new. `cargo` is Cargo Cove: a boat collects crates between islands, chased by four pirates. `shop`: customers, articles and stock, quotes and invoices, payments, lists and totals for a small business. `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
-| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `expressions.py`: random calculations in macros; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
+| `samples`, `bench` | programs to try: [docs/SAMPLES.md](docs/SAMPLES.md) tells about all of them, and [docs/CARGO.md](docs/CARGO.md) how a game is made. `customer.prg`, with fifteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `trader` is a bigger one, Seven Harbours: buy, sail and sell, with a ship as a sprite, colours and sound. `letters` is a fast one, Falling Letters, for one or two players: shoot the letters of a word. Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program is new. `cargo` is Cargo Cove: a boat collects crates between islands, chased by four pirates. `shop`: customers, articles and stock, quotes and invoices, payments, lists and totals for a small business. `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
+| `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `random_numbers.py`: random calculations, compared with Python; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `expressions.py`: random calculations in macros; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
 | `tools` | `runhere.py`: run a program with the tables in its folder (for VS Code); making tables, disk images, the speed measurement, what takes the memory; `files.py`: text files between a disk and the PC |
 | `docs/REALC64.md` | a checklist for who tries Ketch on a real C64 |
 
@@ -133,8 +133,8 @@ why the result is called `.c64.prg`.)
 Ketch is my idea: I wanted Clipper on a C64, to write real programs for it. I decided what it should do, and tried it out at every step. Most of the code and documentation was
 written by Claude, Anthropic's AI model, working to my direction.
 
-You don't have to take its quality on trust. The source is all here, with comments, and `./build.sh test` runs everything: small programs, whole ones with their screens, keys and disks, thousands of random calculations
-and hundreds of random programs. So far Ketch has only been tested in VICE and in a simulator, not on real hardware. If something doesn't work, please open an issue.
+You don't have to take its quality on trust. The source is all here, with comments, and `./build.sh test` runs everything: small programs, whole ones with their screens, keys and disks, hundreds of random calculations
+and some seventy random programs. So far Ketch has only been tested in VICE and in a simulator, not on real hardware. If something doesn't work, please open an issue.
 
 It builds on the work of others: the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, and the "soft80" character set from cc65 by Groepaz/Hitmen. The 80 columns and the tables come from my C64 BASE.
 

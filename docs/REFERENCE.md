@@ -3346,7 +3346,7 @@ A program can catch errors itself with [BEGIN SEQUENCE](#begin-sequence); `ERROR
 
 # How long things take
 
-Thousandths of a second on a C64, measured. They help to choose between two ways; in a program that waits for the user nothing of this matters.
+Thousandths of a second, measured in the simulator of the tests and not on a real C64. They help to choose between two ways; in a program that waits for the user nothing of this matters.
 
 | | | | |
 |---|---|---|---|

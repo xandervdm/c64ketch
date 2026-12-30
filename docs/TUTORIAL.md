@@ -25,7 +25,7 @@ In the eighties, many small businesses ran on dBASE and Clipper. The reason was 
 
 The screen has 80 columns, and the tables are real `.DBF` files: Excel, LibreOffice and every database program can read them.
 
-You write on a PC or Mac, in any text editor. ([DEVELOPING.md](DEVELOPING.md) tells how to do it with VS Code; [COMPARE.md](COMPARE.md) shows Ketch beside other languages.) A compiler makes a C64 program of it, which runs on an ordinary C64 with a disk drive.
+You write on a PC or Mac, in any text editor. ([DEVELOPING.md](DEVELOPING.md) tells how to do it with VS Code; [COMPARE.md](COMPARE.md) shows Ketch beside BASIC.) A compiler makes a C64 program of it, which runs on an ordinary C64 with a disk drive.
 
 ---
 
@@ -33,8 +33,8 @@ You write on a PC or Mac, in any text editor. ([DEVELOPING.md](DEVELOPING.md) te
 
 - A PC or Mac with **Python 3**.
 - **VICE**, the C64 emulator, to try your programs. (Or a real C64: step 10.)
-- The folder of **C64 Ketch**. Once, the runtime must be built: that is the part of every program that does the work. It needs the
-  Oscar64 compiler; `README.md` tells how. Type this in a terminal, in the folder of Ketch:
+- The folder of **C64 Ketch**. The zip of a release is ready to use. If you took the source from GitHub, the runtime must be built once: that is the part
+  of every program that does the work. It needs the Oscar64 compiler; `README.md` tells how. Type this in a terminal, in the folder of Ketch:
 
 ```
 ./build.sh
@@ -538,7 +538,7 @@ ROP12  Rope 12 mm, 50 m                  9      64.95     584.55
 Print this list (Y/N)?
 ```
 
-**That's it:** a real program in about 170 lines. All files are in `samples/tutorial` too, if you want to compare:
+**That's it:** a real program in some 160 lines. All files are in `samples/tutorial` too, if you want to compare:
 
 ```
 python3 compiler/ketch.py samples/tutorial/stock.prg -r samples/tutorial/stock.dbf
@@ -547,6 +547,8 @@ python3 compiler/ketch.py samples/tutorial/stock.prg -r samples/tutorial/stock.d
 ---
 
 ## 10 On a real C64
+
+This is how it should go. Ketch has not been tried on a real C64 yet: [REALC64.md](REALC64.md) tells what we would love to know.
 
 Everything is on one disk image, `build/stock.d64`. With an SD2IEC, a Pi1541 or a 1541 Ultimate you copy that file to the card. For a
 real floppy, a ZoomFloppy or something like it writes the image to a disk. Then, on the C64:

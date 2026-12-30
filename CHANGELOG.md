@@ -2,7 +2,7 @@
 
 ## 0.11 - December 2026
 
-Clipper programs, and files for the PC. Ketch now understands more than 99% of the statements in the programs that came with Clipper Summer '87, and can exchange text files with a spreadsheet.
+Clipper programs, and files for the PC. Ketch now understands more than 99% of the statements in the programs that came with Clipper Summer '87 (`DOT.PRG` left out), and can exchange text files with a spreadsheet.
 
 The files of an older version and of this one don't work together: compile all parts of your program again. `docs/CLIPPER.md` tells how to bring an old Clipper program over.
 

@@ -8,7 +8,7 @@ Anything not listed here doesn't work yet. The compiler says so, with the line.
 **Statements:** `? ??`, `x = value` or `x := value`, `STORE ... TO`, `PRIVATE`, `PUBLIC`, `LOCAL`,
 `STATIC` `DECLARE name[n]` (all four also with `:= value` or as an array `[n]`), `PARAMETERS`,
 `IF ELSEIF ELSE ENDIF`, `DO CASE CASE OTHERWISE ENDCASE`, `DO WHILE ENDDO`, `FOR TO STEP NEXT`, `LOOP`,
-`EXIT`, `END` for every block but `FOR`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `SET PROCEDURE TO name`. Comments: `*`, `NOTE`, `&&`. `;` continues
+`EXIT`, `END` for every block but `FOR`, `DO name WITH`, `PROCEDURE`, `FUNCTION`, `RETURN`, `QUIT`, `RUN name [WITH text]`, `SET PROCEDURE TO name`, `BEGIN SEQUENCE RECOVER END`, `BREAK`. Comments: `*`, `NOTE`, `&&`. `;` continues
 a line. Four letters of a statement are enough; names count to 10 characters.
 
 **Screen (80 columns):** `CLEAR`, `@ r, c SAY value [PICTURE p]`,

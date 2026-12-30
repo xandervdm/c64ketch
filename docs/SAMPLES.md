@@ -15,7 +15,7 @@ In the folder of Ketch:
     ./build.sh run cargo
 
 This builds everything and starts Cargo Cove in VICE. For another one, use the name in the table.
-Without Oscar64, use the disks of the zip: drop one on VICE, or type `LOAD "NAME",8` and `RUN`.
+Without Oscar64, use the disks of the zip (it has all but `cove.d64`): drop one on VICE, or type `LOAD "NAME",8` and `RUN`.
 
 | Name | Disk | What it is |
 |---|---|---|
@@ -119,7 +119,7 @@ Not a game, but good to look at: **`bounce.prg`**, five balls that bounce over t
 
 ## Customers and orders
 
-`customer.prg` with fourteen more files: a small but complete program, as they were made with Clipper in 1988. New customers, orders with tax, invoices on paper, payments, who is late, totals, and a chart of the months.
+`customer.prg` with fifteen more files: a small but complete program, as they were made with Clipper in 1988. New customers, orders with tax, invoices on paper, payments, who is late, totals, and a chart of the months.
 
 | File | It shows |
 |---|---|

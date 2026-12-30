@@ -42,8 +42,9 @@ Six times seven is         42
 
 Then, on the PC or Mac:
 
-    ./build.sh                                  once, to build the runtime
     python3 compiler/ketch.py first.prg         makes build/first.c64.prg
+
+In the zip of a release the runtime is ready made. With the source from GitHub, type `./build.sh` once before that: it builds the runtime, and needs Oscar64.
 
 Load `first.c64.prg` on the C64 (or drag it into VICE) and type RUN. If the program uses tables, let the compiler make a
 disk with everything on it, which also has the tables you name:
@@ -483,8 +484,8 @@ The C64 has one pair of colours for every two characters, so begin a coloured te
 
 ## 7 Tables
 
-A table is a file with records that all have the same fields. Ketch uses the `.DBF` files of dBASE: make them with C64 BASE, dBASE, FoxPro,
-LibreOffice or Python. (Ketch can't make a new one yet.) The examples use `samples/customer.dbf`, with 40 customers.
+A table is a file with records that all have the same fields. Ketch uses the `.DBF` files of dBASE: make them with Ketch itself (`CREATE TABLE`, below), C64 BASE, dBASE, FoxPro,
+LibreOffice or Python. The examples use `samples/customer.dbf`, with 40 customers.
 
 ```ketch
 USE customer
@@ -1028,7 +1029,7 @@ comfortable, with two 5,000. (A program with only a menu begins with about 7,000
 - open all tables first, and the indexes after that: the C64 then loads each part of the runtime once;
 - show a message when something takes more than a few seconds.
 
-**A complete example** is `samples/customer.prg`, with fourteen more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
+**A complete example** is `samples/customer.prg`, with fifteen more files: customers and their orders, a form with checks, finding and browsing, a new order with VAT
 and a day to pay, payments, a list of orders that are too late, invoices and lists on paper, totals, a chart of the months, and housekeeping.
 
 
@@ -1067,8 +1068,9 @@ lists. `./build.sh run shop` starts it, and `./build.sh run shop print` gives it
 | `goods.prg` | articles and stock |
 | `invoice.prg` | quotes and invoices, up to 15 lines each |
 | `money.prg` | payments, who owes money, what to order, the totals for each month with the tax |
+| `pcfiles.prg` | files for a spreadsheet, and back: see [SHOP.md](SHOP.md) |
 
-It shows how to make something bigger than the memory: five programs that start each other with `RUN` and pass on the name of the business, one file with what they share (`common.prg`), and smaller files that are
+It shows how to make something bigger than the memory: six programs that start each other with `RUN` and pass on the name of the business, one file with what they share (`common.prg`), and smaller files that are
 loaded when they are needed. On a stock 1541 that takes patience: saving an invoice or a payment takes one to two minutes.
 
 ## 15 When something goes wrong
@@ -1114,7 +1116,7 @@ out of any number of procedures.
 | no index is open | `SEEK` without `INDEX ON` or `SET INDEX TO` |
 | bad file name | more than 16 characters with its ending, or empty |
 | not on the screen | a line over 24 or a column over 79 |
-| too many GETs or PROMPTs | more than 24 |
+| too many GETs, PROMPTs or keys | more than 24 `GET`s, 16 `PROMPT`s or 24 keys of `SET KEY` |
 | CONTINUE without LOCATE | |
 | no table with this alias is open | |
 | no printer | it is off, or not device 4: test with `ISPRINTER()` |
