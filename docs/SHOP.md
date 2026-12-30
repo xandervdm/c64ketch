@@ -7,7 +7,7 @@ can open and write them.
 
 1. Choose *(F)iles for the PC* and then what you want. For invoices and payments the program asks from which day to which day.
 2. Close VICE. It writes the disk only when it stops.
-3. In the folder of Ketch: `./build.sh files shop`. The files are in `build/files/shop` now. (On Windows, or without `build.sh`: `py tools/files.py disks\shop.d64`.)
+3. In the folder of Ketch: `./build.sh files shop`. The files are in `build/files/shop` now. (On Windows: `py tools/files.py shop`. In the zip of a release it takes `disks/shop.d64`.)
 4. Open one with LibreOffice or Excel. If it asks: the comma stands between the fields, and the letters are UTF-8.
 
 There is no line with headings. These are the columns:

@@ -1,8 +1,10 @@
 # Changes
 
-## Next version
+## 0.11 - December 2026
 
-For programs that were written for Clipper. Compile your programs again to use it; `docs/CLIPPER.md` tells how to bring an old program over.
+Clipper programs, and files for the PC. Ketch now understands more than 99% of the statements in the programs that came with Clipper Summer '87, and can exchange text files with a spreadsheet.
+
+The files of an older version and of this one don't work together: compile all parts of your program again. `docs/CLIPPER.md` tells how to bring an old Clipper program over.
 
 **Different: look if your program uses these**
 - `&name` with more than a name in it, such as `"city + country"`, is calculated. It used the first name, and forgot the rest without a message

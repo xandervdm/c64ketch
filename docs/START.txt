@@ -40,6 +40,8 @@ Ketch is a language for the Commodore 64, in the style of dBASE and Clipper: tab
    docs/DEVELOPING.md   with VS Code
    docs/SAMPLES.md      all samples: what they are, how to start them, and how to play the games
    docs/CARGO.md        how a quick game is made, step by step
+   docs/SHOP.md         the shop and a spreadsheet: files from the C64 to the PC and back
+   docs/CLIPPER.md      for who still has Clipper programs
    samples              the programs themselves, with comments
 
 Something wrong? Please write an issue at https://github.com/xandervdm/c64ketch with what you did and what you saw.

@@ -55,6 +55,8 @@ CLEAR TYPEAHEAD
 - **Exact decimals**: amounts are always right to the cent
 - **Dates**, arrays, macros, up to six tables at a time, and printing to a printer or a text file
 - **Games**: sprites that you draw in the source, joystick, sound, lines and points
+- **Text files** for a spreadsheet, and back: `COPY TO list.csv DELIMITED`
+- **Old Clipper programs**: many can be compiled with small changes, see [docs/CLIPPER.md](docs/CLIPPER.md)
 - **Big programs**: parts are loaded from the disk when they are needed, up to some 4,000 lines
 
 **New here? Begin with [docs/TUTORIAL.md](docs/TUTORIAL.md):** in an evening you make a program for the stock of a small shop. **For games:** [docs/CARGO.md](docs/CARGO.md) builds one step by step.
@@ -86,11 +88,12 @@ This is for who wants to change Ketch itself, or takes the source from here.
 
 You need Python 3 and the [Oscar64](https://github.com/drmortalwombat/oscar64) compiler, in the PATH or in `$OSCAR64`. For the tests also a C++ compiler (`c++`).
 
-    ./build.sh            build the runtime, the samples and seven disks in build/
+    ./build.sh            build the runtime, the samples and their disks in build/
     ./build.sh run        ... and start samples/customer.prg in VICE
     ./build.sh run big    a loop over 1,500 records, an index, and SEEK. Also: shop (a complete business program), trader, letters, cargo and catch (games), bounce (sprites), orders (two tables), look (any table), dbu (for all your tables), guess (a small game), menu (starts those three), hello, bench (the speed test; "bench basic" on
                           the same disk is its twin in BASIC V2)
     ./build.sh run customer print   ... what is printed goes to build/printer.txt when VICE ends
+    ./build.sh files shop           copy the text files of build/shop.d64 to build/files/shop; with a file name behind it: put that on the disk
     ./build.sh test       test everything
     ./build.sh release    pack the zip for a release: build/c64ketch-VERSION.zip
 
@@ -107,7 +110,7 @@ Settings, as the user symbolic keymap.
 `python3 compiler/ketch.py my.prg` makes `build/my.c64.prg`: one file with the
 runtime in it, ready to LOAD and RUN. `python3 compiler/ketch.py my.prg -d customer.dbf` also makes a disk, `build/my.d64`, with all that it
 needs. By hand: if it uses tables, copy `build/ketchopen.prg`, `ketchindex.prg`,
-`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too (and `ketchgame.prg` for a program with graphics, `ketchextra.prg` for one with windows), as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
+`ketchsave.prg`, `ketchbig.prg`, `ketchmerge.prg`, `ketchprint.prg`, `ketchfiles.prg` and `ketchcopy.prg` to its disk too (and `ketchgame.prg` for a program with graphics, `ketchextra.prg` for one with windows, `ketchtext.prg` for one with `SDF` or `DELIMITED`), as KETCH.OPEN, KETCH.INDEX and so on (`tools/disk.py` can do that, see `build.sh`), and the `.kp` and `.kl` files that the
 compiler made: the parts that are loaded when they are called (see `docs/LANGUAGE.md`, More than one source file). (`.prg` is source on the PC and a program on the C64: that is
 why the result is called `.c64.prg`.)
 
@@ -117,12 +120,12 @@ why the result is called `.c64.prg`.)
 |---|---|
 | `compiler/ketch.py` | the compiler |
 | `compiler/squeeze.py` | packs the finished program, which unpacks itself: it loads quicker (`-u`: don't) |
-| `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()` |
+| `compiler/library` | functions written in Ketch itself: `ACHOICE()`, `DBEDIT()`, `AFIELDS()`, and what translates a condition in a macro |
 | `runtime` | the runtime, in C++ for Oscar64: `ketch.cpp` runs the p-code, `tables.h`, `forms.h`, `pictures.h` |
 | `lib` | the 80 column screen and the .DBF library, copied from C64 BASE |
 | `samples`, `bench` | programs to try: [docs/SAMPLES.md](docs/SAMPLES.md) tells about all of them, and [docs/CARGO.md](docs/CARGO.md) how a game is made. `customer.prg`, with fourteen more files, is a complete program: customers, orders, payments, invoices, lists, totals. `look.prg` shows and changes any table. `guess.prg` is a small game. `trader` is a bigger one, Seven Harbours: buy, sail and sell, with a ship as a sprite, colours and sound. `letters` is a fast one, Falling Letters, for one or two players: shoot the letters of a word. Its idea comes from "Alphabet Cadet" by John Ryan (RUN magazine, July 1988); the program is new. `cargo` is Cargo Cove: a boat collects crates between islands, chased by four pirates. `shop`: customers, articles and stock, quotes and invoices, payments, lists and totals for a small business. `dbu`: a program for all your tables, to change records and fields, find, sort, print. `tutorial`: the program of the tutorial |
 | `tests` | `prg`: programs and what they must print; `session.py`: with screen, keys and disk; `indexes.py`: random programs against a model; `files.py`: random programs with their procedures on the disk; `areas.py`: random programs with more tables; `expressions.py`: random calculations in macros; `manual.py`: the examples in the documents; `c64`: the simulator they run in |
-| `tools` | `runhere.py`: run a program with the tables in its folder (for VS Code); making tables, disk images, the speed measurement, what takes the memory |
+| `tools` | `runhere.py`: run a program with the tables in its folder (for VS Code); making tables, disk images, the speed measurement, what takes the memory; `files.py`: text files between a disk and the PC |
 | `docs/REALC64.md` | a checklist for who tries Ketch on a real C64 |
 
 ## How this was made

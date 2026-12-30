@@ -77,6 +77,8 @@ def main(args):
     if not args or args[0].startswith('-'):
         sys.exit(__doc__)
     path = args[0] if args[0].lower().endswith('.d64') else os.path.join(ROOT, 'build', args[0] + '.d64')
+    if not os.path.exists(path) and os.path.exists(os.path.join(ROOT, 'disks', os.path.basename(path))):
+        path = os.path.join(ROOT, 'disks', os.path.basename(path))      # (in the zip of a release)
     if not os.path.exists(path):
         sys.exit('there is no disk ' + path)
     if vice_runs():
